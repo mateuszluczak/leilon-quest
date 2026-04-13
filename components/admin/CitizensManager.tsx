@@ -1,0 +1,845 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { canWork, citizenTypeLabel, rollRace, rollGender, rollAge, rollRole, pickFirstName, pickLastName } from "@/lib/names";
+import { BUILDING_BLUEPRINTS, type Level } from "@/lib/game-data";
+import type { BuildingWithNpcs } from "@/lib/types";
+
+// ── Types ──────────────────────────────────────────────────────────
+
+interface CitizenRow {
+  id: number;
+  firstName: string;
+  lastName: string;
+  race: string;
+  gender: string;
+  age: number;
+  status: string;
+  role: string;
+  buildingId: string | null;
+  buildingName: string | null;
+  spouseId: number | null;
+  spouseName: string | null;
+  npcRole: string | null;
+  notes: string | null;
+  portrait: string | null;
+  description: string | null;
+  deceasedDate: string | null;
+  concealed: number;
+  away: number;
+}
+
+interface CitizenStats {
+  total: number;
+  healthy: number;
+  injured: number;
+  deceased: number;
+  working: number;
+  free: number;
+  elders: number;
+  children: number;
+  notables: number;
+}
+
+interface CitizensManagerProps {
+  buildings: BuildingWithNpcs[];
+  cityDate: string;
+  onAction: (url: string, body: object) => Promise<void>;
+}
+
+type FilterTab = "all" | "can_work" | "working" | "idle" | "injured" | "notable" | "away" | "other" | "deceased";
+
+const FILTER_TABS: { id: FilterTab; label: string }[] = [
+  { id: "all",      label: "All" },
+  { id: "can_work", label: "Can Work" },
+  { id: "working",  label: "Working" },
+  { id: "idle",     label: "Idle" },
+  { id: "injured",  label: "Injured" },
+  { id: "notable",  label: "Notable" },
+  { id: "away",     label: "Away" },
+  { id: "other",    label: "Other" },
+  { id: "deceased", label: "Deceased" },
+];
+
+const RACES = ["human", "dwarf", "elf", "half-elf", "halfling", "lizardfolk", "tiefling"] as const;
+
+// ── Helpers ────────────────────────────────────────────────────────
+
+function isAdult(citizen: CitizenRow) {
+  return citizen.age >= 18 && citizen.age <= 64;
+}
+
+function matchesFilter(citizen: CitizenRow, tab: FilterTab): boolean {
+  const dead = citizen.status === "dead";
+  switch (tab) {
+    case "all":      return !dead;
+    case "can_work": return canWork(citizen);
+    case "working":  return canWork(citizen) && citizen.buildingId !== null;
+    case "idle":     return canWork(citizen) && citizen.buildingId === null;
+    case "injured":  return citizen.status === "injured";
+    case "notable":  return citizen.role === "notable" && !dead;
+    case "away":     return citizen.away === 1 && !dead;
+    case "other":
+      return !dead && !citizen.away && (
+        citizenTypeLabel(citizen) === "Elder" ||
+        citizenTypeLabel(citizen) === "Child"
+      );
+    case "deceased": return dead;
+    default: return true;
+  }
+}
+
+// ── Assignable buildings ───────────────────────────────────────────
+
+function getAssignableBuildings(buildings: BuildingWithNpcs[]) {
+  return buildings.filter((b) => {
+    if (b.level === "ruined") return false;
+    const bp = BUILDING_BLUEPRINTS[b.id];
+    if (!bp) return false;
+    return bp[b.level as Level].workersMax > 0;
+  });
+}
+
+function getWorkerSlots(building: BuildingWithNpcs): { current: number; max: number } {
+  const bp = BUILDING_BLUEPRINTS[building.id];
+  if (!bp) return { current: 0, max: 0 };
+  return { current: building.workers, max: bp[building.level as Level].workersMax };
+}
+
+// ── Stat pill ──────────────────────────────────────────────────────
+
+function StatPill({ label, value, accent }: { label: string; value: number; accent?: string }) {
+  return (
+    <div className="flex items-center gap-1.5 rounded-full border border-stone-700/60 bg-stone-900/60 px-3 py-1">
+      <span className={`text-sm font-bold tabular-nums ${accent ?? "text-stone-200"}`}>{value}</span>
+      <span className="text-xs text-stone-500">{label}</span>
+    </div>
+  );
+}
+
+// ── Add Citizen form ───────────────────────────────────────────────
+
+interface AddFormState {
+  firstName: string;
+  lastName: string;
+  race: string;
+  gender: string;
+  age: string;
+  role: string;
+}
+
+const BLANK_FORM: AddFormState = { firstName: "", lastName: "", race: "human", gender: "male", age: "20", role: "citizen" };
+
+function AddCitizenForm({ onAdded }: { onAdded: () => void }) {
+  const [form, setForm] = useState<AddFormState>(BLANK_FORM);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  function generateRandom() {
+    const r = rollRace();
+    const g = rollGender();
+    const a = rollAge();
+    setForm({
+      firstName: pickFirstName(r, g),
+      lastName:  pickLastName(r),
+      race:   r,
+      gender: g,
+      age:    String(a),
+      role:   rollRole(a, g),
+    });
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setBusy(true);
+    try {
+      const res = await fetch("/api/admin/citizens", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          firstName: form.firstName || "Unknown",
+          lastName:  form.lastName  || "Citizen",
+          race:   form.race,
+          gender: form.gender,
+          age:    parseInt(form.age) || 20,
+          role:   form.role,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) { setError(data.error ?? "Failed to add citizen."); return; }
+      setForm(BLANK_FORM);
+      onAdded();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const field = "rounded border border-stone-700/60 bg-stone-800/80 px-2 py-1.5 text-xs text-stone-100 focus:border-amber-600/60 focus:outline-none";
+
+  return (
+    <form onSubmit={handleSubmit} className="rounded-xl border border-stone-700/50 bg-stone-900/40 p-4 space-y-3">
+      <div className="flex items-center justify-between mb-1">
+        <span className="text-xs font-bold uppercase tracking-widest text-stone-500">New Citizen</span>
+        <button
+          type="button"
+          onClick={generateRandom}
+          className="rounded-full border border-amber-700/50 px-3 py-1 text-xs font-semibold text-amber-400 hover:bg-amber-900/30 transition"
+        >
+          Generate Random
+        </button>
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        <input
+          className={`${field} w-32`}
+          placeholder="First name"
+          value={form.firstName}
+          onChange={(e) => setForm((f) => ({ ...f, firstName: e.target.value }))}
+        />
+        <input
+          className={`${field} w-32`}
+          placeholder="Last name"
+          value={form.lastName}
+          onChange={(e) => setForm((f) => ({ ...f, lastName: e.target.value }))}
+        />
+        <select className={field} value={form.race} onChange={(e) => setForm((f) => ({ ...f, race: e.target.value }))}>
+          {RACES.map((r) => <option key={r} value={r}>{r}</option>)}
+        </select>
+        <select className={field} value={form.gender} onChange={(e) => setForm((f) => ({ ...f, gender: e.target.value }))}>
+          <option value="male">Male</option>
+          <option value="female">Female</option>
+        </select>
+        <input
+          className={`${field} w-16`}
+          type="number" min={0} max={120}
+          placeholder="Age"
+          value={form.age}
+          onChange={(e) => setForm((f) => ({ ...f, age: e.target.value }))}
+        />
+        <select className={field} value={form.role} onChange={(e) => setForm((f) => ({ ...f, role: e.target.value }))}>
+          <option value="citizen">Citizen</option>
+          <option value="notable">Notable</option>
+        </select>
+        <button
+          type="submit"
+          disabled={busy}
+          className="rounded-lg bg-amber-700 px-4 py-1.5 text-xs font-semibold text-amber-100 transition hover:bg-amber-600 disabled:opacity-40"
+        >
+          {busy ? "Adding…" : "Add Citizen"}
+        </button>
+      </div>
+      {error && <p className="text-xs text-red-400">{error}</p>}
+    </form>
+  );
+}
+
+// ── Main component ─────────────────────────────────────────────────
+
+export default function CitizensManager({ buildings, cityDate: _cityDate, onAction }: CitizensManagerProps) {
+  const [citizens, setCitizens] = useState<CitizenRow[]>([]);
+  const [stats, setStats] = useState<CitizenStats | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
+  const [activeTab, setActiveTab] = useState<FilterTab>("all");
+  const [locationFilter, setLocationFilter] = useState<string>("");
+  const [addOpen, setAddOpen] = useState(false);
+
+  const loadCitizens = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await fetch("/api/citizens");
+      if (res.ok) {
+        const data = await res.json();
+        setCitizens(data.citizens);
+        setStats(data.stats);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { loadCitizens(); }, [loadCitizens]);
+
+  const handleAction = useCallback(
+    async (url: string, body: object) => {
+      await onAction(url, body);
+      await loadCitizens();
+    },
+    [onAction, loadCitizens]
+  );
+
+  const filtered = citizens
+    .filter((c) => {
+      if (search.trim()) {
+        const q = search.toLowerCase();
+        if (!`${c.firstName} ${c.lastName}`.toLowerCase().includes(q)) return false;
+      }
+      if (locationFilter === "unassigned" && c.buildingId !== null) return false;
+      if (locationFilter && locationFilter !== "unassigned" && c.buildingId !== locationFilter) return false;
+      return matchesFilter(c, activeTab);
+    })
+    .sort((a, b) => {
+      if (a.role === "notable" && b.role !== "notable") return -1;
+      if (a.role !== "notable" && b.role === "notable") return 1;
+      return 0;
+    });
+
+  const assignableBuildings = getAssignableBuildings(buildings);
+
+  // Buildings that currently have at least one citizen assigned (for location filter)
+  const occupiedBuildingIds = new Set(citizens.map((c) => c.buildingId).filter(Boolean) as string[]);
+  const occupiedBuildings = buildings
+    .filter((b) => occupiedBuildingIds.has(b.id))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  return (
+    <div className="space-y-4">
+      {/* Stats bar */}
+      {stats && (
+        <div className="flex flex-wrap gap-2">
+          <StatPill label="Living"     value={stats.total}      accent="text-stone-200" />
+          <StatPill label="Healthy"    value={stats.healthy}    accent="text-green-400" />
+          <StatPill label="Injured"    value={stats.injured}    accent="text-red-400" />
+          <StatPill label="Deceased"   value={stats.deceased}   accent="text-stone-500" />
+          <StatPill label="Working"  value={stats.working}  accent="text-amber-400" />
+          <StatPill label="Free"     value={stats.free}     accent="text-sky-400" />
+          <StatPill label="Children" value={stats.children} />
+          <StatPill label="Elders"     value={stats.elders} />
+          <StatPill label="Notable"    value={stats.notables}   accent="text-purple-400" />
+        </div>
+      )}
+
+      {/* Add Citizen toggle */}
+      <div>
+        <button
+          onClick={() => setAddOpen((o) => !o)}
+          className="rounded-lg border border-stone-700 px-4 py-1.5 text-xs font-semibold text-stone-400 transition hover:border-amber-600/60 hover:text-amber-400"
+        >
+          {addOpen ? "− Hide Form" : "+ Add Citizen"}
+        </button>
+      </div>
+      {addOpen && <AddCitizenForm onAdded={() => { loadCitizens(); setAddOpen(false); }} />}
+
+      {/* Search + location filter + tabs */}
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap gap-2 items-center">
+          <input
+            type="text"
+            placeholder="Search by name…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="rounded-lg border border-stone-700/60 bg-stone-800/60 px-3 py-2 text-sm text-stone-100 placeholder-stone-600 focus:border-amber-600/60 focus:outline-none w-56"
+          />
+          <select
+            value={locationFilter}
+            onChange={(e) => setLocationFilter(e.target.value)}
+            className="rounded-lg border border-stone-700/60 bg-stone-800/60 px-3 py-2 text-sm text-stone-100 focus:border-amber-600/60 focus:outline-none"
+          >
+            <option value="">All locations</option>
+            <option value="unassigned">Unassigned</option>
+            {occupiedBuildings.map((b) => (
+              <option key={b.id} value={b.id}>{b.name}</option>
+            ))}
+          </select>
+        </div>
+        <div className="flex flex-wrap gap-1">
+          {FILTER_TABS.map((tab) => (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                activeTab === tab.id
+                  ? "bg-amber-700 text-amber-100"
+                  : "border border-stone-700 text-stone-400 hover:border-stone-500 hover:text-stone-200"
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {loading && <p className="py-8 text-center text-sm text-stone-500 italic">Loading citizens…</p>}
+      {!loading && filtered.length === 0 && (
+        <p className="py-8 text-center text-sm text-stone-500 italic">No citizens match the current filter.</p>
+      )}
+
+      {!loading && filtered.length > 0 && (
+        <div className="space-y-2">
+          {filtered.map((citizen) => (
+            <CitizenRowCard
+              key={citizen.id}
+              citizen={citizen}
+              assignableBuildings={assignableBuildings}
+              allBuildings={buildings}
+              onAction={handleAction}
+              onRefresh={loadCitizens}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Citizen row ────────────────────────────────────────────────────
+
+function CitizenRowCard({
+  citizen,
+  assignableBuildings,
+  allBuildings,
+  onAction,
+  onRefresh,
+}: {
+  citizen: CitizenRow;
+  assignableBuildings: BuildingWithNpcs[];
+  allBuildings: BuildingWithNpcs[];
+  onAction: (url: string, body: object) => Promise<void>;
+  onRefresh: () => Promise<void>;
+}) {
+  const [assignTarget, setAssignTarget] = useState<string>("");
+  const [editing, setEditing] = useState(false);
+  const [editForm, setEditForm] = useState({
+    firstName:   citizen.firstName,
+    lastName:    citizen.lastName,
+    race:        citizen.race,
+    gender:      citizen.gender,
+    age:         String(citizen.age),
+    notes:       citizen.notes ?? "",
+    npcRole:     citizen.npcRole ?? "",
+    description: citizen.description ?? "",
+    portrait:    citizen.portrait ?? "",
+  });
+  const [busy, setBusy] = useState(false);
+  const [pendingAction, setPendingAction] = useState<"decease" | "banish" | "delete" | null>(null);
+  const [portraitErr, setPortraitErr] = useState(false);
+  const [advMenuOpen, setAdvMenuOpen] = useState(false);
+
+  const isDead = citizen.status === "dead";
+  const typeLabel =
+    citizen.role === "notable" && citizen.npcRole ? citizen.npcRole : citizenTypeLabel(citizen);
+  const canWorkNow = canWork(citizen);
+  const isNotable = citizen.role === "notable";
+  const url = `/api/admin/citizens/${citizen.id}`;
+
+  async function act(body: object) {
+    setBusy(true);
+    try { await onAction(url, body); }
+    finally { setBusy(false); }
+  }
+
+  async function handleAssign() {
+    if (!assignTarget) return;
+    await act({ action: "assign", buildingId: assignTarget });
+    setAssignTarget("");
+  }
+
+  async function handleConfirmPending() {
+    if (!pendingAction) return;
+    if (pendingAction === "delete") {
+      setBusy(true);
+      try {
+        const res = await fetch(url, { method: "DELETE" });
+        if (res.ok) await onRefresh();
+      } finally {
+        setBusy(false);
+      }
+    } else {
+      await act({ action: pendingAction });
+    }
+    setPendingAction(null);
+  }
+
+  async function handleSaveEdit(e: React.FormEvent) {
+    e.preventDefault();
+    await act({
+      action:    "edit",
+      firstName: editForm.firstName,
+      lastName:  editForm.lastName,
+      race:      editForm.race,
+      gender:    editForm.gender,
+      age:       parseInt(editForm.age) || citizen.age,
+      notes:     editForm.notes || null,
+      ...(isNotable ? {
+        npcRole:     editForm.npcRole     || null,
+        description: editForm.description || null,
+        portrait:    editForm.portrait    || null,
+      } : {}),
+    });
+    setEditing(false);
+  }
+
+  const availableBuildings = assignableBuildings.filter((b) => {
+    if (b.id === citizen.buildingId) return false;
+    const { current, max } = getWorkerSlots(b);
+    return current < max;
+  });
+
+  const availableNotableBuildings = allBuildings.filter(
+    (b) => b.level !== "ruined" && b.id !== citizen.buildingId
+  );
+
+  const fieldCls = "rounded border border-stone-700/60 bg-stone-800/80 px-2 py-1 text-xs text-stone-100 focus:border-amber-600/60 focus:outline-none";
+
+  function AdvMenuItem({
+    label, onClick, color,
+  }: { label: string; onClick: () => void; color?: string }) {
+    return (
+      <button
+        type="button"
+        onClick={() => { setAdvMenuOpen(false); onClick(); }}
+        className={`w-full text-left px-3 py-1.5 text-xs transition hover:bg-stone-800 ${color ?? "text-stone-300"}`}
+      >
+        {label}
+      </button>
+    );
+  }
+
+  return (
+    <div className={`rounded-xl border px-4 py-3 ${busy ? "opacity-60 pointer-events-none" : ""} ${isDead ? "border-stone-800/40 bg-stone-900/20 opacity-60" : "border-stone-700/50 bg-stone-900/50"}`}>
+      <div
+        className="grid items-start gap-x-3 gap-y-1.5"
+        style={{ gridTemplateColumns: "minmax(200px, 260px) 140px 100px 90px 150px 1fr" }}
+      >
+        {/* Name with portrait / initials */}
+        <div className="min-w-0 flex items-start gap-2">
+          <div className="shrink-0 mt-0.5">
+            {isNotable && citizen.portrait && !portraitErr ? (
+              <img
+                src={`/sprites/npcs/${citizen.portrait}`}
+                alt={`${citizen.firstName} ${citizen.lastName}`}
+                onError={() => setPortraitErr(true)}
+                className="size-8 rounded-full object-cover border border-purple-800/50"
+              />
+            ) : (
+              <div className={`size-8 rounded-full flex items-center justify-center text-[9px] font-bold ${
+                isNotable
+                  ? "border border-purple-800/50 bg-purple-950/40 text-purple-400"
+                  : citizen.role === "homemaker"
+                  ? "border border-rose-900/40 bg-rose-950/30 text-rose-500/70"
+                  : "border border-stone-700/50 bg-stone-800/40 text-stone-400"
+              }`}>
+                {citizen.firstName[0]}{citizen.lastName[0]}
+              </div>
+            )}
+          </div>
+          <div className="min-w-0">
+            <p
+              className={`font-bold text-sm leading-tight truncate ${isDead ? "text-stone-500 line-through" : "text-stone-200"}`}
+              title={`${citizen.firstName} ${citizen.lastName}`}
+            >
+              {citizen.firstName} {citizen.lastName}
+            </p>
+            {citizen.spouseName && (
+              <p className="text-[11px] text-stone-600 mt-0.5 truncate">Spouse: {citizen.spouseName}</p>
+            )}
+          </div>
+        </div>
+
+        {/* Info */}
+        <div>
+          <p className="text-xs text-stone-400 capitalize">{citizen.race}</p>
+          <p className="text-xs text-stone-500 capitalize">{citizen.gender}, {citizen.age} yrs</p>
+        </div>
+
+        {/* Type badge */}
+        <div>
+          <span className={`inline-block rounded px-2 py-0.5 text-xs font-semibold ${
+            citizen.role === "notable"
+              ? "bg-purple-900/50 text-purple-300"
+              : citizenTypeLabel(citizen) === "Child"
+              ? "bg-sky-950/60 text-sky-400"
+              : citizenTypeLabel(citizen) === "Elder"
+              ? "bg-stone-800/60 text-stone-500"
+              : "bg-stone-800/60 text-stone-300"
+          }`}>
+            {typeLabel}
+          </span>
+        </div>
+
+        {/* Status badge */}
+        <div>
+          <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${
+            isDead
+              ? "bg-stone-800/60 text-stone-600"
+              : citizen.away
+              ? "bg-sky-950/60 text-sky-400"
+              : citizen.status === "healthy"
+              ? "bg-green-950/60 text-green-400"
+              : "bg-red-950/60 text-red-400"
+          }`}>
+            {isDead ? "Deceased" : citizen.away ? "Away" : citizen.status === "healthy" ? "Healthy" : "Injured"}
+          </span>
+        </div>
+
+        {/* Assignment */}
+        <div className="min-w-0">
+          {citizen.buildingId
+            ? <p className="text-xs text-amber-400/80 font-medium truncate">{citizen.buildingName ?? citizen.buildingId}</p>
+            : <p className="text-xs text-stone-600 italic">—</p>
+          }
+        </div>
+
+        {/* Actions */}
+        <div className="flex flex-wrap items-center justify-end gap-1.5">
+          {!isDead && (
+            <>
+              {/* Assign — workers (unassigned) */}
+              {canWorkNow && !citizen.buildingId && (
+                <div className="flex items-center gap-1">
+                  <select
+                    value={assignTarget}
+                    onChange={(e) => setAssignTarget(e.target.value)}
+                    className="rounded border border-stone-700/60 bg-stone-800/80 px-1.5 py-1 text-xs text-stone-200 focus:border-amber-600/60 focus:outline-none"
+                  >
+                    <option value="">Assign to…</option>
+                    {availableBuildings.map((b) => {
+                      const { current, max } = getWorkerSlots(b);
+                      return <option key={b.id} value={b.id}>{b.name} [{current}/{max}]</option>;
+                    })}
+                  </select>
+                  <button
+                    onClick={handleAssign}
+                    disabled={!assignTarget}
+                    className="rounded bg-amber-700 px-2 py-1 text-xs font-semibold text-amber-100 transition hover:bg-amber-600 disabled:opacity-30 disabled:cursor-not-allowed"
+                  >
+                    Assign
+                  </button>
+                </div>
+              )}
+
+              {/* Assign — notables (unassigned) */}
+              {isNotable && !citizen.buildingId && (
+                <div className="flex items-center gap-1">
+                  <select
+                    value={assignTarget}
+                    onChange={(e) => setAssignTarget(e.target.value)}
+                    className="rounded border border-stone-700/60 bg-stone-800/80 px-1.5 py-1 text-xs text-stone-200 focus:border-amber-600/60 focus:outline-none"
+                  >
+                    <option value="">Assign to…</option>
+                    {availableNotableBuildings.map((b) => (
+                      <option key={b.id} value={b.id}>{b.name}</option>
+                    ))}
+                  </select>
+                  <button
+                    onClick={handleAssign}
+                    disabled={!assignTarget}
+                    className="rounded bg-amber-700 px-2 py-1 text-xs font-semibold text-amber-100 transition hover:bg-amber-600 disabled:opacity-30 disabled:cursor-not-allowed"
+                  >
+                    Assign
+                  </button>
+                </div>
+              )}
+
+              {/* Unassign */}
+              {(canWorkNow || isNotable) && citizen.buildingId && (
+                <button
+                  onClick={() => act({ action: "unassign" })}
+                  className="rounded border border-stone-700 px-2 py-1 text-xs text-stone-400 transition hover:border-stone-500 hover:text-stone-200"
+                >
+                  Unassign
+                </button>
+              )}
+
+              {/* Mark Injured / Mark Healthy */}
+              {citizen.status === "healthy" && (
+                <button
+                  onClick={() => act({ action: "set_status", status: "injured" })}
+                  className="rounded border border-red-900/50 px-2 py-1 text-xs text-red-500 transition hover:border-red-700 hover:text-red-300"
+                >
+                  Mark Injured
+                </button>
+              )}
+              {citizen.status === "injured" && (
+                <button
+                  onClick={() => act({ action: "set_status", status: "healthy" })}
+                  className="rounded border border-green-900/50 px-2 py-1 text-xs text-green-500 transition hover:border-green-700 hover:text-green-300"
+                >
+                  Mark Healthy
+                </button>
+              )}
+
+              {/* Edit */}
+              <button
+                onClick={() => setEditing((e) => !e)}
+                className="rounded border border-stone-700 px-2 py-1 text-xs text-stone-400 transition hover:border-amber-600/60 hover:text-amber-400"
+              >
+                {editing ? "Cancel" : "Edit"}
+              </button>
+
+              {/* Advanced menu */}
+              <div className="relative">
+                <button
+                  onClick={() => setAdvMenuOpen((o) => !o)}
+                  className="rounded border border-stone-700 px-2 py-1 text-xs text-stone-500 transition hover:border-stone-500 hover:text-stone-300"
+                  title="More actions"
+                >
+                  ···
+                </button>
+                {advMenuOpen && (
+                  <>
+                    <div className="fixed inset-0 z-10" onClick={() => setAdvMenuOpen(false)} />
+                    <div className="absolute right-0 top-full mt-1 z-20 w-48 rounded-xl border border-stone-700/60 bg-stone-900 shadow-xl overflow-hidden py-1">
+                      <AdvMenuItem
+                        label={isNotable ? "Demote Notable" : "Make Notable"}
+                        onClick={() => act({ action: "set_notable" })}
+                        color={isNotable ? "text-purple-400" : "text-stone-300"}
+                      />
+                      <AdvMenuItem
+                        label={citizen.concealed ? "Reveal (Concealed)" : "Conceal"}
+                        onClick={() => act({ action: "toggle_concealed" })}
+                        color={citizen.concealed ? "text-amber-400" : "text-stone-300"}
+                      />
+                      <AdvMenuItem
+                        label={citizen.away ? "Mark Present" : "Mark Away"}
+                        onClick={() => act({ action: "toggle_away" })}
+                        color={citizen.away ? "text-sky-400" : "text-stone-300"}
+                      />
+                      {citizen.status === "injured" && (
+                        <AdvMenuItem
+                          label="Treat at Temple"
+                          onClick={() => act({ action: "treat" })}
+                          color="text-amber-400"
+                        />
+                      )}
+                      <div className="my-1 border-t border-stone-800" />
+                      <AdvMenuItem
+                        label="Decease"
+                        onClick={() => setPendingAction("decease")}
+                        color="text-stone-400"
+                      />
+                      {!isNotable && (
+                        <AdvMenuItem
+                          label="Banish"
+                          onClick={() => setPendingAction("banish")}
+                          color="text-red-400"
+                        />
+                      )}
+                      <div className="my-1 border-t border-stone-800" />
+                      <AdvMenuItem
+                        label="Delete Permanently"
+                        onClick={() => setPendingAction("delete")}
+                        color="text-red-500 font-semibold"
+                      />
+                    </div>
+                  </>
+                )}
+              </div>
+            </>
+          )}
+
+          {/* Dead citizen */}
+          {isDead && (
+            <>
+              <button
+                onClick={() => setEditing((e) => !e)}
+                className="rounded border border-stone-800 px-2 py-1 text-xs text-stone-600 transition hover:border-stone-600 hover:text-stone-400"
+              >
+                {editing ? "Cancel" : "Edit"}
+              </button>
+              <div className="relative">
+                <button
+                  onClick={() => setAdvMenuOpen((o) => !o)}
+                  className="rounded border border-stone-800 px-2 py-1 text-xs text-stone-600 transition hover:border-stone-600 hover:text-stone-400"
+                  title="More actions"
+                >
+                  ···
+                </button>
+                {advMenuOpen && (
+                  <>
+                    <div className="fixed inset-0 z-10" onClick={() => setAdvMenuOpen(false)} />
+                    <div className="absolute right-0 top-full mt-1 z-20 w-48 rounded-xl border border-stone-700/60 bg-stone-900 shadow-xl overflow-hidden py-1">
+                      <AdvMenuItem
+                        label="Delete Permanently"
+                        onClick={() => setPendingAction("delete")}
+                        color="text-red-500 font-semibold"
+                      />
+                    </div>
+                  </>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Inline confirmation */}
+      {pendingAction && (
+        <div className="mt-3 flex items-center gap-3 rounded-lg border border-red-900/50 bg-red-950/20 px-4 py-2.5">
+          <p className="flex-1 text-xs text-red-300">
+            {pendingAction === "decease" && `Mark ${citizen.firstName} ${citizen.lastName} as deceased?`}
+            {pendingAction === "banish" && `Banish ${citizen.firstName} ${citizen.lastName} from Leilon? This cannot be undone.`}
+            {pendingAction === "delete" && `Permanently delete ${citizen.firstName} ${citizen.lastName} from the game? This cannot be undone.`}
+          </p>
+          <button
+            onClick={handleConfirmPending}
+            className="rounded bg-red-700 px-3 py-1 text-xs font-semibold text-red-100 transition hover:bg-red-600"
+          >
+            Confirm
+          </button>
+          <button
+            onClick={() => setPendingAction(null)}
+            className="rounded border border-stone-700 px-3 py-1 text-xs text-stone-400 transition hover:text-stone-200"
+          >
+            Cancel
+          </button>
+        </div>
+      )}
+
+      {/* Inline edit form */}
+      {editing && (
+        <form onSubmit={handleSaveEdit} className="mt-3 space-y-2 border-t border-stone-800/60 pt-3">
+          <div className="flex flex-wrap gap-2">
+            <input className={`${fieldCls} w-28`} placeholder="First name" value={editForm.firstName}
+              onChange={(e) => setEditForm((f) => ({ ...f, firstName: e.target.value }))} />
+            <input className={`${fieldCls} w-28`} placeholder="Last name" value={editForm.lastName}
+              onChange={(e) => setEditForm((f) => ({ ...f, lastName: e.target.value }))} />
+            <select className={fieldCls} value={editForm.race}
+              onChange={(e) => setEditForm((f) => ({ ...f, race: e.target.value }))}>
+              {RACES.map((r) => <option key={r} value={r}>{r}</option>)}
+            </select>
+            <select className={fieldCls} value={editForm.gender}
+              onChange={(e) => setEditForm((f) => ({ ...f, gender: e.target.value }))}>
+              <option value="male">Male</option>
+              <option value="female">Female</option>
+            </select>
+            <input className={`${fieldCls} w-16`} type="number" min={0} max={500}
+              placeholder="Age" value={editForm.age}
+              onChange={(e) => setEditForm((f) => ({ ...f, age: e.target.value }))} />
+            <input className={`${fieldCls} flex-1 min-w-[120px]`} placeholder="Notes (optional)"
+              value={editForm.notes}
+              onChange={(e) => setEditForm((f) => ({ ...f, notes: e.target.value }))} />
+          </div>
+          {isNotable && (
+            <div className="flex flex-wrap gap-2 border-t border-purple-900/30 pt-2">
+              <input className={`${fieldCls} w-40`} placeholder="Title / role (e.g. Innkeeper)"
+                value={editForm.npcRole}
+                onChange={(e) => setEditForm((f) => ({ ...f, npcRole: e.target.value }))} />
+              <input className={`${fieldCls} w-44`} placeholder="Portrait filename (e.g. elara.png)"
+                value={editForm.portrait}
+                onChange={(e) => setEditForm((f) => ({ ...f, portrait: e.target.value }))} />
+              <textarea
+                className={`${fieldCls} w-full resize-none`}
+                placeholder="Description (flavour text)"
+                rows={2}
+                value={editForm.description}
+                onChange={(e) => setEditForm((f) => ({ ...f, description: e.target.value }))}
+              />
+            </div>
+          )}
+          <button type="submit" className="rounded bg-amber-700 px-3 py-1 text-xs font-semibold text-amber-100 transition hover:bg-amber-600">
+            Save
+          </button>
+        </form>
+      )}
+
+      {/* Notes (read-only) */}
+      {!editing && citizen.notes && (
+        <p className="mt-2 text-[11px] text-stone-600 italic border-t border-stone-800/60 pt-1.5">
+          {citizen.notes}
+        </p>
+      )}
+    </div>
+  );
+}

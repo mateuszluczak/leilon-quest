@@ -1,0 +1,42 @@
+import type { Building, Citizen, City, Population } from "./schema";
+import type { DailyRates } from "./resources";
+
+export type { DailyRates };
+
+export type UpgradeQuest = { id: number; title: string; description: string; status: string };
+
+/** Minimal notable-citizen shape used in building modals and map display */
+export type NotableCitizen = {
+  id: number;
+  name: string;
+  npcRole: string | null;
+  description: string | null;
+  portrait: string | null;
+  concealed: number;
+};
+
+export type BuildingWithNpcs = Building & {
+  notables: NotableCitizen[];
+  upgradeQuest: UpgradeQuest | null;
+};
+
+export type MapSettings = {
+  hiddenBuildings: string[];
+  concealedBuildings: string[];
+  stormActive: boolean;
+  stormMessage: string;
+};
+
+export type CitySnapshot = {
+  city: City;
+  buildings: BuildingWithNpcs[];
+  population: Pick<Population, "healthy" | "injured">;
+  dailyRates: DailyRates;
+  housing: { capacity: number; settlers: number; graveCapacity: number; graveyardFull: boolean };
+  mapSettings: MapSettings;
+};
+
+export type CitizenWithDetails = Citizen & {
+  buildingName: string | null;
+  spouseName: string | null;
+};

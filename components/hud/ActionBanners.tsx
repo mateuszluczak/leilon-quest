@@ -1,0 +1,112 @@
+"use client";
+
+import { ScrollText, Users, Swords } from "lucide-react";
+
+interface ActionBannersProps {
+  onGazetteOpen: () => void;
+  onCitizensOpen: () => void;
+  onQuestsOpen: () => void;
+}
+
+export default function ActionBanners({ onGazetteOpen, onCitizensOpen, onQuestsOpen }: ActionBannersProps) {
+  return (
+    <div
+      style={{
+        position: "absolute",
+        top: 50,
+        left: "50%",
+        transform: "translateX(-50%)",
+        display: "flex",
+        gap: 6,
+        zIndex: 20,
+        pointerEvents: "none",
+      }}
+    >
+      <Banner icon={<ScrollText size={14} />} label="Gazette"  onClick={onGazetteOpen}  />
+      <Banner icon={<Users size={14} />}      label="Citizens" onClick={onCitizensOpen} />
+      <Banner icon={<Swords size={14} />}     label="Quests"   onClick={onQuestsOpen}   />
+    </div>
+  );
+}
+
+function Banner({
+  icon,
+  label,
+  onClick,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", pointerEvents: "all" }}>
+      {/* Hanging pin / attachment to the bar */}
+      <div style={{
+        width: 8,
+        height: 6,
+        background: "linear-gradient(180deg, #c8a84b 0%, #8b6a30 100%)",
+        borderRadius: "0 0 3px 3px",
+        boxShadow: "0 1px 4px rgba(0,0,0,0.6)",
+      }} />
+
+      {/* Banner body */}
+      <button
+        onClick={onClick}
+        style={{
+          width: 43,
+          height: 58,
+          padding: 0,
+          border: "none",
+          background: "none",
+          cursor: "pointer",
+          filter: "drop-shadow(0 2px 6px rgba(0,0,0,0.7)) drop-shadow(0 0 1px rgba(200,168,75,0.4))",
+          transition: "filter 0.15s, transform 0.15s",
+        }}
+        onMouseEnter={(e) => {
+          e.currentTarget.style.filter = "drop-shadow(0 3px 10px rgba(0,0,0,0.8)) drop-shadow(0 0 3px rgba(200,168,75,0.7))";
+          e.currentTarget.style.transform = "translateY(1px)";
+        }}
+        onMouseLeave={(e) => {
+          e.currentTarget.style.filter = "drop-shadow(0 2px 6px rgba(0,0,0,0.7)) drop-shadow(0 0 1px rgba(200,168,75,0.4))";
+          e.currentTarget.style.transform = "translateY(0)";
+        }}
+        title={label}
+      >
+        <div style={{
+          width: "100%",
+          height: "100%",
+          clipPath: "polygon(0 0, 100% 0, 100% 72%, 50% 100%, 0 72%)",
+          background: "linear-gradient(180deg, #2a1c0c 0%, #1a1008 50%, #120c05 100%)",
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 4,
+          paddingBottom: 8,
+        }}>
+          {/* Top decorative line */}
+          <div style={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            right: 0,
+            height: 2,
+            background: "linear-gradient(90deg, transparent, rgba(200,168,75,0.6), transparent)",
+          }} />
+
+          <span style={{ color: "#c8a84b", opacity: 0.9, display: "flex" }}>{icon}</span>
+          <span style={{
+            color: "#b89a60",
+            fontSize: "7px",
+            fontFamily: "var(--font-cinzel), serif",
+            letterSpacing: "0.08em",
+            fontWeight: 600,
+            lineHeight: 1,
+          }}>
+            {label}
+          </span>
+        </div>
+      </button>
+    </div>
+  );
+}

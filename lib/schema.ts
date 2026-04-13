@@ -1,0 +1,111 @@
+import { integer, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
+
+// Single-row table representing the city's global state
+export const city = sqliteTable("city", {
+  id: integer("id").primaryKey(), // always 1
+  currentDate: text("current_date").notNull(), // in-game date e.g. "1492-04-01"
+  gold: integer("gold").notNull().default(0),
+  materials: integer("materials").notNull().default(0),
+  population: integer("population").notNull().default(0),
+  food: integer("food").notNull().default(0),
+  palisadeLevel: integer("palisade_level").notNull().default(0), // 0=ruined, 1, 2
+  totalDeceased: integer("total_deceased").notNull().default(0),
+  morale: integer("morale").notNull().default(0), // base morale set by DM, -100 to 100
+  playerPassword: text("player_password"), // shared password for player access (nullable = no login required yet)
+  hiddenBuildings: text("hidden_buildings").notNull().default("[]"),    // JSON array of building IDs not shown on map
+  concealedBuildings: text("concealed_buildings").notNull().default("[]"), // JSON array of building IDs shown as "???"
+  stormActive: integer("storm_active").notNull().default(0),             // 1 = storm event active
+  stormMessage: text("storm_message").notNull().default(""),             // DM-editable message shown to players
+});
+
+export const buildings = sqliteTable("buildings", {
+  id: text("id").primaryKey(), // e.g. "fishery", "market"
+  name: text("name").notNull(),
+  level: text("level").notNull().default("ruined"), // ruined | level_1 | level_2
+  goldPerDay: real("gold_per_day").notNull().default(0),
+  matsPerDay: real("mats_per_day").notNull().default(0),
+  foodPerDay: real("food_per_day").notNull().default(0),
+  description: text("description").notNull().default(""),
+  mapX: integer("map_x").notNull().default(0), // % from left for map positioning
+  mapY: integer("map_y").notNull().default(0), // % from top for map positioning
+  spriteSize: integer("sprite_size").notNull().default(60),   // px width on map
+  spriteHeight: integer("sprite_height").notNull().default(0), // px height (0 = square, use spriteSize)
+  workers: integer("workers").notNull().default(0), // assigned regular (citizen-role) workers
+  notableWorkers: integer("notable_workers").notNull().default(0), // assigned notable-role citizens (contribute to production, no wage)
+  // Per-worker overrides — null means use the blueprint default
+  wagePerWorker: real("wage_per_worker"),
+  foodPerWorker: real("food_per_worker"),
+  matsPerWorker: real("mats_per_worker"),
+  upgradeQuestId: integer("upgrade_quest_id"), // quest that must be completed before next upgrade (nullable)
+  upgradeEndDate: text("upgrade_end_date"),    // set while building is under construction
+  upgradePrevLevel: text("upgrade_prev_level"), // level before current construction started (for cancel)
+  upgradeBuildersCount: integer("upgrade_builders_count"), // how many builders are on this job
+});
+
+export const npcs = sqliteTable("npcs", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  buildingId: text("building_id")
+    .notNull()
+    .references(() => buildings.id),
+  name: text("name").notNull(),
+  role: text("role").notNull(),
+  description: text("description").notNull(),
+  portrait: text("portrait"), // filename in /public/sprites/npcs/ e.g. "gandalf.png"
+  deceased: integer("deceased").notNull().default(0), // 0 = alive, 1 = deceased
+  deceasedDate: text("deceased_date"), // in-game date of death
+});
+
+export const quests = sqliteTable("quests", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  title: text("title").notNull(),
+  description: text("description").notNull(),
+  status: text("status").notNull().default("active"), // active | completed | failed
+  dateAdded: text("date_added").notNull(), // in-game date
+  expiresAfterDays: integer("expires_after_days"), // optional: days from dateAdded until quest expires
+});
+
+export const townRecords = sqliteTable("town_records", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  gameDate: text("game_date").notNull(),
+  realTs: text("real_ts").notNull(), // ISO timestamp
+  type: text("type").notNull(), // upgrade | resource | morale | time_advance | npc | population | quest | stash
+  description: text("description").notNull(),
+});
+
+// Temple population tracker — single row, always id = 1
+export const population = sqliteTable("population", {
+  id: integer("id").primaryKey(), // always 1
+  healthy: integer("healthy").notNull().default(0),
+  injured: integer("injured").notNull().default(0),
+});
+
+// Individual named citizens
+export const citizens = sqliteTable("citizens", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  firstName: text("first_name").notNull(),
+  lastName: text("last_name").notNull(),
+  race: text("race").notNull().default("human"),    // human | dwarf | half-elf | halfling | tiefling
+  gender: text("gender").notNull().default("male"), // male | female
+  age: integer("age").notNull().default(30),
+  status: text("status").notNull().default("healthy"), // healthy | injured | dead
+  role: text("role").notNull().default("citizen"),     // citizen | homemaker | notable
+  buildingId: text("building_id"),                     // current workplace assignment
+  spouseId: integer("spouse_id"),                       // self-reference FK (SQLite doesn't enforce)
+  npcId: integer("npc_id"),                            // legacy: links to old npcs table
+  notes: text("notes"),
+  // Notable citizen fields (populated when role = "notable")
+  portrait: text("portrait"),        // filename in /public/sprites/npcs/
+  description: text("description"),  // narrative flavour text
+  npcRole: text("npc_role"),         // character title/role (e.g. "Innkeeper")
+  deceasedDate: text("deceased_date"), // in-game date of death
+  concealed: integer("concealed").notNull().default(0), // 1 = hide all details except role/location
+  away: integer("away").notNull().default(0),           // 1 = absent from city; not counted for work or housing
+});
+
+export type City = typeof city.$inferSelect;
+export type Building = typeof buildings.$inferSelect;
+export type Npc = typeof npcs.$inferSelect;
+export type Quest = typeof quests.$inferSelect;
+export type TownRecord = typeof townRecords.$inferSelect;
+export type Population = typeof population.$inferSelect;
+export type Citizen = typeof citizens.$inferSelect;

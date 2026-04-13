@@ -1,0 +1,298 @@
+"use client";
+
+import { useState, useMemo } from "react";
+import type { BuildingWithNpcs } from "@/lib/types";
+import type { City } from "@/lib/schema";
+import { daysBetween, calculateDailyRates, computeEffectiveMorale } from "@/lib/resources";
+import { BUILDING_BLUEPRINTS, type Level } from "@/lib/game-data";
+import {
+  formatHarptosDate,
+  harptosToDateStr,
+  getPeriodsForYear,
+  parseHarptosDate,
+} from "@/lib/harptos";
+
+interface TimeManagerProps {
+  city: City;
+  buildings: BuildingWithNpcs[];
+  hiddenBuildings?: string[];
+  injured?: number;
+  stormActive?: boolean;
+  housing: { capacity: number; settlers: number; graveCapacity: number; graveyardFull: boolean };
+  onAction: (url: string, body: object) => Promise<void>;
+}
+
+export default function TimeManager({ city, buildings, hiddenBuildings = [], injured = 0, stormActive = false, housing, onAction }: TimeManagerProps) {
+  const activeBuildings = buildings.filter((b) => !hiddenBuildings.includes(b.id));
+  const graveyardFull = housing.graveyardFull;
+  const effectiveMorale = computeEffectiveMorale(city.morale, graveyardFull, housing.settlers > 0, {
+    buildings: activeBuildings,
+    injuredCount: injured,
+    gold: city.gold,
+    food: city.food,
+    stormActive,
+  });
+  const parsed = parseHarptosDate(city.currentDate);
+
+  const [pickerYear, setPickerYear] = useState(parsed.year);
+  const [pickerPeriod, setPickerPeriod] = useState(parsed.periodName);
+  const [pickerDay, setPickerDay] = useState(parsed.day);
+
+  const periods = useMemo(() => getPeriodsForYear(pickerYear), [pickerYear]);
+
+  // If pickerPeriod no longer exists in the new year (e.g. Shieldmeet on non-leap), fall back
+  const effectivePeriod =
+    periods.find((p) => p.name === pickerPeriod)?.name ?? periods[0].name;
+  const isFestival = periods.find((p) => p.name === effectivePeriod)?.kind === "festival";
+
+  const newDate = harptosToDateStr(effectivePeriod, isFestival ? 1 : pickerDay, pickerYear);
+  const isValidAdvance = newDate > city.currentDate;
+
+  const preview = useMemo(() => {
+    if (!isValidAdvance) return null;
+    const days = daysBetween(city.currentDate, newDate);
+    if (days <= 0) return null;
+    const rates = calculateDailyRates(activeBuildings, city.population, 0, 0, effectiveMorale);
+    return {
+      days,
+      gold: rates.gold * days,
+      materials: Math.max(-(city.materials), rates.materials * days),
+      food: rates.food * days,
+      rates,
+    };
+  }, [newDate, city.currentDate, city.population, city.materials, activeBuildings, isValidAdvance, effectiveMorale]);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!preview) return;
+    await onAction("/api/admin/time", { newDate });
+  }
+
+  const goldAfter = city.gold + (preview?.gold ?? 0);
+  const materialsAfter = city.materials + (preview?.materials ?? 0);
+  const foodAfter = city.food + (preview?.food ?? 0);
+
+  return (
+    <div className="space-y-5">
+      {/* Top row: current date + current resources */}
+      <div className="flex flex-wrap gap-3">
+        <div className="rounded-xl border border-stone-700/50 bg-stone-900/50 p-4 flex-1 min-w-48">
+          <p className="text-xs font-bold uppercase tracking-widest text-stone-500">Current In-Game Date</p>
+          <p className="mt-1 text-2xl font-bold text-amber-400">{formatHarptosDate(city.currentDate)}</p>
+        </div>
+        <div className="rounded-xl border border-stone-700/50 bg-stone-900/50 p-4 flex-1 min-w-48">
+          <p className="text-xs font-bold uppercase tracking-widest text-stone-500 mb-2">Current Resources</p>
+          <div className="flex gap-5 flex-wrap">
+            <ResourceDisplay label="Gold" value={city.gold} color="text-amber-400" />
+            <ResourceDisplay label="Materials" value={city.materials} color="text-sky-400" />
+            <ResourceDisplay label="Food" value={city.food} color="text-orange-400" />
+          </div>
+        </div>
+      </div>
+
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div>
+          <label className="mb-2 block text-xs font-bold uppercase tracking-widest text-stone-500">
+            Advance to Date
+          </label>
+
+          <div className="flex flex-wrap gap-2">
+            {/* Year */}
+            <div className="flex flex-col gap-0.5">
+              <span className="text-[9px] font-bold uppercase tracking-widest text-stone-600">Year (DR)</span>
+              <input
+                type="number"
+                value={pickerYear}
+                min={1}
+                onChange={(e) => setPickerYear(Number(e.target.value))}
+                className="w-20 rounded border border-stone-700/60 bg-stone-800/60 px-2 py-1.5 text-sm text-stone-100 tabular-nums focus:outline-none focus:border-amber-600/60"
+              />
+            </div>
+
+            {/* Month / Festival */}
+            <div className="flex min-w-40 flex-1 flex-col gap-0.5">
+              <span className="text-[9px] font-bold uppercase tracking-widest text-stone-600">Month / Festival</span>
+              <select
+                value={effectivePeriod}
+                onChange={(e) => setPickerPeriod(e.target.value)}
+                className="rounded border border-stone-700/60 bg-stone-800/60 px-2 py-1.5 text-sm text-stone-100 focus:outline-none focus:border-amber-600/60"
+              >
+                {periods.map((p) => (
+                  <option key={p.name} value={p.name}>
+                    {p.name}{p.kind === "festival" ? " ✦" : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Day (hidden for festival periods) */}
+            {!isFestival && (
+              <div className="flex flex-col gap-0.5">
+                <span className="text-[9px] font-bold uppercase tracking-widest text-stone-600">Day</span>
+                <input
+                  type="number"
+                  value={pickerDay}
+                  min={1}
+                  max={30}
+                  onChange={(e) => setPickerDay(Math.max(1, Math.min(30, Number(e.target.value))))}
+                  className="w-14 rounded border border-stone-700/60 bg-stone-800/60 px-2 py-1.5 text-sm text-stone-100 tabular-nums focus:outline-none focus:border-amber-600/60"
+                />
+              </div>
+            )}
+          </div>
+
+          {/* Resolved Harptos date */}
+          <p className="mt-1.5 text-xs text-stone-500">
+            → {formatHarptosDate(newDate)}
+            {!isValidAdvance && (
+              <span className="ml-2 text-red-400">Must be after the current date</span>
+            )}
+          </p>
+        </div>
+
+        {/* Accrual preview */}
+        {preview && (
+          <div className="rounded-xl border border-amber-900/40 bg-amber-950/20 p-4 space-y-4">
+            <p className="text-xs font-bold uppercase tracking-widest text-amber-500/70">
+              After {preview.days} day{preview.days !== 1 ? "s" : ""}
+            </p>
+            {effectiveMorale !== 0 && (
+              <p className={`text-xs italic ${effectiveMorale < 0 ? "text-red-400/80" : "text-green-400/80"}`}>
+                {effectiveMorale < 0 ? "⚠" : "✦"} Morale {effectiveMorale > 0 ? "+" : ""}{effectiveMorale}% — all production {effectiveMorale < 0 ? "reduced" : "boosted"}
+                {graveyardFull && " (graveyard full: −40)"}
+                {housing.settlers > 0 && " (no housing: −20)"}
+                {stormActive && " (storm: −20)"}
+              </p>
+            )}
+
+            {/* Resource flow table */}
+            <div className="grid gap-2" style={{ gridTemplateColumns: "auto 1fr auto 1fr auto" }}>
+              <ResourceRow
+                label="Gold"
+                current={city.gold}
+                delta={preview.gold}
+                after={goldAfter}
+                currentColor="text-amber-400/60"
+                deltaColor={preview.gold >= 0 ? "text-green-400" : "text-red-400"}
+                afterColor={goldAfter >= 0 ? "text-amber-400" : "text-red-400"}
+              />
+              <ResourceRow
+                label="Materials"
+                current={city.materials}
+                delta={preview.materials}
+                after={materialsAfter}
+                currentColor="text-sky-400/60"
+                deltaColor={preview.materials >= 0 ? "text-green-400" : "text-red-400"}
+                afterColor={materialsAfter >= 0 ? "text-sky-400" : "text-red-400"}
+              />
+              <ResourceRow
+                label="Food"
+                current={city.food}
+                delta={preview.food}
+                after={foodAfter}
+                currentColor="text-orange-400/60"
+                deltaColor={preview.food >= 0 ? "text-green-400" : "text-red-400"}
+                afterColor={foodAfter >= 0 ? "text-orange-400" : "text-red-400"}
+              />
+            </div>
+
+            {/* Per-day breakdown */}
+            {(() => {
+              const r1 = (n: number) => Math.round(n * 10) / 10;
+              const grossGold = r1(preview.rates.gold + preview.rates.wages);
+              const foodProduced = r1(preview.rates.food + preview.rates.foodConsumption);
+              return (
+                <div className="border-t border-amber-900/30 pt-2 text-xs text-stone-500 space-y-0.5">
+                  <div className="text-[10px] font-bold uppercase tracking-widest text-stone-600 mb-1">Per-day rates</div>
+                  {grossGold !== 0 && (
+                    <div className="flex gap-3">
+                      {grossGold > 0 && <span>Gold income: <span className="text-amber-400/70">+{grossGold}g</span></span>}
+                      {preview.rates.wages > 0 && <span>Wages: <span className="text-red-400/70">−{preview.rates.wages}g</span></span>}
+                    </div>
+                  )}
+                  {preview.rates.materials !== 0 && (
+                    <div>Materials: <span className={preview.rates.materials >= 0 ? "text-sky-400/70" : "text-red-400/70"}>{preview.rates.materials >= 0 ? "+" : ""}{preview.rates.materials}m/day</span></div>
+                  )}
+                  {preview.rates.foodConsumption > 0 && (
+                    <div className="flex gap-3">
+                      {foodProduced > 0 && <span>Food production: <span className="text-orange-400/70">+{foodProduced}f</span></span>}
+                      <span>Consumed: <span className="text-red-400/70">−{preview.rates.foodConsumption}f</span></span>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+          </div>
+        )}
+
+        <button
+          type="submit"
+          disabled={!preview}
+          className="w-full rounded-lg bg-amber-700 px-4 py-2 text-sm font-semibold text-amber-100 transition hover:bg-amber-600 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          Advance Time
+        </button>
+      </form>
+
+      {/* Active production summary */}
+      <div>
+        <p className="mb-2 text-xs font-bold uppercase tracking-widest text-stone-500">Daily Rates by Building</p>
+        <div className="space-y-1">
+          {activeBuildings
+            .filter((b) => b.level !== "ruined" && !b.upgradeEndDate)
+            .map((b) => {
+              const stats = BUILDING_BLUEPRINTS[b.id]?.[b.level as Level];
+              const netGold = b.goldPerDay - (b.workers * (stats?.wagePerWorker ?? 0));
+              const mats = b.matsPerDay + b.workers * (stats?.matsPerWorker ?? 0);
+              const food = b.foodPerDay + b.workers * (stats?.foodPerWorker ?? 0);
+              if (netGold === 0 && mats === 0 && food === 0) return null;
+              return (
+                <div key={b.id} className="flex justify-between text-xs text-stone-400">
+                  <span>{b.name}{b.workers > 0 ? ` (${b.workers}w)` : ""}</span>
+                  <span>
+                    {netGold !== 0 && <span className={netGold > 0 ? "text-amber-400/70" : "text-red-400/70"}>{netGold > 0 ? "+" : ""}{netGold}g </span>}
+                    {mats > 0 && <span className="text-sky-400/70">+{mats}m </span>}
+                    {food > 0 && <span className="text-orange-400/70">+{food}f </span>}
+                    <span className="text-stone-600">/ day</span>
+                  </span>
+                </div>
+              );
+            })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function fmtN(n: number): string {
+  const r = Math.round(n * 10) / 10;
+  return r % 1 === 0 ? String(r) : r.toFixed(1);
+}
+
+function ResourceDisplay({ label, value, color }: { label: string; value: number; color: string }) {
+  return (
+    <div className="flex flex-col">
+      <span className={`text-xl font-bold tabular-nums ${color}`}>{fmtN(value)}</span>
+      <span className="text-[10px] text-stone-500 uppercase tracking-widest">{label}</span>
+    </div>
+  );
+}
+
+function ResourceRow({
+  label, current, delta, after,
+  currentColor, deltaColor, afterColor,
+}: {
+  label: string; current: number; delta: number; after: number;
+  currentColor: string; deltaColor: string; afterColor: string;
+}) {
+  const sign = delta >= 0 ? "+" : "";
+  return (
+    <>
+      <span className="text-xs text-stone-500 self-center pr-1">{label}</span>
+      <span className={`text-sm font-semibold tabular-nums text-right self-center ${currentColor}`}>{fmtN(current)}</span>
+      <span className={`text-sm font-bold tabular-nums text-center self-center px-2 ${deltaColor}`}>{sign}{fmtN(Math.abs(delta))}</span>
+      <span className="text-stone-600 self-center">→</span>
+      <span className={`text-sm font-bold tabular-nums self-center ${afterColor}`}>{fmtN(after)}</span>
+    </>
+  );
+}

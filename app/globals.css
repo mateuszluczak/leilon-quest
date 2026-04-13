@@ -1,0 +1,25 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-serif: var(--font-im-fell), Georgia, serif;
+  --font-heading: var(--font-cinzel), "Palatino Linotype", serif;
+  --font-title: var(--font-cinzel-decorative), var(--font-cinzel), Georgia, serif;
+
+  /* Parchment palette */
+  --color-parchment: #f0e2b0;
+  --color-parchment-light: #f8edc8;
+  --color-parchment-dark: #e4d090;
+  --color-ink: #2a1f0e;
+  --color-ink-faded: #6b5035;
+  --color-gold: #c8a84b;
+  --color-gold-bright: #d4b460;
+  --color-gold-dark: #8b6a30;
+  --color-leather: #1e130a;
+}
+
+body {
+  background: #1c1612;
+  color: #e8dcc8;
+  font-family: var(--font-serif);
+  overflow: hidden;
+}

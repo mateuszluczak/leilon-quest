@@ -1,0 +1,177 @@
+import type { Building } from "./schema";
+import { BUILDING_BLUEPRINTS, FOOD_PER_POPULATION, type Level } from "./game-data";
+
+/** Parse an in-game date string "YYYY-MM-DD" into a Date object. */
+function parseGameDate(date: string): Date {
+  return new Date(`${date}T00:00:00Z`);
+}
+
+/** Return the number of whole days between two in-game dates. */
+export function daysBetween(fromDate: string, toDate: string): number {
+  const from = parseGameDate(fromDate);
+  const to = parseGameDate(toDate);
+  const ms = to.getTime() - from.getTime();
+  return Math.floor(ms / (1000 * 60 * 60 * 24));
+}
+
+/**
+ * Compute the effective morale after applying all automatic modifiers:
+ * - Building bonuses (temple/tavern level 2+): +10 / +20
+ * - Full graveyard: -40
+ * - No housing (settlers > 0): -20
+ * - Injured citizens: -2 per injured
+ * - Negative food: -20
+ * - Negative gold: -10
+ * - Storm active: -20
+ * Result is clamped to [-100, 100].
+ */
+export function computeEffectiveMorale(
+  baseMorale: number,
+  graveyardFull: boolean,
+  noHousing: boolean,
+  extras: {
+    buildings?: Building[];
+    injuredCount?: number;
+    gold?: number;
+    food?: number;
+    stormActive?: boolean;
+  } = {},
+): number {
+  const { buildings = [], injuredCount = 0, gold = 0, food = 0, stormActive = false } = extras;
+
+  let buildingBonus = 0;
+  for (const b of buildings) {
+    if (b.level === "ruined" || b.upgradeEndDate) continue;
+    const bp = BUILDING_BLUEPRINTS[b.id];
+    if (!bp) continue;
+    buildingBonus += bp[b.level as Level]?.moraleBonus ?? 0;
+  }
+
+  const penalty =
+    (graveyardFull ? 40 : 0) +
+    (noHousing ? 20 : 0) +
+    injuredCount * 2 +
+    (food < 0 ? 20 : 0) +
+    (gold < 0 ? 10 : 0) +
+    (stormActive ? 20 : 0);
+
+  return Math.max(-100, Math.min(100, baseMorale + buildingBonus - penalty));
+}
+
+export interface DailyRates {
+  gold: number;           // net gold per day (flat income minus wages)
+  materials: number;      // net materials per day (flat + worker production)
+  food: number;           // net food per day (flat + worker production minus population consumption)
+  wages: number;          // total worker wages per day (for display)
+  foodConsumption: number;// total food eaten per day (for display)
+  working: number;        // citizens currently assigned as workers across buildings
+  freePopulation: number; // workable citizens not assigned to any building
+  effectiveMorale: number;// effective morale (-100 to 100) after penalties, used as production modifier
+  buildingMoraleBonus: number; // morale bonus from temple/tavern (for display)
+}
+
+/**
+ * Compute the net daily resource rates given current buildings and population.
+ * Worker-based buildings produce based on assigned workers (buildings.workers field).
+ * Population consumes ceil(population / FOOD_PER_POPULATION) food per day.
+ *
+ * effectiveMorale (-100 to 100) scales all production by (100 + morale) / 100.
+ * At 0: normal. At +100: double production. At -100: no production.
+ * Wages are never affected by morale.
+ *
+ * Note: working/freePopulation here are derived from buildings.workers, which tracks
+ * production assignments. Callers that have citizen data should override these fields
+ * with citizen-table counts for accurate headcount display.
+ */
+export function calculateDailyRates(
+  buildings: Building[],
+  population: number,
+  npcCount: number = 0,
+  injured: number = 0,
+  effectiveMorale: number = 0,
+): DailyRates {
+  let gold = 0;
+  let materials = 0;
+  let food = 0;
+  let wages = 0;
+  let totalWorkers = 0;
+  let buildingMoraleBonus = 0;
+
+  const moraleMultiplier = (100 + effectiveMorale) / 100;
+
+  for (const b of buildings) {
+    if (b.level === "ruined") continue;
+    if (b.upgradeEndDate) continue; // under construction — no production
+    const bp = BUILDING_BLUEPRINTS[b.id];
+    if (!bp) continue;
+    const stats = bp[b.level as Level];
+
+    gold += b.goldPerDay * moraleMultiplier;
+    materials += b.matsPerDay * moraleMultiplier;
+    food += b.foodPerDay * moraleMultiplier;
+    buildingMoraleBonus += stats?.moraleBonus ?? 0;
+
+    // Worker production and wages (DB overrides take precedence over blueprint defaults)
+    const notableWorkers = (b as { notableWorkers?: number }).notableWorkers ?? 0;
+    const totalAssigned = b.workers + notableWorkers;
+    if (totalAssigned > 0) {
+      const wagePerWorker = b.wagePerWorker ?? stats.wagePerWorker;
+      const matsPerWorker = b.matsPerWorker ?? stats.matsPerWorker;
+      const foodPerWorker = b.foodPerWorker ?? stats.foodPerWorker;
+      gold -= b.workers * wagePerWorker; // notables work for free
+      wages += b.workers * wagePerWorker;
+      materials += totalAssigned * matsPerWorker * moraleMultiplier;
+      food += totalAssigned * foodPerWorker * moraleMultiplier;
+      totalWorkers += totalAssigned;
+    }
+  }
+
+  const foodConsumption = Math.ceil(population / FOOD_PER_POPULATION);
+  food -= foodConsumption;
+
+  const freePopulation = Math.max(0, population - injured - totalWorkers - npcCount);
+
+  const r1 = (n: number) => Math.round(n * 10) / 10;
+  return {
+    gold: r1(gold),
+    materials: r1(materials),
+    food: r1(food),
+    wages: r1(wages),
+    foodConsumption,
+    working: totalWorkers,
+    freePopulation,
+    effectiveMorale,
+    buildingMoraleBonus,
+  };
+}
+
+export interface AccrualResult {
+  gold: number;
+  materials: number;
+  food: number;
+  days: number;
+}
+
+/**
+ * Calculate resource changes for elapsed days based on current buildings and population.
+ * Includes worker wages, worker production, and food consumption.
+ */
+export function calculateAccrual(
+  fromDate: string,
+  toDate: string,
+  buildings: Building[],
+  population: number,
+  effectiveMorale: number = 0,
+): AccrualResult {
+  const days = daysBetween(fromDate, toDate);
+  if (days <= 0) return { gold: 0, materials: 0, food: 0, days };
+
+  const rates = calculateDailyRates(buildings, population, 0, 0, effectiveMorale);
+
+  return {
+    gold: rates.gold * days,
+    materials: rates.materials * days,
+    food: rates.food * days,
+    days,
+  };
+}

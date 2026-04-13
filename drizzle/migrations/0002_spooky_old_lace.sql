@@ -1,0 +1,1 @@
+ALTER TABLE `buildings` ADD `sprite_size` integer DEFAULT 60 NOT NULL;

@@ -1,0 +1,1526 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { BuildingWithNpcs } from "@/lib/types";
+import type { Quest, TownRecord } from "@/lib/schema";
+import { BUILDING_BLUEPRINTS, MARKET_RATES, NEXT_LEVEL, builderDiscount, computeUpgradeCost, computeUpgradeDays, type Level } from "@/lib/game-data";
+import { formatHarptosDate } from "@/lib/harptos";
+import { Lock, CheckCircle2, Hammer, Coins, Wrench } from "lucide-react";
+
+/* ─── Constants ──────────────────────────────────────────────── */
+const LEVEL_LABEL: Record<string, string> = {
+  ruined:  "Ruined",
+  level_1: "Level I",
+  level_2: "Level II",
+  level_3: "Level III",
+};
+
+const LEVEL_BADGE_COLOR: Record<string, string> = {
+  ruined:  "#8b3020",
+  level_1: "#4a8040",
+  level_2: "#c8a84b",
+  level_3: "#d4a020",
+};
+
+const MODAL_W = 340;
+const MODAL_GAP = 12; // gap between building and modal
+
+// Parchment palette
+const P = {
+  bg:       "radial-gradient(ellipse at 30% 10%, #f8edc8 0%, #f0e0a8 50%, #e4d090 100%)",
+  ink:      "#2a1f0e",
+  inkFaded: "#6b5035",
+  gold:     "#c8a84b",
+  goldDark: "#8b6a30",
+  border:   "rgba(139,106,48,0.5)",
+  inset:    "rgba(200,168,75,0.08)",
+  leather:  "linear-gradient(180deg, #1e130a 0%, #2d1c0e 100%)",
+} as const;
+
+/* ─── Positioning ────────────────────────────────────────────── */
+function calcPosition(
+  anchor: DOMRect,
+  modalH: number,
+): { top: number; left: number } {
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const pad = 8;
+  const effectiveH = Math.min(modalH, vh * 0.72);
+
+  // Horizontal: prefer right side, fall back to left if more room there
+  const spaceRight = vw - anchor.right - MODAL_GAP - pad;
+  const spaceLeft  = anchor.left - MODAL_GAP - pad;
+  const useRight   = spaceRight >= MODAL_W || spaceRight >= spaceLeft;
+
+  const left = useRight
+    ? Math.min(anchor.right + MODAL_GAP, vw - MODAL_W - pad)
+    : Math.max(pad, anchor.left - MODAL_GAP - MODAL_W);
+
+  // Vertical: top-align with the building, slide up if it would overflow the bottom
+  const top = Math.max(pad, Math.min(vh - effectiveH - pad, anchor.top));
+
+  return { top, left };
+}
+
+/* ─── Modal shell ────────────────────────────────────────────── */
+interface BuildingModalProps {
+  building: BuildingWithNpcs;
+  population?: { healthy: number; injured: number };
+  buildersCount?: number;
+  freeWorkers?: number;
+  cityDate?: string;
+  onClose: () => void;
+  anchorRect: DOMRect;
+  concealed?: boolean;
+}
+
+export default function BuildingModal({
+  building,
+  population,
+  buildersCount = 0,
+  freeWorkers = 0,
+  cityDate = "",
+  onClose,
+  anchorRect,
+  concealed = false,
+}: BuildingModalProps) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+
+  // Measure the panel after first render and compute final position
+  useEffect(() => {
+    if (panelRef.current) {
+      const h = panelRef.current.offsetHeight;
+      setPos(calcPosition(anchorRect, h));
+    }
+  }, [anchorRect, building.id]);
+
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [onClose]);
+
+  const isFishery        = building.id === "fishery";
+  const isTemple         = building.id === "temple";
+  const isGraveyard      = building.id === "graveyard";
+  const isBuildersGuild  = building.id === "builders_guild";
+  const isBarracks       = building.id === "barracks";
+  const isMarket         = building.id === "market";
+
+  // Before measurement: render off-screen to measure height
+  const style: React.CSSProperties = pos
+    ? { position: "fixed", top: pos.top, left: pos.left, width: MODAL_W, zIndex: 50 }
+    : { position: "fixed", top: -9999, left: -9999, width: MODAL_W, zIndex: 50, visibility: "hidden" };
+
+  return (
+    <>
+      {/* Subtle backdrop — clicking outside closes */}
+      <div
+        className="fixed inset-0 z-40"
+        onClick={onClose}
+      />
+
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        style={{
+          ...style,
+          maxHeight: "72vh",
+          display: "flex",
+          flexDirection: "column",
+          borderRadius: "3px",
+          boxShadow: "0 8px 40px rgba(0,0,0,0.75), 0 2px 12px rgba(0,0,0,0.5)",
+          border: `1px solid ${P.goldDark}`,
+          overflow: "hidden",
+        }}
+      >
+        {/* Header */}
+        <div
+          style={{
+            background: P.leather,
+            borderBottom: `1px solid ${P.goldDark}`,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            padding: "10px 14px",
+            flexShrink: 0,
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "baseline", gap: "10px" }}>
+            <h2 style={{
+              fontFamily: "var(--font-cinzel), serif",
+              color: concealed ? "rgba(212,180,96,0.4)" : "#d4b460",
+              fontSize: "15px",
+              letterSpacing: "0.06em",
+              margin: 0,
+            }}>
+              {concealed ? "???" : building.name}
+            </h2>
+            <span style={{
+              fontFamily: "var(--font-cinzel), serif",
+              color: concealed ? "rgba(212,180,96,0.3)" : LEVEL_BADGE_COLOR[building.level],
+              fontSize: "10px",
+              fontWeight: 700,
+              letterSpacing: "0.14em",
+              textTransform: "uppercase",
+            }}>
+              {concealed ? "Level ?" : LEVEL_LABEL[building.level]}
+            </span>
+          </div>
+
+          <button
+            onClick={(e) => { e.stopPropagation(); onClose(); }}
+            aria-label="Close"
+            style={{ color: "#6b5035", background: "none", border: "none", cursor: "pointer", padding: "2px", lineHeight: 1 }}
+            onMouseEnter={(e) => (e.currentTarget.style.color = P.gold)}
+            onMouseLeave={(e) => (e.currentTarget.style.color = "#6b5035")}
+          >
+            <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+              <path d="M6 6l8 8M14 6l-8 8" />
+            </svg>
+          </button>
+        </div>
+
+        {/* Body */}
+        {isFishery ? (
+          <FisheryPanel building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} />
+        ) : isTemple ? (
+          <TemplePanel building={building} population={population} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} />
+        ) : isGraveyard ? (
+          <GraveyardPanel building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} />
+        ) : isBarracks ? (
+          <BarracksPanel building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} />
+        ) : isMarket ? (
+          <MarketPanel building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} />
+        ) : (
+          <div style={{ flex: 1, overflowY: "auto", padding: "14px", background: P.bg }}>
+            <DefaultContent building={building} buildersCount={isBuildersGuild ? 0 : buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} />
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
+/* ─── Default content ────────────────────────────────────────── */
+function DefaultContent({ building, buildersCount = 0, freeWorkers = 0, cityDate = "" }: { building: BuildingWithNpcs; buildersCount?: number; freeWorkers?: number; cityDate?: string }) {
+  const bp = BUILDING_BLUEPRINTS[building.id];
+  const stats = bp?.[building.level as Level];
+  const isWorkerBuilding = (stats?.workersMax ?? 0) > 0;
+
+  const hasProduction =
+    building.goldPerDay !== 0 || building.matsPerDay !== 0 || building.foodPerDay !== 0 || isWorkerBuilding;
+
+  const quest = building.upgradeQuest;
+  const questBlocked = quest && quest.status !== "completed";
+
+  // Upgrade cost for next level
+  const nextLevel = NEXT_LEVEL[building.level as Level];
+  const baseCost = nextLevel ? bp?.[building.level as Level]?.upgradeCost ?? null : null;
+  const finalCost = baseCost && buildersCount > 0 ? computeUpgradeCost(baseCost, buildersCount) : baseCost;
+  const discountPct = baseCost && buildersCount > 0
+    ? Math.round(builderDiscount(buildersCount) * 100)
+    : 0;
+  const baseDays = nextLevel ? (bp?.[building.level as Level]?.upgradeDays ?? 0) : 0;
+  const finalDays = baseDays > 0 ? computeUpgradeDays(baseDays, buildersCount) : 0;
+
+  // Builders guild: show current discount being provided
+  const isBuilderBuilding = building.id === "builders_guild";
+  const providedDiscount = isBuilderBuilding
+    ? Math.round(builderDiscount(building.workers) * 100)
+    : 0;
+
+  // Construction state
+  const underConstruction = !!building.upgradeEndDate;
+  const daysRemaining = underConstruction && cityDate
+    ? Math.max(0, Math.round((new Date(building.upgradeEndDate!).getTime() - new Date(cityDate).getTime()) / 86400000))
+    : null;
+
+  return (
+    <div style={{ color: P.ink }}>
+      <p style={{ fontSize: "13px", lineHeight: 1.6, fontStyle: "italic", color: P.inkFaded, margin: "0 0 12px" }}>
+        {building.description}
+      </p>
+
+      {/* Under-construction banner */}
+      {underConstruction && (
+        <div style={{
+          marginBottom: "12px",
+          borderRadius: "3px",
+          border: "1px solid rgba(200,160,40,0.4)",
+          background: "rgba(160,120,20,0.08)",
+          padding: "10px 12px",
+        }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "4px" }}>
+            <Wrench size={12} color="#8b6a20" />
+            <span style={{ fontSize: "10px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.1em", color: "#8b6a20", fontFamily: "var(--font-cinzel), serif" }}>
+              Under Construction
+            </span>
+          </div>
+          <p style={{ fontSize: "12px", color: P.inkFaded, margin: 0, fontStyle: "italic" }}>
+            {daysRemaining !== null && daysRemaining > 0
+              ? `${daysRemaining} day${daysRemaining !== 1 ? "s" : ""} until complete (${formatHarptosDate(building.upgradeEndDate!)}).`
+              : daysRemaining === 0
+              ? `Ready to complete — advance time to finish.`
+              : `Due: ${formatHarptosDate(building.upgradeEndDate!)}.`
+            }
+            {building.upgradeBuildersCount != null && building.upgradeBuildersCount > 0 && (
+              <span> {building.upgradeBuildersCount} builder{building.upgradeBuildersCount !== 1 ? "s" : ""} at work.</span>
+            )}
+          </p>
+        </div>
+      )}
+
+      {building.level !== "ruined" && hasProduction && !underConstruction && (
+        <div style={{ marginBottom: "12px" }}>
+          <Section title="Daily Production">
+            {/* Flat production / consumption */}
+            {(building.goldPerDay !== 0 || building.matsPerDay !== 0 || building.foodPerDay !== 0) && (
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginBottom: isWorkerBuilding ? "10px" : 0 }}>
+                {building.goldPerDay !== 0 && (
+                  <ParchStat label="Gold"      value={`${building.goldPerDay > 0 ? "+" : ""}${building.goldPerDay}/day`} color={building.goldPerDay > 0 ? "#8b6a20" : "#8b3020"} />
+                )}
+                {building.matsPerDay !== 0 && (
+                  <ParchStat label="Materials" value={`${building.matsPerDay > 0 ? "+" : ""}${building.matsPerDay}/day`} color={building.matsPerDay > 0 ? "#3a6a7a" : "#8b3020"} />
+                )}
+                {building.foodPerDay !== 0 && (
+                  <ParchStat label="Food"      value={`${building.foodPerDay > 0 ? "+" : ""}${building.foodPerDay}/day`} color={building.foodPerDay > 0 ? "#8b4a18" : "#8b3020"} />
+                )}
+              </div>
+            )}
+            {/* Worker section */}
+            {isWorkerBuilding && stats && (
+              <WorkerSection building={building} stats={stats} freeWorkers={freeWorkers} />
+            )}
+          </Section>
+        </div>
+      )}
+
+      {building.level === "ruined" && (
+        <div style={{
+          marginBottom: "12px",
+          borderRadius: "3px",
+          border: "1px solid #8b302060",
+          background: "rgba(139,48,32,0.07)",
+          padding: "10px 12px",
+        }}>
+          <p style={{ fontSize: "12px", fontStyle: "italic", color: "#8b3020", margin: 0 }}>
+            This building is in ruins. Restore it to unlock its functions.
+          </p>
+        </div>
+      )}
+
+      {/* Quest requirement block */}
+      {questBlocked && (
+        <div style={{
+          marginBottom: "12px",
+          borderRadius: "3px",
+          border: "1px solid rgba(120,80,20,0.45)",
+          background: "rgba(80,50,10,0.07)",
+          padding: "10px 12px",
+        }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "5px" }}>
+            <Lock size={12} color="#8b6a20" />
+            <span style={{ fontSize: "10px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.1em", color: "#8b6a20", fontFamily: "var(--font-cinzel), serif" }}>
+              Quest Required
+            </span>
+          </div>
+          <p style={{ fontSize: "12px", color: P.ink, margin: "0 0 4px", fontWeight: 600 }}>
+            {quest.title}
+          </p>
+          <p style={{ fontSize: "11px", color: P.inkFaded, margin: 0, fontStyle: "italic", lineHeight: 1.5 }}>
+            {quest.description}
+          </p>
+        </div>
+      )}
+
+      {/* Upgrade cost — only show when not already under construction */}
+      {nextLevel && finalCost && !underConstruction && (
+        <div style={{ marginBottom: "12px" }}>
+          <Section title="Upgrade Cost">
+            <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "5px" }}>
+                <Coins size={13} color="#8b6a20" />
+                <span style={{ fontSize: "13px", fontWeight: 700, color: "#8b6a20" }}>{finalCost.gold}</span>
+                <span style={{ fontSize: "10px", color: P.inkFaded }}>gold</span>
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: "5px" }}>
+                <Hammer size={13} color="#3a6a7a" />
+                <span style={{ fontSize: "13px", fontWeight: 700, color: "#3a6a7a" }}>{finalCost.materials}</span>
+                <span style={{ fontSize: "10px", color: P.inkFaded }}>materials</span>
+              </div>
+              {finalDays > 0 && (
+                <div style={{ display: "flex", alignItems: "center", gap: "5px" }}>
+                  <Wrench size={13} color="#7a6a4a" />
+                  <span style={{ fontSize: "13px", fontWeight: 700, color: "#7a6a4a" }}>{finalDays}</span>
+                  <span style={{ fontSize: "10px", color: P.inkFaded }}>day{finalDays !== 1 ? "s" : ""}</span>
+                </div>
+              )}
+              {discountPct > 0 && (
+                <span style={{
+                  fontSize: "10px", fontWeight: 600, color: "#4a7a4a",
+                  background: "rgba(74,122,74,0.10)", border: "1px solid rgba(74,122,74,0.25)",
+                  borderRadius: "3px", padding: "1px 5px",
+                }}>
+                  −{discountPct}% builders
+                </span>
+              )}
+            </div>
+          </Section>
+        </div>
+      )}
+
+      {/* Builders guild: show current discount being applied town-wide */}
+      {isBuilderBuilding && building.level !== "ruined" && (
+        <div style={{ marginBottom: "12px" }}>
+          <Section title="Town-Wide Effect">
+            <div style={{ display: "flex", alignItems: "center", gap: "7px", padding: "8px 10px", borderRadius: "3px", border: `1px solid ${P.border}`, background: P.inset }}>
+              <Wrench size={13} color={P.goldDark} />
+              {providedDiscount > 0 ? (
+                <span style={{ fontSize: "12px", color: P.ink }}>
+                  Currently reducing all upgrade costs by{" "}
+                  <strong style={{ color: "#4a7a4a" }}>{providedDiscount}%</strong>
+                  {" "}({building.workers} builder{building.workers !== 1 ? "s" : ""} assigned).
+                </span>
+              ) : (
+                <span style={{ fontSize: "12px", fontStyle: "italic", color: P.inkFaded }}>
+                  Assign builders to reduce upgrade costs for all buildings.
+                </span>
+              )}
+            </div>
+          </Section>
+        </div>
+      )}
+
+      {building.notables.length > 0 && (
+        <Section title="Notable Persons">
+          <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginTop: "8px" }}>
+            {building.notables.map((n) => (
+              <NpcCard key={n.id} npc={n} />
+            ))}
+          </div>
+        </Section>
+      )}
+    </div>
+  );
+}
+
+/* ─── Worker section ─────────────────────────────────────────── */
+function WorkerSection({
+  building,
+  stats,
+  freeWorkers = 0,
+}: {
+  building: BuildingWithNpcs;
+  stats: import("@/lib/game-data").LevelStats;
+  freeWorkers?: number;
+}) {
+  const workerLabel = building.id === "barracks" ? "Guards" : "Workers";
+  const [workers, setWorkers] = useState(building.workers);
+  const [saving, setSaving] = useState(false);
+  const notableWorkers = building.notableWorkers ?? 0;
+
+  const setW = useCallback(async (n: number) => {
+    const clamped = Math.max(0, Math.min(stats.workersMax, n));
+    setWorkers(clamped);
+    setSaving(true);
+    await fetch("/api/buildings", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ buildingId: building.id, action: "set_workers", workers: clamped }),
+    });
+    setSaving(false);
+  }, [building.id, stats.workersMax]);
+
+  const effectiveWage = building.wagePerWorker ?? stats.wagePerWorker;
+  const effectiveFoodW = building.foodPerWorker ?? stats.foodPerWorker;
+  const effectiveMatsW = building.matsPerWorker ?? stats.matsPerWorker;
+  const totalProducing = workers + notableWorkers;
+  const dailyFood = totalProducing * effectiveFoodW;
+  const dailyMats = totalProducing * effectiveMatsW;
+  const dailyWage = workers * effectiveWage;
+
+  return (
+    <div style={{
+      borderRadius: "3px",
+      border: `1px solid ${P.border}`,
+      background: P.inset,
+      padding: "10px 12px",
+    }}>
+      {/* Worker count row */}
+      <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "8px" }}>
+        <span style={{ fontSize: "10px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.1em", color: P.goldDark, fontFamily: "var(--font-cinzel), serif" }}>
+          {workerLabel}
+        </span>
+        <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+          <button
+            onClick={() => setW(workers - 1)}
+            disabled={workers === 0 || saving}
+            style={{
+              width: "20px", height: "20px", borderRadius: "3px",
+              border: `1px solid ${P.border}`, background: "rgba(200,168,75,0.08)",
+              color: P.ink, cursor: workers === 0 ? "default" : "pointer",
+              opacity: workers === 0 ? 0.3 : 1, fontSize: "13px", lineHeight: 1,
+              display: "flex", alignItems: "center", justifyContent: "center",
+            }}
+          >−</button>
+          <span style={{ fontSize: "14px", fontWeight: 700, color: P.ink, minWidth: "32px", textAlign: "center", fontVariantNumeric: "tabular-nums" }}>
+            {workers}/{stats.workersMax}
+          </span>
+          <button
+            onClick={() => setW(workers + 1)}
+            disabled={workers >= stats.workersMax || freeWorkers <= 0 || saving}
+            style={{
+              width: "20px", height: "20px", borderRadius: "3px",
+              border: `1px solid ${P.border}`, background: "rgba(200,168,75,0.08)",
+              color: P.ink, cursor: (workers >= stats.workersMax || freeWorkers <= 0) ? "default" : "pointer",
+              opacity: (workers >= stats.workersMax || freeWorkers <= 0) ? 0.3 : 1, fontSize: "13px", lineHeight: 1,
+              display: "flex", alignItems: "center", justifyContent: "center",
+            }}
+          >+</button>
+        </div>
+        {saving && <span style={{ fontSize: "10px", color: P.inkFaded, fontStyle: "italic" }}>saving…</span>}
+      </div>
+
+      {/* Notable workers note */}
+      {notableWorkers > 0 && (
+        <div style={{
+          display: "flex", alignItems: "center", gap: "5px",
+          marginBottom: "8px",
+          padding: "3px 7px",
+          borderRadius: "3px",
+          background: "rgba(200,168,75,0.10)",
+          border: `1px solid rgba(200,168,75,0.25)`,
+        }}>
+          <span style={{ fontSize: "11px", color: P.goldDark }}>★</span>
+          <span style={{ fontSize: "11px", color: P.inkFaded, fontStyle: "italic" }}>
+            {notableWorkers} notable {notableWorkers === 1 ? "person" : "persons"} also working — no wage
+          </span>
+        </div>
+      )}
+
+      {/* Production and wages */}
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+        {effectiveFoodW > 0 && (
+          <ParchStat label="Food" value={totalProducing > 0 ? `+${dailyFood}/day` : "0/day"} color={totalProducing > 0 ? "#8b4a18" : P.inkFaded} />
+        )}
+        {effectiveMatsW > 0 && (
+          <ParchStat label="Materials" value={totalProducing > 0 ? `+${dailyMats}/day` : "0/day"} color={totalProducing > 0 ? "#3a6a7a" : P.inkFaded} />
+        )}
+        {effectiveWage > 0 && (
+          <ParchStat label="Wages" value={workers > 0 ? `-${dailyWage}/day` : "0/day"} color={workers > 0 ? "#8b3020" : P.inkFaded} />
+        )}
+        {totalProducing === 0 && (
+          <p style={{ width: "100%", fontSize: "11px", fontStyle: "italic", color: P.inkFaded, margin: 0 }}>
+            {building.id === "barracks"
+              ? "Post guards to improve town safety."
+              : "Assign workers to begin production."
+            }
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ─── Fishery panel ──────────────────────────────────────────── */
+type FisheryTab = "overview" | "quests" | "stash";
+
+const FISHERY_TABS: { id: FisheryTab; label: string }[] = [
+  { id: "overview", label: "Overview" },
+  { id: "quests",   label: "Quests"   },
+  { id: "stash",    label: "Stash"    },
+];
+
+function FisheryPanel({ building, buildersCount = 0, freeWorkers = 0, cityDate = "" }: { building: BuildingWithNpcs; buildersCount?: number; freeWorkers?: number; cityDate?: string }) {
+  const [tab, setTab] = useState<FisheryTab>("overview");
+
+  return (
+    <>
+      <TabBar tabs={FISHERY_TABS} active={tab} onSelect={(id) => setTab(id as FisheryTab)} />
+      <div style={{ flex: 1, overflowY: "auto", padding: "14px", background: P.bg }}>
+        {tab === "overview" && <DefaultContent building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} />}
+        {tab === "quests"   && <QuestBoard />}
+        {tab === "stash"    && <StashForm />}
+      </div>
+    </>
+  );
+}
+
+/* ─── Temple panel ───────────────────────────────────────────── */
+type TempleTab = "overview" | "infirmary";
+
+const TEMPLE_TABS: { id: TempleTab; label: string }[] = [
+  { id: "overview",  label: "Overview"  },
+  { id: "infirmary", label: "Infirmary" },
+];
+
+function TemplePanel({
+  building,
+  population,
+  buildersCount = 0,
+  freeWorkers = 0,
+  cityDate = "",
+}: {
+  building: BuildingWithNpcs;
+  population?: { healthy: number; injured: number };
+  buildersCount?: number;
+  freeWorkers?: number;
+  cityDate?: string;
+}) {
+  const [tab, setTab] = useState<TempleTab>("overview");
+
+  return (
+    <>
+      <TabBar tabs={TEMPLE_TABS} active={tab} onSelect={(id) => setTab(id as TempleTab)} />
+      <div style={{ flex: 1, overflowY: "auto", padding: "14px", background: P.bg }}>
+        {tab === "overview"  && <DefaultContent building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} />}
+        {tab === "infirmary" && <Infirmary population={population} buildingLevel={building.level} />}
+      </div>
+    </>
+  );
+}
+
+/* ─── Graveyard panel ────────────────────────────────────────── */
+type DeceasedNpc = {
+  id: number;
+  name: string;
+  role: string | null;
+  description: string | null;
+  portrait: string | null;
+  deceasedDate: string | null;
+};
+
+type GraveyardData = {
+  totalDeceased: number;
+  deceasedNpcs: DeceasedNpc[];
+};
+
+type GraveyardTab = "overview" | "graves";
+const GRAVEYARD_TABS = [
+  { id: "overview", label: "Overview" },
+  { id: "graves",   label: "Graves"   },
+];
+
+function GraveyardPanel({ building, buildersCount = 0, freeWorkers = 0, cityDate = "" }: { building: BuildingWithNpcs; buildersCount?: number; freeWorkers?: number; cityDate?: string }) {
+  const [tab, setTab] = useState<GraveyardTab>("overview");
+  const [data, setData] = useState<GraveyardData | null>(null);
+
+  useEffect(() => {
+    fetch("/api/graveyard")
+      .then((r) => r.json())
+      .then(setData);
+  }, []);
+
+  return (
+    <>
+      <TabBar tabs={GRAVEYARD_TABS} active={tab} onSelect={(id) => setTab(id as GraveyardTab)} />
+      <div style={{ flex: 1, overflowY: "auto", padding: "14px", background: P.bg }}>
+        {tab === "overview" && (
+          <DefaultContent building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} />
+        )}
+        {tab === "graves" && (
+          <div style={{ color: P.ink }}>
+            {/* Total deceased count + grave capacity */}
+            {(() => {
+              const bp = BUILDING_BLUEPRINTS[building.id];
+              const graveCapacity = bp?.[building.level as Level]?.graveCapacity ?? 0;
+              const deceased = data?.totalDeceased ?? 0;
+              const isFull = graveCapacity > 0 && deceased >= graveCapacity;
+              return (
+                <div style={{ marginBottom: "14px" }}>
+                  <Section title="Citizens Lost">
+                    <div style={{ display: "flex", gap: "10px" }}>
+                      <PopStat label="Interred" value={deceased} color={isFull ? "#8b3020" : "#6b4535"} />
+                      {graveCapacity > 0 && (
+                        <PopStat label="Grave Slots" value={graveCapacity} color={isFull ? "#8b3020" : P.inkFaded} />
+                      )}
+                    </div>
+                    {isFull && (
+                      <div style={{ marginTop: "8px" }}>
+                        <p style={{ fontSize: "11px", fontStyle: "italic", color: "#8b3020", margin: "0 0 4px" }}>
+                          The graveyard is full. Expand it to make room for more.
+                        </p>
+                        <p style={{ fontSize: "11px", fontStyle: "italic", color: "#8b3020", margin: 0 }}>
+                          Morale penalty: −40 to city morale, reducing all production.
+                        </p>
+                      </div>
+                    )}
+                  </Section>
+                </div>
+              );
+            })()}
+
+            {/* Deceased notable NPCs */}
+            {data && data.deceasedNpcs.length > 0 && (
+              <Section title="Notable Fallen">
+                <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginTop: "8px" }}>
+                  {data.deceasedNpcs.map((npc) => (
+                    <GraveNpcCard key={npc.id} npc={npc} />
+                  ))}
+                </div>
+              </Section>
+            )}
+
+            {data && data.deceasedNpcs.length === 0 && (
+              <p style={{ fontSize: "12px", fontStyle: "italic", color: P.inkFaded }}>
+                No notable persons have yet been interred here.
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
+function GraveNpcCard({ npc }: { npc: DeceasedNpc }) {
+  const [err, setErr] = useState(false);
+  const initials = npc.name.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+
+  return (
+    <div style={{
+      display: "flex", alignItems: "flex-start", gap: "10px",
+      borderRadius: "3px", border: `1px solid ${P.border}`,
+      background: "rgba(107,69,53,0.06)", padding: "8px 10px",
+      opacity: 0.85,
+    }}>
+      {(!npc.portrait || err) ? (
+        <div style={{
+          width: "38px", height: "38px", flexShrink: 0, borderRadius: "50%",
+          border: `1px solid rgba(107,69,53,0.4)`, background: "rgba(107,69,53,0.10)",
+          color: "#6b4535", fontFamily: "var(--font-cinzel), serif",
+          fontSize: "10px", fontWeight: 700,
+          display: "flex", alignItems: "center", justifyContent: "center",
+        }}>
+          {initials}
+        </div>
+      ) : (
+        <img
+          src={`/sprites/npcs/${npc.portrait}`}
+          alt={npc.name}
+          onError={() => setErr(true)}
+          style={{ width: "38px", height: "38px", flexShrink: 0, borderRadius: "50%", border: `1px solid rgba(107,69,53,0.4)`, objectFit: "cover", filter: "grayscale(60%)" }}
+        />
+      )}
+      <div style={{ minWidth: 0, flex: 1 }}>
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: "6px" }}>
+          <span style={{ fontFamily: "var(--font-cinzel), serif", fontWeight: 700, fontSize: "12px", color: "#4a3020" }}>
+            {npc.name}
+          </span>
+          {npc.role && <span style={{ fontSize: "11px", fontStyle: "italic", color: P.inkFaded }}>{npc.role}</span>}
+        </div>
+        {npc.deceasedDate && (
+          <p style={{ fontSize: "10px", color: "#8b6035", margin: "3px 0 0", fontStyle: "italic" }}>
+            Died {formatHarptosDate(npc.deceasedDate)}
+          </p>
+        )}
+        {npc.description && (
+          <p style={{ fontSize: "11px", lineHeight: 1.4, color: P.inkFaded, margin: "3px 0 0" }}>{npc.description}</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ─── Shared tab bar ─────────────────────────────────────────── */
+function TabBar({
+  tabs, active, onSelect,
+}: {
+  tabs: { id: string; label: string }[];
+  active: string;
+  onSelect: (id: string) => void;
+}) {
+  return (
+    <div style={{
+      background: P.leather,
+      borderBottom: `1px solid ${P.goldDark}`,
+      display: "flex",
+      gap: "2px",
+      padding: "0 10px",
+      flexShrink: 0,
+    }}>
+      {tabs.map((t) => (
+        <button
+          key={t.id}
+          onClick={() => onSelect(t.id)}
+          style={{
+            padding: "7px 12px",
+            fontSize: "10px",
+            letterSpacing: "0.08em",
+            fontFamily: "var(--font-cinzel), serif",
+            color: active === t.id ? P.gold : "#6b5035",
+            background: "none",
+            border: "none",
+            borderBottom: `2px solid ${active === t.id ? P.gold : "transparent"}`,
+            cursor: "pointer",
+            transition: "color 0.15s",
+          }}
+        >
+          {t.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/* ─── Market panel ───────────────────────────────────────────── */
+type MarketTab = "overview" | "trade";
+
+const MARKET_TABS: { id: MarketTab; label: string }[] = [
+  { id: "overview", label: "Overview" },
+  { id: "trade",    label: "Trade"    },
+];
+
+function MarketPanel({ building, buildersCount = 0, freeWorkers = 0, cityDate = "" }: { building: BuildingWithNpcs; buildersCount?: number; freeWorkers?: number; cityDate?: string }) {
+  const [tab, setTab] = useState<MarketTab>("overview");
+
+  return (
+    <>
+      <TabBar tabs={MARKET_TABS} active={tab} onSelect={(id) => setTab(id as MarketTab)} />
+      <div style={{ flex: 1, overflowY: "auto", padding: "14px", background: P.bg }}>
+        {tab === "overview" && <DefaultContent building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} />}
+        {tab === "trade"    && <MarketTrading building={building} />}
+      </div>
+    </>
+  );
+}
+
+type TradeAction = "buy" | "sell";
+type TradeResource = "materials" | "food";
+
+const RATE_LABEL: Record<number, string> = {
+  2:   "2 gold per unit — sell 2 units per gold",
+  1.5: "1.5 gold per unit — sell 1.5 units per gold",
+  1:   "1 gold per unit — fair trade",
+};
+
+function MarketTrading({ building }: { building: BuildingWithNpcs }) {
+  const [resources, setResources] = useState<{ gold: number; materials: number; food: number } | null>(null);
+  const [action, setAction]       = useState<TradeAction>("buy");
+  const [resource, setResource]   = useState<TradeResource>("materials");
+  const [amount, setAmount]       = useState(10);
+  const [status, setStatus]       = useState<"idle" | "busy" | "done" | "error">("idle");
+  const [msg, setMsg]             = useState("");
+
+  const level = building.level as Level;
+  const rate  = MARKET_RATES[level];
+
+  const fetchResources = useCallback(() => {
+    fetch("/api/city")
+      .then((r) => r.json())
+      .then((d) => setResources({ gold: d.city.gold, materials: d.city.materials, food: d.city.food }));
+  }, []);
+
+  useEffect(() => { fetchResources(); }, [fetchResources]);
+
+  if (!rate || level === "ruined") {
+    return (
+      <div style={{ borderRadius: "3px", border: "1px solid #8b302060", background: "rgba(139,48,32,0.07)", padding: "12px 14px" }}>
+        <p style={{ fontSize: "12px", fontStyle: "italic", color: "#8b3020", margin: 0 }}>
+          The market is in ruins — no trading is possible.
+        </p>
+      </div>
+    );
+  }
+
+  const goldCost  = action === "buy"  ? Math.ceil(amount * rate)   : null;
+  const goldYield = action === "sell" ? Math.floor(amount / rate)  : null;
+
+  const canAfford = action === "buy"
+    ? (resources?.gold ?? 0) >= (goldCost ?? 0)
+    : (resource === "materials" ? (resources?.materials ?? 0) : (resources?.food ?? 0)) >= amount;
+
+  const adjustAmount = (delta: number) => setAmount((a) => Math.max(1, a + delta));
+
+  async function handleTrade() {
+    setStatus("busy");
+    setMsg("");
+    const res = await fetch("/api/market", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action, resource, amount }),
+    });
+    const data = await res.json();
+    if (res.ok) {
+      setStatus("done");
+      setMsg(action === "buy"
+        ? `Bought ${amount} ${resource} for ${goldCost} gold.`
+        : `Sold ${amount} ${resource} for ${goldYield} gold.`);
+      fetchResources();
+    } else {
+      setStatus("error");
+      setMsg(data.error ?? "Trade failed.");
+    }
+  }
+
+  const btnBase: React.CSSProperties = {
+    border: `1px solid ${P.border}`, borderRadius: "3px",
+    background: "rgba(200,168,75,0.08)", color: P.ink,
+    padding: "4px 9px", fontSize: "12px", cursor: "pointer",
+  };
+
+  const toggleBase: React.CSSProperties = {
+    flex: 1, padding: "6px 10px", fontSize: "11px", fontWeight: 700,
+    letterSpacing: "0.06em", fontFamily: "var(--font-cinzel), serif",
+    border: `1px solid ${P.border}`, cursor: "pointer",
+  };
+
+  return (
+    <div style={{ color: P.ink }}>
+      {/* Current resources */}
+      {resources && (
+        <div style={{ marginBottom: "14px" }}>
+          <Section title="City Treasury">
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+              <ParchStat label="Gold"      value={resources.gold.toFixed(1)}      color="#8b6a20" />
+              <ParchStat label="Materials" value={resources.materials.toFixed(1)} color="#3a6a7a" />
+              <ParchStat label="Food"      value={resources.food.toFixed(1)}      color="#8b4a18" />
+            </div>
+          </Section>
+        </div>
+      )}
+
+      {/* Exchange rate info */}
+      <div style={{ marginBottom: "14px" }}>
+        <Section title="Current Rates">
+          <div style={{ borderRadius: "3px", border: `1px solid ${P.border}`, background: P.inset, padding: "8px 12px" }}>
+            <p style={{ fontSize: "12px", color: P.ink, margin: 0, lineHeight: 1.6 }}>
+              <strong>Buy:</strong> {rate} gold per unit of materials or food
+            </p>
+            <p style={{ fontSize: "12px", color: P.ink, margin: "2px 0 0", lineHeight: 1.6 }}>
+              <strong>Sell:</strong> {rate} units per gold received
+            </p>
+            <p style={{ fontSize: "10px", color: P.inkFaded, margin: "6px 0 0", fontStyle: "italic" }}>
+              {level === "level_1" && "A modest trading post. Merchants drive a hard bargain."}
+              {level === "level_2" && "A thriving market. Fair deals for established traders."}
+              {level === "level_3" && "A prosperous marketplace. Competitive prices and fair exchange."}
+            </p>
+          </div>
+        </Section>
+      </div>
+
+      {/* Trade form */}
+      <Section title="Trade">
+        {/* Buy / Sell toggle */}
+        <div style={{ display: "flex", gap: "4px", marginBottom: "10px" }}>
+          <button
+            onClick={() => { setAction("buy"); setStatus("idle"); setMsg(""); }}
+            style={{
+              ...toggleBase,
+              borderRadius: "3px 0 0 3px",
+              background: action === "buy" ? "linear-gradient(180deg, #3d2010 0%, #2a1508 100%)" : "rgba(200,168,75,0.06)",
+              color: action === "buy" ? "#d4b460" : P.inkFaded,
+              borderColor: action === "buy" ? P.goldDark : `${P.border}`,
+            }}
+          >
+            Buy
+          </button>
+          <button
+            onClick={() => { setAction("sell"); setStatus("idle"); setMsg(""); }}
+            style={{
+              ...toggleBase,
+              borderRadius: "0 3px 3px 0",
+              background: action === "sell" ? "linear-gradient(180deg, #3d2010 0%, #2a1508 100%)" : "rgba(200,168,75,0.06)",
+              color: action === "sell" ? "#d4b460" : P.inkFaded,
+              borderColor: action === "sell" ? P.goldDark : `${P.border}`,
+            }}
+          >
+            Sell
+          </button>
+        </div>
+
+        {/* Resource toggle */}
+        <div style={{ display: "flex", gap: "4px", marginBottom: "10px" }}>
+          {(["materials", "food"] as TradeResource[]).map((r) => (
+            <button
+              key={r}
+              onClick={() => { setResource(r); setStatus("idle"); setMsg(""); }}
+              style={{
+                ...toggleBase,
+                borderRadius: "3px",
+                background: resource === r ? "rgba(200,168,75,0.12)" : "rgba(200,168,75,0.04)",
+                color: resource === r ? P.ink : P.inkFaded,
+                borderColor: resource === r ? P.goldDark : `${P.border}`,
+                textTransform: "capitalize",
+              }}
+            >
+              {r}
+            </button>
+          ))}
+        </div>
+
+        {/* Amount */}
+        <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "12px" }}>
+          <span style={{ fontSize: "10px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.1em", color: P.goldDark, fontFamily: "var(--font-cinzel), serif", minWidth: "52px" }}>
+            Amount
+          </span>
+          <button onClick={() => adjustAmount(-10)} style={btnBase}>−10</button>
+          <button onClick={() => adjustAmount(-1)} style={btnBase}>−1</button>
+          <input
+            type="number"
+            min={1}
+            value={amount}
+            onChange={(e) => { const v = parseInt(e.target.value); if (!isNaN(v) && v > 0) setAmount(v); }}
+            style={{
+              width: "56px", textAlign: "center",
+              borderRadius: "3px", border: `1px solid ${P.goldDark}90`,
+              background: "#f8edc8", color: P.ink,
+              padding: "4px 6px", fontSize: "13px", outline: "none",
+            }}
+          />
+          <button onClick={() => adjustAmount(1)}  style={btnBase}>+1</button>
+          <button onClick={() => adjustAmount(10)} style={btnBase}>+10</button>
+        </div>
+
+        {/* Preview */}
+        <div style={{
+          borderRadius: "3px", border: `1px solid ${canAfford ? P.border : "#8b302060"}`,
+          background: canAfford ? P.inset : "rgba(139,48,32,0.07)",
+          padding: "8px 12px", marginBottom: "10px",
+        }}>
+          {action === "buy" ? (
+            <p style={{ fontSize: "13px", color: canAfford ? P.ink : "#8b3020", margin: 0 }}>
+              Buy <strong>{amount}</strong> {resource} for{" "}
+              <strong style={{ color: "#8b6a20" }}>{goldCost} gold</strong>
+              {!canAfford && <span style={{ fontSize: "11px", fontStyle: "italic" }}> — not enough gold</span>}
+            </p>
+          ) : (
+            <p style={{ fontSize: "13px", color: canAfford ? P.ink : "#8b3020", margin: 0 }}>
+              Sell <strong>{amount}</strong> {resource} for{" "}
+              <strong style={{ color: "#8b6a20" }}>{goldYield} gold</strong>
+              {!canAfford && <span style={{ fontSize: "11px", fontStyle: "italic" }}> — not enough {resource}</span>}
+              {canAfford && (goldYield ?? 0) === 0 && (
+                <span style={{ fontSize: "11px", fontStyle: "italic", color: P.inkFaded }}> — increase amount to yield gold</span>
+              )}
+            </p>
+          )}
+        </div>
+
+        {/* Execute */}
+        <button
+          onClick={handleTrade}
+          disabled={!canAfford || status === "busy" || (action === "sell" && (goldYield ?? 0) <= 0)}
+          style={{
+            width: "100%",
+            background: "linear-gradient(180deg, #3d2010 0%, #2a1508 100%)",
+            color: "#d4b460", border: `1px solid ${P.goldDark}`,
+            fontFamily: "var(--font-cinzel), serif", fontSize: "12px", fontWeight: 600,
+            padding: "7px 14px", borderRadius: "3px", cursor: "pointer",
+            opacity: (!canAfford || status === "busy" || (action === "sell" && (goldYield ?? 0) <= 0)) ? 0.4 : 1,
+          }}
+        >
+          {status === "busy"
+            ? "Trading…"
+            : action === "buy"
+            ? `Buy ${amount} ${resource} for ${goldCost}g`
+            : `Sell ${amount} ${resource} for ${goldYield}g`}
+        </button>
+
+        {/* Result feedback */}
+        {msg && (
+          <div style={{
+            marginTop: "10px", borderRadius: "3px", padding: "8px 10px",
+            border: `1px solid ${status === "done" ? "#3a6a3a60" : "#8b302060"}`,
+            background: status === "done" ? "rgba(50,100,50,0.08)" : "rgba(139,48,32,0.07)",
+          }}>
+            <p style={{ fontSize: "12px", color: status === "done" ? "#3a6a3a" : "#8b3020", margin: 0 }}>
+              {msg}
+            </p>
+          </div>
+        )}
+      </Section>
+    </div>
+  );
+}
+
+/* ─── Barracks panel ─────────────────────────────────────────── */
+type BarracksTab = "overview" | "safety";
+
+const BARRACKS_TABS: { id: BarracksTab; label: string }[] = [
+  { id: "overview", label: "Overview" },
+  { id: "safety",   label: "Town Safety" },
+];
+
+function BarracksPanel({ building, buildersCount = 0, freeWorkers = 0, cityDate = "" }: { building: BuildingWithNpcs; buildersCount?: number; freeWorkers?: number; cityDate?: string }) {
+  const [tab, setTab] = useState<BarracksTab>("overview");
+
+  return (
+    <>
+      <TabBar tabs={BARRACKS_TABS} active={tab} onSelect={(id) => setTab(id as BarracksTab)} />
+      <div style={{ flex: 1, overflowY: "auto", padding: "14px", background: P.bg }}>
+        {tab === "overview" && <DefaultContent building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} />}
+        {tab === "safety"   && <TownSafety building={building} />}
+      </div>
+    </>
+  );
+}
+
+type SafetyTier = {
+  label: string;
+  color: string;
+  borderColor: string;
+  bg: string;
+  description: string;
+};
+
+// Maximum safety % achievable at each barracks level
+const SAFETY_CAP: Record<string, number> = {
+  level_1: 80,
+  level_2: 90,
+  level_3: 99,
+};
+
+function getSafetyTier(safetyPct: number): SafetyTier {
+  if (safetyPct === 0) return {
+    label: "Undefended",
+    color: "#8b2a1a",
+    borderColor: "rgba(139,42,26,0.45)",
+    bg: "rgba(139,42,26,0.07)",
+    description: "No guards patrol the streets. Crime runs unchecked and the town is exposed to any threat that ventures near.",
+  };
+  if (safetyPct <= 20) return {
+    label: "Vulnerable",
+    color: "#a04a1a",
+    borderColor: "rgba(160,74,26,0.45)",
+    bg: "rgba(160,74,26,0.07)",
+    description: "A token guard presence offers little real deterrent. Organized threats are unlikely to be repelled.",
+  };
+  if (safetyPct <= 50) return {
+    label: "Patrolled",
+    color: "#8b6a20",
+    borderColor: "rgba(139,106,32,0.45)",
+    bg: "rgba(139,106,32,0.07)",
+    description: "Regular patrols keep petty crime in check. A determined enemy could still overwhelm the watch.",
+  };
+  if (safetyPct <= 75) return {
+    label: "Guarded",
+    color: "#4a7a30",
+    borderColor: "rgba(74,122,48,0.45)",
+    bg: "rgba(74,122,48,0.07)",
+    description: "The town feels secure. Most threats are met with a swift, coordinated response from the watch.",
+  };
+  if (safetyPct <= 90) return {
+    label: "Fortified",
+    color: "#2a6a20",
+    borderColor: "rgba(42,106,32,0.45)",
+    bg: "rgba(42,106,32,0.07)",
+    description: "A strong garrison patrols every corner. The streets are safe day and night — few dare cause trouble.",
+  };
+  return {
+    label: "Garrison",
+    color: "#1a5a18",
+    borderColor: "rgba(26,90,24,0.45)",
+    bg: "rgba(26,90,24,0.07)",
+    description: "Full garrison strength. A disciplined force capable of repelling serious military threats to the town.",
+  };
+}
+
+function TownSafety({ building }: { building: BuildingWithNpcs }) {
+  const bp = BUILDING_BLUEPRINTS[building.id];
+  const stats = bp?.[building.level as Level];
+  const max = stats?.workersMax ?? 0;
+  const guards = building.workers;
+  const cap = SAFETY_CAP[building.level] ?? 0;
+  const fillPct = max > 0 && guards > 0 ? Math.round((guards / max) * cap) : 0;
+  const tier = getSafetyTier(fillPct);
+
+  if (building.level === "ruined") {
+    return (
+      <p style={{ fontSize: "12px", fontStyle: "italic", color: P.inkFaded, margin: 0 }}>
+        The barracks lies in ruins. No guards can be posted here.
+      </p>
+    );
+  }
+
+  return (
+    <div style={{ color: P.ink }}>
+      {/* Safety tier block */}
+      <div style={{
+        borderRadius: "3px",
+        border: `1px solid ${tier.borderColor}`,
+        background: tier.bg,
+        padding: "12px 14px",
+        marginBottom: "14px",
+      }}>
+        <div style={{ display: "flex", alignItems: "baseline", gap: "10px", marginBottom: "8px" }}>
+          <span style={{
+            fontFamily: "var(--font-cinzel), serif",
+            fontSize: "13px",
+            fontWeight: 700,
+            letterSpacing: "0.06em",
+            color: tier.color,
+          }}>
+            {tier.label}
+          </span>
+          <span style={{ fontSize: "10px", color: P.inkFaded, fontStyle: "italic" }}>
+            {guards} of {max} guard{max !== 1 ? "s" : ""} posted
+          </span>
+        </div>
+
+        {/* Safety bar */}
+        <div style={{
+          height: "6px",
+          borderRadius: "3px",
+          background: "rgba(139,106,48,0.15)",
+          overflow: "hidden",
+          marginBottom: "10px",
+        }}>
+          <div style={{
+            height: "100%",
+            width: `${fillPct}%`,
+            borderRadius: "3px",
+            background: `linear-gradient(90deg, ${tier.color}99, ${tier.color})`,
+            transition: "width 0.3s ease",
+          }} />
+        </div>
+
+        <p style={{ fontSize: "12px", lineHeight: 1.6, color: P.inkFaded, margin: 0, fontStyle: "italic" }}>
+          {tier.description}
+        </p>
+      </div>
+
+      {/* DM note */}
+      <div style={{
+        borderRadius: "3px",
+        border: `1px solid ${P.border}`,
+        background: P.inset,
+        padding: "10px 12px",
+      }}>
+        <p style={{ fontSize: "11px", color: P.inkFaded, margin: 0, lineHeight: 1.6 }}>
+          <span style={{ fontWeight: 700, fontFamily: "var(--font-cinzel), serif", color: P.goldDark, letterSpacing: "0.06em" }}>
+            DM Note —{" "}
+          </span>
+          Town safety determines how the city responds to crime, threats, and hostile events. Increase guard count to improve the safety tier. Outcomes are resolved at the table.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/* ─── Infirmary ──────────────────────────────────────────────── */
+const HEAL_CHANCE: Record<string, number> = {
+  ruined:  0,
+  level_1: 60,
+  level_2: 80,
+  level_3: 95,
+};
+
+function Infirmary({
+  population,
+  buildingLevel = "ruined",
+}: {
+  population?: { healthy: number; injured: number };
+  buildingLevel?: string;
+}) {
+  if (!population) {
+    return <p style={{ fontSize: "13px", fontStyle: "italic", color: P.inkFaded }}>Population data unavailable.</p>;
+  }
+  const total = population.healthy + population.injured;
+  const healPct = HEAL_CHANCE[buildingLevel] ?? 0;
+  const deathPct = 100 - healPct;
+
+  return (
+    <div style={{ color: P.ink }}>
+      <p style={{ fontSize: "13px", fontStyle: "italic", color: P.inkFaded, marginBottom: "14px" }}>
+        The temple tends to Leilon&apos;s wounded citizens.
+      </p>
+      <div style={{ display: "flex", gap: "10px", marginBottom: "12px" }}>
+        <PopStat label="Healthy" value={population.healthy} color="#3a6a3a" />
+        <PopStat label="Injured" value={population.injured} color="#8b3020" />
+        <PopStat label="Total"   value={total}              color={P.ink}   />
+      </div>
+
+      {/* Treatment odds */}
+      <div style={{ borderRadius: "3px", border: `1px solid ${P.border}`, background: P.inset, padding: "10px 12px", marginBottom: "10px" }}>
+        <p style={{ fontSize: "10px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.1em", color: P.goldDark, fontFamily: "var(--font-cinzel), serif", marginBottom: "6px" }}>
+          Treatment Odds
+        </p>
+        {buildingLevel === "ruined" ? (
+          <p style={{ fontSize: "12px", fontStyle: "italic", color: "#8b3020", margin: 0 }}>
+            The temple is in ruins — no treatment is possible.
+          </p>
+        ) : (
+          <div style={{ display: "flex", gap: "16px" }}>
+            <div>
+              <span style={{ fontSize: "18px", fontWeight: "bold", color: "#3a6a3a", lineHeight: 1 }}>{healPct}%</span>
+              <p style={{ fontSize: "10px", color: P.inkFaded, margin: "2px 0 0" }}>recovery</p>
+            </div>
+            <div>
+              <span style={{ fontSize: "18px", fontWeight: "bold", color: "#8b3020", lineHeight: 1 }}>{deathPct}%</span>
+              <p style={{ fontSize: "10px", color: P.inkFaded, margin: "2px 0 0" }}>risk of death</p>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {population.injured > 0 && buildingLevel !== "ruined" && (
+        <div style={{ borderRadius: "3px", border: "1px solid #8b302060", background: "rgba(139,48,32,0.07)", padding: "10px 12px" }}>
+          <p style={{ fontSize: "12px", fontStyle: "italic", color: "#8b3020", margin: 0 }}>
+            {population.injured} citizen{population.injured !== 1 ? "s are" : " is"} awaiting treatment.
+            Outcomes are resolved by the DM.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PopStat({ label, value, color }: { label: string; value: number; color: string }) {
+  return (
+    <div style={{
+      display: "flex", flexDirection: "column", alignItems: "center",
+      borderRadius: "3px", border: `1px solid ${P.border}`, background: P.inset,
+      padding: "10px 16px", flex: 1,
+    }}>
+      <span style={{ fontSize: "20px", fontWeight: "bold", color, lineHeight: 1 }}>{value}</span>
+      <span style={{ fontSize: "10px", color: P.inkFaded, marginTop: "3px" }}>{label}</span>
+    </div>
+  );
+}
+
+/* ─── Quest board ────────────────────────────────────────────── */
+const QUEST_BADGE: Record<string, { bg: string; color: string; label: string }> = {
+  active:    { bg: "rgba(139,48,32,0.10)",  color: "#8b3020", label: "Active"    },
+  completed: { bg: "rgba(50,100,50,0.10)",  color: "#3a6a3a", label: "Completed" },
+  failed:    { bg: "rgba(80,60,40,0.10)",   color: "#6b5035", label: "Failed"    },
+};
+
+function QuestBoard() {
+  const [quests, setQuests] = useState<Quest[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    fetch("/api/quests")
+      .then((r) => r.json())
+      .then((d) => { setQuests(d.quests); setLoading(false); });
+  }, []);
+
+  if (loading) return <p style={{ fontSize: "13px", fontStyle: "italic", color: P.inkFaded }}>Loading quests…</p>;
+
+  const active    = quests.filter((q) => q.status === "active");
+  const completed = quests.filter((q) => q.status === "completed");
+  const failed    = quests.filter((q) => q.status === "failed");
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+      <QuestGroup title="Active Quests" quests={active}    emptyText="No active quests." />
+      <QuestGroup title="Completed"     quests={completed} emptyText="" dimmed />
+      <QuestGroup title="Failed"        quests={failed}    emptyText="" dimmed />
+    </div>
+  );
+}
+
+function QuestGroup({ title, quests, emptyText, dimmed }: {
+  title: string; quests: Quest[]; emptyText: string; dimmed?: boolean;
+}) {
+  if (quests.length === 0 && !emptyText) return null;
+  return (
+    <Section title={title}>
+      {quests.length === 0 ? (
+        <p style={{ fontSize: "12px", fontStyle: "italic", color: P.inkFaded }}>{emptyText}</p>
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column", gap: "6px", marginTop: "8px" }}>
+          {quests.map((q) => {
+            const badge = QUEST_BADGE[q.status];
+            return (
+              <div key={q.id} style={{
+                borderRadius: "3px", border: `1px solid ${P.border}`, background: P.inset,
+                padding: "8px 10px", opacity: dimmed ? 0.6 : 1,
+              }}>
+                <div style={{ display: "flex", alignItems: "flex-start", gap: "7px" }}>
+                  <span style={{
+                    flexShrink: 0, borderRadius: "3px", padding: "2px 5px",
+                    fontSize: "9px", fontWeight: 700, textTransform: "uppercase",
+                    background: badge.bg, color: badge.color, marginTop: "1px",
+                  }}>
+                    {badge.label}
+                  </span>
+                  <div>
+                    <p style={{ fontSize: "12px", fontWeight: 600, color: P.ink, margin: 0 }}>{q.title}</p>
+                    {q.description && <p style={{ fontSize: "11px", color: P.inkFaded, margin: "2px 0 0" }}>{q.description}</p>}
+                    <p style={{ fontSize: "10px", color: `${P.inkFaded}90`, margin: "4px 0 0" }}>{formatHarptosDate(q.dateAdded)}</p>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </Section>
+  );
+}
+
+/* ─── Stash form ─────────────────────────────────────────────── */
+function StashForm() {
+  const [amount, setAmount] = useState(0);
+  const [from, setFrom] = useState("");
+  const [note, setNote] = useState("");
+  const [status, setStatus] = useState<"idle" | "submitting" | "done" | "error">("idle");
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setStatus("submitting");
+    const res = await fetch("/api/stash", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ amount, from, note }),
+    });
+    if (res.ok) { setStatus("done"); setAmount(0); setFrom(""); setNote(""); }
+    else setStatus("error");
+  }
+
+  const inputStyle: React.CSSProperties = {
+    borderRadius: "3px", border: `1px solid ${P.goldDark}90`,
+    background: "#f8edc8", color: P.ink,
+    padding: "6px 10px", fontSize: "13px", outline: "none", width: "100%",
+  };
+
+  return (
+    <div>
+      <p style={{ fontSize: "13px", fontStyle: "italic", color: P.inkFaded, marginBottom: "12px" }}>
+        Donate gold to the city treasury.
+      </p>
+      {status === "done" && (
+        <div style={{ borderRadius: "3px", border: "1px solid #3a6a3a60", background: "rgba(50,100,50,0.08)", padding: "8px 10px", marginBottom: "10px" }}>
+          <p style={{ fontSize: "12px", color: "#3a6a3a", margin: 0 }}>Donation recorded. Thank you, citizen!</p>
+        </div>
+      )}
+      {status === "error" && (
+        <div style={{ borderRadius: "3px", border: "1px solid #8b302060", background: "rgba(139,48,32,0.07)", padding: "8px 10px", marginBottom: "10px" }}>
+          <p style={{ fontSize: "12px", color: "#8b3020", margin: 0 }}>Something went wrong. Please try again.</p>
+        </div>
+      )}
+      <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+        <div>
+          <label style={{ display: "block", marginBottom: "4px", fontSize: "10px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.12em", fontFamily: "var(--font-cinzel), serif", color: P.goldDark }}>
+            Amount (gold)
+          </label>
+          <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+            <button type="button" onClick={() => setAmount(Math.max(0, amount - 10))}
+              style={{ padding: "4px 8px", fontSize: "12px", border: `1px solid ${P.goldDark}`, borderRadius: "3px", color: P.ink, background: "rgba(200,168,75,0.10)", cursor: "pointer" }}>−10</button>
+            <input type="number" min={1} value={amount}
+              onChange={(e) => setAmount(Math.max(0, parseInt(e.target.value) || 0))}
+              style={{ ...inputStyle, width: "70px", textAlign: "center" }} />
+            <button type="button" onClick={() => setAmount(amount + 10)}
+              style={{ padding: "4px 8px", fontSize: "12px", border: `1px solid ${P.goldDark}`, borderRadius: "3px", color: P.ink, background: "rgba(200,168,75,0.10)", cursor: "pointer" }}>+10</button>
+          </div>
+        </div>
+        <input type="text" placeholder="Your name (optional)" value={from} onChange={(e) => setFrom(e.target.value)} style={inputStyle} />
+        <input type="text" placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} style={inputStyle} />
+        <button type="submit" disabled={amount <= 0 || status === "submitting"}
+          style={{
+            background: "linear-gradient(180deg, #3d2010 0%, #2a1508 100%)",
+            color: "#d4b460", border: `1px solid ${P.goldDark}`,
+            fontFamily: "var(--font-cinzel), serif", fontSize: "12px", fontWeight: 600,
+            padding: "7px 14px", borderRadius: "3px", cursor: "pointer",
+            opacity: amount <= 0 || status === "submitting" ? 0.4 : 1,
+          }}>
+          {status === "submitting" ? "Donating…" : `Donate ${amount} Gold`}
+        </button>
+      </form>
+    </div>
+  );
+}
+
+/* ─── Public records ─────────────────────────────────────────── */
+const RECORD_LABEL: Record<string, string> = {
+  upgrade: "Upgrade", resource: "Resource", time_advance: "Time",
+  population: "Population", quest: "Quest", stash: "Stash", npc: "NPC",
+};
+
+function PublicRecords() {
+  const [records, setRecords] = useState<TownRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    fetch("/api/records")
+      .then((r) => r.json())
+      .then((d) => { setRecords(d.records); setLoading(false); });
+  }, []);
+
+  if (loading) return <p style={{ fontSize: "13px", fontStyle: "italic", color: P.inkFaded }}>Loading records…</p>;
+  if (records.length === 0) return <p style={{ fontSize: "13px", fontStyle: "italic", color: P.inkFaded }}>No records yet.</p>;
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+      {records.map((r) => (
+        <div key={r.id} style={{ borderRadius: "3px", border: `1px solid ${P.goldDark}35`, background: "rgba(200,168,75,0.04)", padding: "8px 10px" }}>
+          <p style={{ fontSize: "12px", lineHeight: 1.4, color: P.ink, margin: 0 }}>{r.description}</p>
+          <div style={{ marginTop: "3px", display: "flex", gap: "6px", fontSize: "10px", color: P.inkFaded }}>
+            <span>{RECORD_LABEL[r.type] ?? r.type}</span>
+            <span>·</span>
+            <span>{formatHarptosDate(r.gameDate)}</span>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* ─── NPC card ───────────────────────────────────────────────── */
+function NpcPortrait({ npc, concealed }: { npc: { name: string; portrait: string | null }; concealed?: boolean }) {
+  const [err, setErr] = useState(false);
+  if (npc.portrait && !err) {
+    return (
+      <img src={`/sprites/npcs/${npc.portrait}`} alt={concealed ? "???" : npc.name} onError={() => setErr(true)}
+        style={{ width: "40px", height: "40px", flexShrink: 0, borderRadius: "50%", border: `1px solid ${P.goldDark}`, objectFit: "cover" }} />
+    );
+  }
+  const initials = concealed ? "??" : npc.name.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+  return (
+    <div style={{
+      width: "40px", height: "40px", flexShrink: 0, borderRadius: "50%",
+      border: `1px solid ${P.goldDark}`, background: "rgba(200,168,75,0.12)",
+      color: P.goldDark, fontFamily: "var(--font-cinzel), serif",
+      fontSize: "11px", fontWeight: 700,
+      display: "flex", alignItems: "center", justifyContent: "center",
+    }}>
+      {initials}
+    </div>
+  );
+}
+
+function NpcCard({ npc }: { npc: { id: number; name: string; npcRole: string | null; description: string | null; portrait: string | null; concealed: number } }) {
+  const isConcealed = npc.concealed === 1;
+  return (
+    <div style={{ display: "flex", alignItems: "flex-start", gap: "10px", borderRadius: "3px", border: `1px solid ${P.border}`, background: P.inset, padding: "8px 10px" }}>
+      <NpcPortrait npc={npc} concealed={isConcealed} />
+      <div style={{ minWidth: 0, flex: 1 }}>
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: "6px" }}>
+          <span style={{ fontFamily: "var(--font-cinzel), serif", fontWeight: 700, fontSize: "12px", color: P.ink }}>{isConcealed ? "???" : npc.name}</span>
+          {!isConcealed && npc.npcRole && <span style={{ fontSize: "11px", fontStyle: "italic", color: P.inkFaded }}>{npc.npcRole}</span>}
+        </div>
+        {!isConcealed && npc.description && <p style={{ fontSize: "11px", lineHeight: 1.4, color: P.inkFaded, margin: "3px 0 0" }}>{npc.description}</p>}
+      </div>
+    </div>
+  );
+}
+
+/* ─── Shared primitives ──────────────────────────────────────── */
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px" }}>
+        <span style={{ flexShrink: 0, fontSize: "10px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.14em", fontFamily: "var(--font-cinzel), serif", color: P.goldDark }}>
+          {title}
+        </span>
+        <div style={{ flex: 1, height: "1px", background: `${P.goldDark}40` }} />
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function ParchStat({ label, value, color }: { label: string; value: string; color: string }) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", padding: "6px 12px", minWidth: "76px", borderRadius: "3px", border: `1px solid ${P.border}`, background: P.inset }}>
+      <span style={{ fontSize: "12px", fontWeight: 700, color, lineHeight: 1 }}>{value}</span>
+      <span style={{ fontSize: "10px", color: P.inkFaded, marginTop: "3px" }}>{label}</span>
+    </div>
+  );
+}

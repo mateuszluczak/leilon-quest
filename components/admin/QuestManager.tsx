@@ -1,0 +1,311 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import type { Quest } from "@/lib/schema";
+import { formatHarptosDate } from "@/lib/harptos";
+import HarptosDatePicker from "./HarptosDatePicker";
+
+const STATUS_STYLE: Record<string, string> = {
+  active:    "bg-amber-900/50 text-amber-400",
+  completed: "bg-green-900/50 text-green-400",
+  failed:    "bg-red-900/50 text-red-400",
+};
+
+const STATUS_LABEL: Record<string, string> = {
+  active: "Active",
+  completed: "Completed",
+  failed: "Failed",
+};
+
+const field = "rounded border border-stone-700/60 bg-stone-800/60 px-3 py-2 text-sm text-stone-100 placeholder-stone-600 focus:border-amber-600/60 focus:outline-none";
+
+interface QuestManagerProps {
+  cityDate: string;
+}
+
+export default function QuestManager({ cityDate }: QuestManagerProps) {
+  const [quests, setQuests] = useState<Quest[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  // Add form
+  const [newTitle, setNewTitle] = useState("");
+  const [newDescription, setNewDescription] = useState("");
+  const [newDate, setNewDate] = useState(cityDate);
+  const [newExpiry, setNewExpiry] = useState("");
+  const [adding, setAdding] = useState(false);
+
+  // Edit state
+  const [editId, setEditId] = useState<number | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editDescription, setEditDescription] = useState("");
+  const [editDate, setEditDate] = useState("");
+  const [editExpiry, setEditExpiry] = useState("");
+
+  const fetchQuests = useCallback(async () => {
+    setLoading(true);
+    const res = await fetch("/api/quests");
+    if (res.ok) {
+      const data = await res.json();
+      setQuests(data.quests);
+    }
+    setLoading(false);
+  }, []);
+
+  useEffect(() => { fetchQuests(); }, [fetchQuests]);
+
+  async function addQuest(e: React.FormEvent) {
+    e.preventDefault();
+    setAdding(true);
+    const res = await fetch("/api/admin/quests", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: newTitle,
+        description: newDescription,
+        dateAdded: newDate || undefined,
+        expiresAfterDays: newExpiry ? parseInt(newExpiry) : null,
+      }),
+    });
+    if (res.ok) {
+      setNewTitle("");
+      setNewDescription("");
+      setNewDate(cityDate);
+      setNewExpiry("");
+      await fetchQuests();
+    }
+    setAdding(false);
+  }
+
+  async function updateStatus(id: number, status: string) {
+    await fetch(`/api/admin/quests/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status }),
+    });
+    await fetchQuests();
+  }
+
+  function startEdit(q: Quest) {
+    setEditId(q.id);
+    setEditTitle(q.title);
+    setEditDescription(q.description ?? "");
+    setEditDate(q.dateAdded);
+    setEditExpiry(q.expiresAfterDays != null ? String(q.expiresAfterDays) : "");
+  }
+
+  async function saveEdit(id: number) {
+    await fetch(`/api/admin/quests/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: editTitle,
+        description: editDescription,
+        dateAdded: editDate || undefined,
+        expiresAfterDays: editExpiry ? parseInt(editExpiry) : null,
+      }),
+    });
+    setEditId(null);
+    await fetchQuests();
+  }
+
+  async function deleteQuest(id: number, title: string) {
+    if (!confirm(`Delete quest "${title}"?`)) return;
+    await fetch(`/api/admin/quests/${id}`, { method: "DELETE" });
+    await fetchQuests();
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Add quest form */}
+      <div className="rounded-xl border border-stone-700/50 bg-stone-900/50 p-4">
+        <h3 className="mb-3 text-xs font-bold uppercase tracking-widest text-stone-500">New Quest</h3>
+        <form onSubmit={addQuest} className="space-y-3">
+          <input
+            type="text"
+            placeholder="Quest title"
+            value={newTitle}
+            onChange={(e) => setNewTitle(e.target.value)}
+            required
+            className={`w-full ${field}`}
+          />
+          <textarea
+            placeholder="Description (optional)"
+            value={newDescription}
+            onChange={(e) => setNewDescription(e.target.value)}
+            rows={2}
+            className={`w-full ${field} resize-none`}
+          />
+          <div className="flex flex-wrap gap-3">
+            <div className="flex flex-col gap-1 flex-1 min-w-[250px]">
+              <label className="text-[10px] font-semibold uppercase tracking-widest text-stone-500">Date posted</label>
+              <HarptosDatePicker value={newDate} onChange={setNewDate} />
+            </div>
+            <div className="flex flex-col gap-1">
+              <label className="text-[10px] font-semibold uppercase tracking-widest text-stone-500">Expires after (days)</label>
+              <input
+                type="number"
+                min={1}
+                value={newExpiry}
+                onChange={(e) => setNewExpiry(e.target.value)}
+                placeholder="None"
+                className={`${field} w-28`}
+              />
+            </div>
+          </div>
+          <button
+            type="submit"
+            disabled={adding || !newTitle.trim()}
+            className="rounded-lg bg-amber-700 px-4 py-2 text-sm font-semibold text-amber-100 transition hover:bg-amber-600 disabled:opacity-40"
+          >
+            {adding ? "Adding…" : "Add Quest"}
+          </button>
+        </form>
+      </div>
+
+      {/* Quest list */}
+      {loading ? (
+        <p className="text-sm text-stone-500 italic">Loading…</p>
+      ) : quests.length === 0 ? (
+        <p className="text-sm text-stone-500 italic">No quests yet.</p>
+      ) : (
+        <div className="space-y-3">
+          {quests.map((q) => (
+            <div
+              key={q.id}
+              className="rounded-xl border border-stone-700/50 bg-stone-900/50 p-4"
+            >
+              {editId === q.id ? (
+                <div className="space-y-2">
+                  <input
+                    type="text"
+                    value={editTitle}
+                    onChange={(e) => setEditTitle(e.target.value)}
+                    className={`w-full ${field}`}
+                  />
+                  <textarea
+                    value={editDescription}
+                    onChange={(e) => setEditDescription(e.target.value)}
+                    rows={2}
+                    className={`w-full ${field} resize-none`}
+                  />
+                  <div className="flex flex-wrap gap-3">
+                    <div className="flex flex-col gap-1 flex-1 min-w-[250px]">
+                      <label className="text-[10px] font-semibold uppercase tracking-widest text-stone-500">Date posted</label>
+                      <HarptosDatePicker value={editDate} onChange={setEditDate} />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label className="text-[10px] font-semibold uppercase tracking-widest text-stone-500">Expires after (days)</label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={editExpiry}
+                        onChange={(e) => setEditExpiry(e.target.value)}
+                        placeholder="None"
+                        className={`${field} w-28`}
+                      />
+                    </div>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => saveEdit(q.id)}
+                      disabled={!editTitle.trim()}
+                      className="rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-semibold text-amber-100 transition hover:bg-amber-600 disabled:opacity-40"
+                    >
+                      Save
+                    </button>
+                    <button
+                      onClick={() => setEditId(null)}
+                      className="rounded-lg border border-stone-700 px-3 py-1.5 text-xs text-stone-400 transition hover:border-stone-500 hover:text-stone-200"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div className="mb-2 flex items-start justify-between gap-2">
+                    <div className="flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-stone-200">{q.title}</span>
+                        <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${STATUS_STYLE[q.status]}`}>
+                          {STATUS_LABEL[q.status]}
+                        </span>
+                      </div>
+                      {q.description && (
+                        <p className="mt-1 text-xs text-stone-400">{q.description}</p>
+                      )}
+                      <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5">
+                        <span className="text-[10px] text-stone-600">Posted {formatHarptosDate(q.dateAdded)}</span>
+                        {q.expiresAfterDays != null && (
+                          <span className="text-[10px] text-amber-700/70">
+                            Expires after {q.expiresAfterDays} day{q.expiresAfterDays !== 1 ? "s" : ""}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <button
+                        onClick={() => startEdit(q)}
+                        className="rounded p-1 text-stone-600 hover:text-amber-400 transition text-xs"
+                        title="Edit quest"
+                      >
+                        ✎
+                      </button>
+                      <button
+                        onClick={() => deleteQuest(q.id, q.title)}
+                        className="rounded p-1 text-stone-600 hover:text-red-400 transition"
+                        title="Delete quest"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Status buttons */}
+                  <div className="flex gap-2">
+                    {q.status !== "active" && (
+                      <StatusBtn label="Mark Active" onClick={() => updateStatus(q.id, "active")} />
+                    )}
+                    {q.status !== "completed" && (
+                      <StatusBtn label="Complete" onClick={() => updateStatus(q.id, "completed")} green />
+                    )}
+                    {q.status !== "failed" && (
+                      <StatusBtn label="Fail" onClick={() => updateStatus(q.id, "failed")} danger />
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function StatusBtn({
+  label,
+  onClick,
+  green,
+  danger,
+}: {
+  label: string;
+  onClick: () => void;
+  green?: boolean;
+  danger?: boolean;
+}) {
+  const style = danger
+    ? "border-red-900/50 text-red-400 hover:border-red-700"
+    : green
+    ? "border-green-900/50 text-green-400 hover:border-green-700"
+    : "border-stone-700 text-stone-400 hover:border-stone-500 hover:text-stone-200";
+
+  return (
+    <button
+      onClick={onClick}
+      className={`rounded-lg border px-3 py-1 text-xs font-semibold transition ${style}`}
+    >
+      {label}
+    </button>
+  );
+}

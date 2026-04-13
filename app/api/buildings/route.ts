@@ -1,0 +1,66 @@
+import { NextRequest, NextResponse } from "next/server";
+import { and, eq, isNull } from "drizzle-orm";
+import { db } from "@/lib/db";
+import { buildings, citizens } from "@/lib/schema";
+import { canWork } from "@/lib/names";
+import { BUILDING_BLUEPRINTS, type Level } from "@/lib/game-data";
+import { emitCityUpdate } from "@/lib/sse";
+import { isPlayerAuthenticated } from "@/lib/auth";
+
+export async function PATCH(req: NextRequest) {
+  if (!await isPlayerAuthenticated()) {
+    return NextResponse.json({ error: "Unauthorised" }, { status: 401 });
+  }
+
+  const body = (await req.json()) as {
+    buildingId: string;
+    action: "set_workers";
+    workers?: number;
+  };
+
+  const { buildingId, action } = body;
+
+  if (action === "set_workers") {
+    const blueprint = BUILDING_BLUEPRINTS[buildingId];
+    if (!blueprint) {
+      return NextResponse.json({ error: "Unknown building" }, { status: 400 });
+    }
+    const building = db.select().from(buildings).where(eq(buildings.id, buildingId)).get();
+    if (!building) {
+      return NextResponse.json({ error: "Building not found" }, { status: 404 });
+    }
+    const stats = blueprint[building.level as Level];
+    const target = Math.max(0, Math.min(stats.workersMax, body.workers ?? 0));
+
+    const assigned = db.select().from(citizens)
+      .where(and(eq(citizens.buildingId, buildingId), eq(citizens.status, "healthy"), eq(citizens.role, "citizen")))
+      .all();
+
+    if (target < assigned.length) {
+      const toUnassign = assigned.slice(target);
+      for (const c of toUnassign) {
+        db.update(citizens).set({ buildingId: null }).where(eq(citizens.id, c.id)).run();
+      }
+    } else if (target > assigned.length) {
+      const needed = target - assigned.length;
+      const freeCitizens = db.select().from(citizens)
+        .where(and(eq(citizens.status, "healthy"), eq(citizens.role, "citizen"), isNull(citizens.buildingId)))
+        .all()
+        .filter(canWork)
+        .slice(0, needed);
+      for (const c of freeCitizens) {
+        db.update(citizens).set({ buildingId }).where(eq(citizens.id, c.id)).run();
+      }
+    }
+
+    const actual = db.select().from(citizens)
+      .where(and(eq(citizens.buildingId, buildingId), eq(citizens.status, "healthy"), eq(citizens.role, "citizen")))
+      .all().length;
+    db.update(buildings).set({ workers: actual }).where(eq(buildings.id, buildingId)).run();
+
+    emitCityUpdate();
+    return NextResponse.json({ ok: true, workers: actual });
+  }
+
+  return NextResponse.json({ error: "Unknown action" }, { status: 400 });
+}

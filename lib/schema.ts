@@ -126,6 +126,13 @@ export const citizenParents = sqliteTable("citizen_parents", {
 }, (table) => [primaryKey({ columns: [table.parentId, table.childId] }), index("citizen_parents_child_idx").on(table.childId)]);
 export type CitizenParent = typeof citizenParents.$inferSelect;
 
+// A single canonical row represents a reciprocal, explicitly recorded sibling relationship.
+export const citizenSiblings = sqliteTable("citizen_siblings", {
+  firstId: integer("first_id").notNull().references(() => citizens.id, { onDelete: "cascade" }),
+  secondId: integer("second_id").notNull().references(() => citizens.id, { onDelete: "cascade" }),
+}, (table) => [primaryKey({ columns: [table.firstId, table.secondId] }), index("citizen_siblings_second_idx").on(table.secondId)]);
+export type CitizenSibling = typeof citizenSiblings.$inferSelect;
+
 export type City = typeof city.$inferSelect;
 export type Building = typeof buildings.$inferSelect;
 export type Npc = typeof npcs.$inferSelect;

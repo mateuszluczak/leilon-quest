@@ -5,7 +5,7 @@ import { X } from "lucide-react";
 import type { FamilyState } from "@/lib/types";
 
 type Candidate = { id: number; name: string; age: number; race: string; deceased: boolean; draft: boolean; spouseId: number | null };
-type FamilyData = { family: FamilyState; revision: string; candidates: Candidate[] };
+type FamilyData = { family: FamilyState; revision: string; candidates: Candidate[]; inferredSiblings: { id: number; name: string }[] };
 
 export default function CitizenRelationshipsEditor({ citizenId, onSaved, onCancel, parchment = false }: {
   citizenId: number;
@@ -15,7 +15,7 @@ export default function CitizenRelationshipsEditor({ citizenId, onSaved, onCance
 }) {
   const [data, setData] = useState<FamilyData | null>(null);
   const [family, setFamily] = useState<FamilyState | null>(null);
-  const [targets, setTargets] = useState({ parentIds: "", childIds: "" });
+  const [targets, setTargets] = useState({ parentIds: "", childIds: "", siblingIds: "" });
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState<string | null>(null);
@@ -27,7 +27,7 @@ export default function CitizenRelationshipsEditor({ citizenId, onSaved, onCance
       if (!response.ok) throw new Error(result.error ?? "Could not load relationships.");
       setData(result);
       setFamily(result.family);
-      setTargets({ parentIds: "", childIds: "" });
+      setTargets({ parentIds: "", childIds: "", siblingIds: "" });
       setMessage(null);
     } catch (error) { setMessage(error instanceof Error ? error.message : "Could not load relationships."); }
     finally { setLoading(false); }
@@ -55,7 +55,7 @@ export default function CitizenRelationshipsEditor({ citizenId, onSaved, onCance
   return (
     <form onSubmit={save} className={`citizen-experience-editor citizen-relationships-editor ${parchment ? "is-parchment" : "is-admin"}`}>
       <h3>DM · Family relationships</h3>
-      <p>Marriage updates both profiles. Record parents and children separately; siblings are determined from shared parents.</p>
+      <p>Family links update both profiles. Add siblings directly when their parents are unknown; shared parents also establish sibling relationships automatically.</p>
       {loading && <p role="status">Loading family…</p>}
       {!loading && data && family && <fieldset disabled={saving}>
         <label htmlFor={`spouse-${citizenId}`}>Spouse</label>
@@ -64,8 +64,9 @@ export default function CitizenRelationshipsEditor({ citizenId, onSaved, onCance
           {family.spouseId && !data.candidates.some((c) => c.id === family.spouseId) && <option value={family.spouseId}>Missing citizen #{family.spouseId} — select No spouse to clear</option>}
           {data.candidates.map((candidate) => <option key={candidate.id} value={candidate.id} disabled={candidate.spouseId !== null && candidate.spouseId !== citizenId}>{candidateLabel(candidate)}{candidate.spouseId !== null && candidate.spouseId !== citizenId ? " · Already married" : ""}</option>)}
         </select>
-        {([['parentIds', 'Parents', 'parent'], ['childIds', 'Children', 'child']] as const).map(([field, title, singular]) => <div key={field} className="citizen-family-field">
+        {([['parentIds', 'Parents', 'parent'], ['childIds', 'Children', 'child'], ['siblingIds', 'Siblings', 'sibling']] as const).map(([field, title, singular]) => <div key={field} className="citizen-family-field">
           <label htmlFor={`${field}-${citizenId}`}>{title}</label>
+          {field === "siblingIds" && data.inferredSiblings.length > 0 && <p>From shared parents: {data.inferredSiblings.map((sibling) => sibling.name).join(", ")}. Change the parent links to change these relationships.</p>}
           {family[field].length > 0 && <ul className="citizen-family-chips">{family[field].map((id) => {
             const name = data.candidates.find((candidate) => candidate.id === id)?.name ?? `Citizen #${id}`;
             return <li key={id}><span>{name}</span><button type="button" aria-label={`Remove ${singular} ${name}`} onClick={() => setFamily({ ...family, [field]: family[field].filter((value) => value !== id) })}><X size={12} /></button></li>;
@@ -73,7 +74,7 @@ export default function CitizenRelationshipsEditor({ citizenId, onSaved, onCance
           <div className="citizen-family-add">
             <select id={`${field}-${citizenId}`} value={targets[field]} onChange={(event) => setTargets({ ...targets, [field]: event.target.value })}>
               <option value="">Choose {singular}…</option>
-              {data.candidates.filter((candidate) => !family[field].includes(candidate.id)).map((candidate) => <option key={candidate.id} value={candidate.id}>{candidateLabel(candidate)}</option>)}
+              {data.candidates.filter((candidate) => !family[field].includes(candidate.id) && (field !== "siblingIds" || !data.inferredSiblings.some((sibling) => sibling.id === candidate.id))).map((candidate) => <option key={candidate.id} value={candidate.id}>{candidateLabel(candidate)}</option>)}
             </select>
             <button type="button" disabled={!targets[field]} onClick={() => { setFamily({ ...family, [field]: [...family[field], Number(targets[field])] }); setTargets({ ...targets, [field]: "" }); }}>Add {singular}</button>
           </div>

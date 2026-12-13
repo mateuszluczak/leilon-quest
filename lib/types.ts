@@ -51,7 +51,7 @@ export type CitizenAssignmentOptions = {
   constructionName: string | null;
 };
 
-export type FamilyState = { spouseId: number | null; parentIds: number[]; childIds: number[] };
+export type FamilyState = { spouseId: number | null; parentIds: number[]; childIds: number[]; siblingIds: number[] };
 export type CitizenRelative = {
   id: number;
   name: string;

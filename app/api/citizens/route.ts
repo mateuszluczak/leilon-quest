@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { buildings, citizens, city, citizenParents } from "@/lib/schema";
+import { buildings, citizens, city, citizenParents, citizenSiblings } from "@/lib/schema";
 import { relativesFor } from "@/lib/relationships";
 import { canWork, citizenTypeLabel } from "@/lib/names";
 import { isDmAuthenticated, isPlayerAuthenticated } from "@/lib/auth";
@@ -18,12 +18,13 @@ export async function GET() {
 
   const buildingMap = new Map(allBuildings.map((b) => [b.id, b.name]));
   const parentage = db.select().from(citizenParents).all();
+  const siblings = db.select().from(citizenSiblings).all();
 
   const enriched: CitizenWithDetails[] = allCitizens.map((c) => ({
     ...c,
     buildingName: c.buildingId ? (buildingMap.get(c.buildingId) ?? null) : null,
-    spouseName: relativesFor(c.id, allCitizens, parentage, isDm).find((relative) => relative.relationship === "spouse")?.name ?? null,
-    relatives: relativesFor(c.id, allCitizens, parentage, isDm),
+    spouseName: relativesFor(c.id, allCitizens, parentage, isDm, siblings).find((relative) => relative.relationship === "spouse")?.name ?? null,
+    relatives: relativesFor(c.id, allCitizens, parentage, isDm, siblings),
   }));
 
   const living = enriched.filter((c) => c.status !== "dead");

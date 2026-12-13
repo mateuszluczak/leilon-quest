@@ -24,13 +24,14 @@ const { drizzle } = require('drizzle-orm/better-sqlite3');
 const { getTableConfig } = require('drizzle-orm/sqlite-core');
 const { eq } = require('drizzle-orm');
 const schema = require('../lib/schema.ts');
-const { city, buildings, citizens, citizenParents, population, townRecords } = schema;
+const { city, buildings, citizens, citizenParents, citizenSiblings, population, townRecords } = schema;
 const sql = new Database(':memory:');
 for (const name of ['city', 'buildings', 'citizens', 'population', 'townRecords']) {
   const table = getTableConfig(schema[name]);
   sql.exec(`CREATE TABLE "${table.name}" (${table.columns.map(c => `"${c.name}" ${c.getSQLType()}${c.primary ? ' PRIMARY KEY' : ''}`).join(',')})`);
 }
 for(const statement of fs.readFileSync(path.join(root,'drizzle/migrations/0026_guards_and_family.sql'),'utf8').split('--> statement-breakpoint').slice(1)) sql.exec(statement);
+for(const statement of fs.readFileSync(path.join(root,'drizzle/migrations/0028_explicit_siblings.sql'),'utf8').split('--> statement-breakpoint')) sql.exec(statement);
 database = drizzle(sql, { schema });
 const { tradeLevel, withWorkforce, experienceOf } = require('../lib/trades.ts');
 const { simulateTime } = require('../lib/simulateTime.ts');
@@ -47,7 +48,7 @@ const { NextRequest } = require('next/server');
 let checks = 0;
 function test(name, fn) { fn(); checks++; }
 function reset() {
-  for (const name of ['citizen_parents','city','buildings','citizens','population','town_records']) sql.exec(`DELETE FROM ${name}`);
+  for (const name of ['citizen_siblings','citizen_parents','city','buildings','citizens','population','town_records']) sql.exec(`DELETE FROM ${name}`);
   database.insert(city).values({ id: 1, currentDate: '1492-01-01', gold: 1000, materials: 1000, food: 1000, morale: 0 }).run();
   for (const id of ['fishery','lumberyard','builders_guild','residential','tavern','barracks']) {
     const level = id === 'residential' ? 'level_3' : 'level_1';
@@ -80,6 +81,8 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
     assert.deepEqual(legacy.prepare('SELECT first_name,building_id,construction_days,fishing_days,woodcutting_days FROM citizens').get(),{first_name:'Production',building_id:'fishery',construction_days:0,fishing_days:0,woodcutting_days:0});
     for(const statement of fs.readFileSync(path.join(root,'drizzle/migrations/0026_guards_and_family.sql'),'utf8').split('--> statement-breakpoint')) legacy.exec(statement);
     for(const statement of fs.readFileSync(path.join(root,'drizzle/migrations/0027_trade_inactivity.sql'),'utf8').split('--> statement-breakpoint')) legacy.exec(statement);
+    for(const statement of fs.readFileSync(path.join(root,'drizzle/migrations/0028_explicit_siblings.sql'),'utf8').split('--> statement-breakpoint')) legacy.exec(statement);
+    assert.equal(legacy.prepare('SELECT count(*) as n FROM citizen_siblings').get().n,0);
     assert.equal(legacy.prepare('SELECT fishing_idle_days FROM citizens').get().fishing_idle_days,0);
     assert.equal(legacy.prepare('SELECT guard_days FROM citizens').get().guard_days,0);
     assert.equal(legacy.prepare('SELECT spouse_id FROM citizens WHERE id=999').get().spouse_id,1000);
@@ -204,6 +207,24 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
   await saveFamily(1,{parentIds:[999]},400);
   await saveFamily(1,{parentIds:[4,4]},400);
   assert.deepEqual((await getFamily(1)).family.childIds,[2,3]);
+  const parentageBeforeSiblings=database.select().from(citizenParents).orderBy(citizenParents.parentId,citizenParents.childId).all();
+  await saveFamily(2,{siblingIds:[9]});
+  assert.deepEqual((await getFamily(9)).family.siblingIds,[2]);
+  assert.deepEqual(database.select().from(citizenParents).orderBy(citizenParents.parentId,citizenParents.childId).all(),parentageBeforeSiblings);
+  assert(database.select().from(citizenSiblings).all().some(r=>r.firstId===2&&r.secondId===9));
+  const siblingRevision=(await getFamily(2)).revision;
+  await saveFamily(9,{siblingIds:[]});assert.deepEqual((await getFamily(2)).family.siblingIds,[]);
+  await saveFamily(2,{siblingIds:[9]},409,siblingRevision);
+  await saveFamily(2,{siblingIds:[2]},400);
+  await saveFamily(2,{siblingIds:[999]},400);
+  await saveFamily(2,{siblingIds:[9,9]},400);
+  await saveFamily(2,{siblingIds:[3]});
+  assert.equal(relativesFor(2,snapshot().citizens,database.select().from(citizenParents).all(),true,database.select().from(citizenSiblings).all()).filter(r=>r.relationship==='sibling'&&r.id===3).length,1);checks++;
+  await saveFamily(2,{siblingIds:[]});
+  assert.equal(relativesFor(2,snapshot().citizens,database.select().from(citizenParents).all(),true,database.select().from(citizenSiblings).all()).filter(r=>r.relationship==='sibling'&&r.id===3).length,1);checks++;
+  const oldClient=await getFamily(10);const {siblingIds:ignoredSiblings,...oldFamily}=oldClient.family;assert.deepEqual(ignoredSiblings,[]);
+  await expectStatus(await familyRoute.PATCH(request('/api/admin/citizens/10/relationships',{family:oldFamily,revision:oldClient.revision}),{params:Promise.resolve({id:'10'})}),200);
+  await saveFamily(1,{siblingIds:[9]});await saveFamily(3,{siblingIds:[10]});
   await saveFamily(1,{spouseId:5});
   const familyBefore=database.select().from(citizenParents).all();
   await expectStatus(await citizenRoute.DELETE(new NextRequest('http://localhost/api/admin/citizens/1',{method:'DELETE'}),{params:Promise.resolve({id:'1'})}),200);
@@ -211,6 +232,7 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
   parentage=database.select().from(citizenParents).all();
   assert(!parentage.some(r=>r.parentId===1||r.childId===1));assert(parentage.some(r=>r.parentId===4&&r.childId===2));
   assert(familyBefore.length>parentage.length);
+  const siblingLinks=database.select().from(citizenSiblings).all();assert(!siblingLinks.some(r=>r.firstId===1||r.secondId===1));assert(siblingLinks.some(r=>r.firstId===3&&r.secondId===10));
   // Public profiles must not disclose draft parents, implied siblings via hidden parents, or concealed names.
   const visible=snapshot().citizens.filter(c=>!c.draft);
   const hiddenLinks=[{parentId:8,childId:2},{parentId:8,childId:9}];
@@ -219,6 +241,10 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
   const concealedParent=relativesFor(2,publicPeople,[{parentId:3,childId:2}],false)[0];
   assert.equal(concealedParent.name,'???');assert.equal(concealedParent.label,'Parent');
   assert.equal(relativesFor(3,publicPeople,[{parentId:3,childId:2}],false).length,0);checks++;
+  assert.equal(relativesFor(2,visible,[],false,[{firstId:2,secondId:8}]).length,0);
+  const hiddenSibling=relativesFor(2,publicPeople,[],false,[{firstId:2,secondId:3}])[0];assert.equal(hiddenSibling.name,'???');assert.equal(hiddenSibling.label,'Sibling');
+  const sisters=publicPeople.map(c=>c.id===3?{...c,gender:'female',concealed:0}:c);assert.equal(relativesFor(2,sisters,[],false,[{firstId:2,secondId:3}])[0].label,'Sister');checks++;
+
   dm=false;
   await expectStatus(await familyRoute.GET(new NextRequest('http://localhost/api/admin/citizens/2/relationships'),{params:Promise.resolve({id:'2'})}),401);
   await expectStatus(await familyRoute.PATCH(request('/api/admin/citizens/2/relationships',{family:{spouseId:null,parentIds:[],childIds:[]},revision:''}),{params:Promise.resolve({id:'2'})}),401);

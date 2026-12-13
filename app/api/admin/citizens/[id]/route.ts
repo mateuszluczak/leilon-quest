@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { and, eq, isNotNull, ne, or } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { buildings, citizens, citizenParents, city, population, townRecords } from "@/lib/schema";
+import { buildings, citizens, citizenParents, citizenSiblings, city, population, townRecords } from "@/lib/schema";
 import { BUILDING_BLUEPRINTS, type Level } from "@/lib/game-data";
 import { canWork } from "@/lib/names";
 import { emitCityUpdate } from "@/lib/sse";
@@ -345,6 +345,7 @@ export async function DELETE(
   const oldBuildingId = citizen.buildingId;
   db.transaction((tx) => {
     tx.delete(citizenParents).where(or(eq(citizenParents.parentId, citizenId), eq(citizenParents.childId, citizenId))).run();
+    tx.delete(citizenSiblings).where(or(eq(citizenSiblings.firstId, citizenId), eq(citizenSiblings.secondId, citizenId))).run();
     tx.update(citizens).set({ spouseId: null }).where(eq(citizens.spouseId, citizenId)).run();
     tx.delete(citizens).where(eq(citizens.id, citizenId)).run();
   });

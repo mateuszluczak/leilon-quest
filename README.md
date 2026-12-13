@@ -180,7 +180,7 @@ Guard duty follows the same experience thresholds as other trades. Eligible, pre
 
 All experience and family editing is available **only in `/admin`**. Player-side profiles remain read-only, including when viewed by a logged-in DM.
 
-Open **Admin → Citizens → Family relationships** to set a spouse and add or remove parents and children. Marriage and parentage update both sides automatically. Siblings are derived from shared parents. Parentage is independent of marriage; multiple biological or adoptive parents can be recorded without inferring parenthood from a spouse. Existing `spouse_id` marriages are preserved by migration `0026_guards_and_family`.
+Open **Admin → Citizens → Family relationships** to set a spouse and add or remove parents and children. Marriage and parentage update both sides automatically. Siblings can be recorded directly or derived from shared parents. Parentage is independent of marriage; multiple biological or adoptive parents can be recorded without inferring parenthood from a spouse. Existing `spouse_id` marriages are preserved by migration `0026_guards_and_family`.
 
 The editor prevents self-relationships, ancestry cycles and overwriting a spouse's existing marriage. A stale editor must reload before saving conflicting changes. Deceased relatives remain visible; permanently deleting a citizen removes their family links and clears spouse references. Family corrections are recorded privately under **Family (DM)** in Town Records. Draft relatives and concealed identities are hidden from public profiles.
 
@@ -195,3 +195,7 @@ The read-only citizen profile opens from either the citizen's name or **… → 
 While trades are enabled, each living, published, non-notable citizen loses **one experience day in a trade after seven consecutive days without practising that trade**, down to zero. A genuine day of practice resets that trade's inactivity counter and adds experience normally. Injuries, absence, idle assignments and unavailable workplaces count as time without practice; construction practice still requires an active project. Deceased, draft and notable records are preserved. Disabling professions pauses both learning and decay.
 
 Inactivity counters are saved between time advances and share the same calendar high-water protection as learning, so moving the clock backwards cannot apply decay twice. The time preview includes any resulting level and production changes. Editing a trade's experience in `/admin` resets that trade's inactivity counter; other trades remain unchanged. Migration `0027_trade_inactivity` adds counters at zero without changing existing experience.
+
+## Explicit sibling relationships
+
+In **Admin → Citizens → Family relationships → Siblings**, add a brother or sister directly without creating parent records. The link is reciprocal and appears in both read-only profiles. Removing a manual link removes it from both sides; a relationship established independently by shared parents remains visible until those parent links are changed. Duplicate manual/inferred entries are displayed once. Existing marriage, parentage and experience records are preserved by migration `0028_explicit_siblings`.

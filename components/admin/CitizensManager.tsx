@@ -52,10 +52,11 @@ interface CitizensManagerProps {
   onAction: (url: string, body: object) => Promise<void>;
 }
 
-type FilterTab = "all" | "can_work" | "working" | "idle" | "injured" | "notable" | "away" | "other" | "deceased";
+type FilterTab = "all" | "living" | "can_work" | "working" | "idle" | "injured" | "notable" | "away" | "other" | "deceased";
 
 const FILTER_TABS: { id: FilterTab; label: string }[] = [
   { id: "all",      label: "All" },
+  { id: "living",   label: "Living" },
   { id: "can_work", label: "Can Work" },
   { id: "working",  label: "Working" },
   { id: "idle",     label: "Idle" },
@@ -77,7 +78,8 @@ function isAdult(citizen: CitizenRow) {
 function matchesFilter(citizen: CitizenRow, tab: FilterTab): boolean {
   const dead = citizen.status === "dead";
   switch (tab) {
-    case "all":      return !dead;
+    case "all":      return true;
+    case "living":   return !dead;
     case "can_work": return canWork(citizen);
     case "working":  return canWork(citizen) && citizen.buildingId !== null;
     case "idle":     return canWork(citizen) && citizen.buildingId === null;
@@ -375,6 +377,7 @@ export default function CitizensManager({ buildings, cityDate: _cityDate, onActi
           {FILTER_TABS.map((tab) => (
             <button
               key={tab.id}
+              aria-pressed={activeTab === tab.id}
               onClick={() => setActiveTab(tab.id)}
               className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
                 activeTab === tab.id

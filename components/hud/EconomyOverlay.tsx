@@ -92,7 +92,7 @@ export default function EconomyOverlay({ onClose }: { onClose: () => void }) {
         </>}
       </div>
     </CivicModal>
-    {citizen && profiles && data && <CitizenProfile key={citizen.id} citizen={citizen} professionsEnabled={data.professionsEnabled} isDm={profiles.isDm} constructionName={profiles.assignment.constructionName} workplaceAvailable={profiles.assignment.locations.some((b) => b.id === citizen.buildingId && !b.unavailableReason)} onClose={() => setProfileId(null)} onViewCitizen={setProfileId} />}
+    {citizen && profiles && data && <CitizenProfile key={citizen.id} citizen={citizen} professionsEnabled={data.professionsEnabled} isDm={profiles.isDm} assignment={profiles.assignment} onRefresh={load} constructionName={profiles.assignment.constructionName} workplaceAvailable={profiles.assignment.locations.some((b) => b.id === citizen.buildingId && !b.unavailableReason)} onClose={() => setProfileId(null)} onViewCitizen={setProfileId} />}
   </>;
 }
 

@@ -1,11 +1,11 @@
 import type { Building, Citizen } from "./schema";
-import { canWork } from "./names";
+import { canWork, citizenTypeLabel } from "./names";
 
 export const TRADES = [
-  { id: "construction", field: "constructionDays", idleField: "constructionIdleDays", name: "Construction", buildingId: "builders_guild", icon: "hammer" },
-  { id: "fishing", field: "fishingDays", idleField: "fishingIdleDays", name: "Fishing", buildingId: "fishery", icon: "fish" },
-  { id: "woodcutting", field: "woodcuttingDays", idleField: "woodcuttingIdleDays", name: "Woodcutting", buildingId: "lumberyard", icon: "axe" },
-  { id: "guarding", field: "guardDays", idleField: "guardIdleDays", name: "Guard duty", buildingId: "barracks", icon: "shield" },
+  { id: "construction", field: "constructionDays", idleField: "constructionIdleDays", name: "Construction", buildingId: "builders_guild", roleName: "Builder", icon: "hammer" },
+  { id: "fishing", field: "fishingDays", idleField: "fishingIdleDays", name: "Fishing", buildingId: "fishery", roleName: "Fisher", icon: "fish" },
+  { id: "woodcutting", field: "woodcuttingDays", idleField: "woodcuttingIdleDays", name: "Woodcutting", buildingId: "lumberyard", roleName: "Woodcutter", icon: "axe" },
+  { id: "guarding", field: "guardDays", idleField: "guardIdleDays", name: "Guard duty", buildingId: "barracks", roleName: "Guard", icon: "shield" },
 ] as const;
 export type Trade = typeof TRADES[number];
 export type Experience = Pick<Citizen, Trade["field"]>;
@@ -28,6 +28,14 @@ export function nextTradeLevel(days: number) {
 export function tradeForBuilding(buildingId: string | null) {
   return TRADES.find((trade) => trade.buildingId === buildingId) ?? null;
 }
+export function citizenRoleLabel(citizen: Pick<Citizen, "role" | "npcRole" | "age" | "race" | "status" | "buildingId">) {
+  const type = citizenTypeLabel(citizen);
+  if (citizen.role === "notable") return citizen.npcRole?.trim() || type;
+  if (type !== "Citizen" || citizen.status === "dead") return type;
+  if (citizen.role === "homemaker") return "Homemaker";
+  return tradeForBuilding(citizen.buildingId)?.roleName ?? type;
+}
+
 export function experienceOf(citizen: Experience): Experience {
   return { constructionDays: citizen.constructionDays, fishingDays: citizen.fishingDays, woodcuttingDays: citizen.woodcuttingDays, guardDays: citizen.guardDays };
 }

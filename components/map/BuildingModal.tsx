@@ -3,13 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useCityUpdate, usePortraitUrl } from "@/lib/sseClient";
 import CivicFilter from "@/components/hud/CivicFilter";
+import CitizenProfileViewer from "@/components/hud/CitizenProfileViewer";
 import CivicHeader from "@/components/hud/CivicHeader";
 import { useIsMobile } from "@/lib/useMediaQuery";
 import type { BuildingWithNpcs } from "@/lib/types";
 import type { Quest, TownRecord } from "@/lib/schema";
 import { BUILDING_BLUEPRINTS, MARKET_RATES, NEXT_LEVEL, builderDiscount, computeUpgradeCost, computeUpgradeDays, type Level } from "@/lib/game-data";
 import { formatHarptosDate } from "@/lib/harptos";
-import { Lock, CheckCircle2, Hammer, Coins, Wrench } from "lucide-react";
+import { Lock, CheckCircle2, Hammer, Coins, Wrench, ChevronRight } from "lucide-react";
 
 /* ─── Constants ──────────────────────────────────────────────── */
 const LEVEL_LABEL: Record<string, string> = {
@@ -36,6 +37,12 @@ const P = {
   border:   "rgba(139,106,48,0.25)",
   inset:    "rgba(139,106,48,0.06)",
 } as const;
+
+function productionPerDay(value: number): string {
+  const fixed = value.toFixed(1);
+  const rounded = Number(fixed);
+  return `${rounded > 0 ? "+" : ""}${rounded === 0 ? "0.0" : fixed}/day`;
+}
 
 /* ─── Positioning ────────────────────────────────────────────── */
 function calcPosition(
@@ -106,7 +113,7 @@ export default function BuildingModal({
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape" && !document.querySelector("dialog[open]")) onClose();
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
@@ -259,13 +266,13 @@ function DefaultContent({ building, buildersCount = 0, freeWorkers = 0, cityDate
             {(building.goldPerDay !== 0 || building.matsPerDay !== 0 || building.foodPerDay !== 0) && (
               <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginBottom: isWorkerBuilding ? "10px" : 0 }}>
                 {building.goldPerDay !== 0 && (
-                  <ParchStat label="Gold"      value={`${building.goldPerDay > 0 ? "+" : ""}${building.goldPerDay}/day`} color={building.goldPerDay > 0 ? "#8b6a20" : "#8b3020"} />
+                  <ParchStat label="Gold"      value={productionPerDay(building.goldPerDay)} color={building.goldPerDay > 0 ? "#8b6a20" : "#8b3020"} />
                 )}
                 {building.matsPerDay !== 0 && (
-                  <ParchStat label="Materials" value={`${building.matsPerDay > 0 ? "+" : ""}${building.matsPerDay}/day`} color={building.matsPerDay > 0 ? "#3a6a7a" : "#8b3020"} />
+                  <ParchStat label="Materials" value={productionPerDay(building.matsPerDay)} color={building.matsPerDay > 0 ? "#3a6a7a" : "#8b3020"} />
                 )}
                 {building.foodPerDay !== 0 && (
-                  <ParchStat label="Food"      value={`${building.foodPerDay > 0 ? "+" : ""}${building.foodPerDay}/day`} color={building.foodPerDay > 0 ? "#8b4a18" : "#8b3020"} />
+                  <ParchStat label="Food"      value={productionPerDay(building.foodPerDay)} color={building.foodPerDay > 0 ? "#8b4a18" : "#8b3020"} />
                 )}
               </div>
             )}
@@ -501,13 +508,13 @@ function WorkerSection({
       {/* Production and wages */}
       <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
         {effectiveFoodW > 0 && (
-          <ParchStat label="Food" value={totalProducing > 0 ? `+${dailyFood}/day` : "0/day"} color={totalProducing > 0 ? "#8b4a18" : P.inkFaded} />
+          <ParchStat label="Food" value={productionPerDay(dailyFood)} color={totalProducing > 0 ? "#8b4a18" : P.inkFaded} />
         )}
         {effectiveMatsW > 0 && (
-          <ParchStat label="Materials" value={totalProducing > 0 ? `+${dailyMats}/day` : "0/day"} color={totalProducing > 0 ? "#3a6a7a" : P.inkFaded} />
+          <ParchStat label="Materials" value={productionPerDay(dailyMats)} color={totalProducing > 0 ? "#3a6a7a" : P.inkFaded} />
         )}
         {effectiveWage > 0 && (
-          <ParchStat label="Wages" value={workers > 0 ? `-${dailyWage}/day` : "0/day"} color={workers > 0 ? "#8b3020" : P.inkFaded} />
+          <ParchStat label="Wages" value={productionPerDay(-dailyWage)} color={workers > 0 ? "#8b3020" : P.inkFaded} />
         )}
         {totalProducing === 0 && (
           <p style={{ width: "100%", fontSize: "11px", fontStyle: "italic", color: P.inkFaded, margin: 0 }}>
@@ -677,11 +684,12 @@ function GraveyardPanel({ building, buildersCount = 0, freeWorkers = 0, cityDate
 }
 
 function GraveNpcCard({ npc }: { npc: DeceasedNpc }) {
+  const [profileOpen, setProfileOpen] = useState(false);
   const [err, setErr] = useState(false);
   const portraitUrl = usePortraitUrl(npc.portrait);
   const initials = npc.name.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
 
-  return (
+  return (<>
     <div style={{
       display: "flex", alignItems: "flex-start", gap: "10px",
       borderRadius: "3px", border: `1px solid ${P.border}`,
@@ -708,9 +716,9 @@ function GraveNpcCard({ npc }: { npc: DeceasedNpc }) {
       )}
       <div style={{ minWidth: 0, flex: 1 }}>
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: "6px" }}>
-          <span style={{ fontFamily: "var(--font-cinzel), serif", fontWeight: 700, fontSize: "12px", color: "#4a3020" }}>
+          <button type="button" className="building-notable-name" aria-label={`View profile of ${npc.name}`} onClick={() => setProfileOpen(true)} style={{ fontFamily: "var(--font-cinzel), serif", fontWeight: 700, fontSize: "12px", color: "#4a3020" }}>
             {npc.name}
-          </span>
+          </button>
           {npc.role && <span style={{ fontSize: "11px", fontStyle: "italic", color: P.inkFaded }}>{npc.role}</span>}
         </div>
         {npc.deceasedDate && (
@@ -723,7 +731,8 @@ function GraveNpcCard({ npc }: { npc: DeceasedNpc }) {
         )}
       </div>
     </div>
-  );
+    {profileOpen && <CitizenProfileViewer citizenId={npc.id} onClose={() => setProfileOpen(false)} />}
+  </>);
 }
 
 /* ─── Shared tab bar ─────────────────────────────────────────── */
@@ -1467,7 +1476,7 @@ function PublicRecords() {
 function NpcPortrait({ npc, concealed }: { npc: { name: string; portrait: string | null }; concealed?: boolean }) {
   const [err, setErr] = useState(false);
   const portraitUrl = usePortraitUrl(npc.portrait);
-  if (npc.portrait && !err) {
+  if (npc.portrait && !concealed && !err) {
     return (
       <img src={portraitUrl!} alt={concealed ? "???" : npc.name} onError={() => setErr(true)}
         style={{ width: "40px", height: "40px", flexShrink: 0, borderRadius: "50%", border: `1px solid ${P.goldDark}`, objectFit: "cover" }} />
@@ -1489,18 +1498,21 @@ function NpcPortrait({ npc, concealed }: { npc: { name: string; portrait: string
 
 function NpcCard({ npc }: { npc: { id: number; name: string; npcRole: string | null; description: string | null; portrait: string | null; concealed: number } }) {
   const isConcealed = npc.concealed === 1;
-  return (
-    <div style={{ display: "flex", alignItems: "flex-start", gap: "10px", borderRadius: "3px", border: `1px solid ${P.border}`, background: P.inset, padding: "8px 10px" }}>
+  const [profileOpen, setProfileOpen] = useState(false);
+  return <>
+    <button type="button" className="building-notable-card" aria-label={`View profile of ${isConcealed ? "???" : npc.name}`} onClick={() => setProfileOpen(true)}>
       <NpcPortrait npc={npc} concealed={isConcealed} />
-      <div style={{ minWidth: 0, flex: 1 }}>
-        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: "6px" }}>
+      <span style={{ minWidth: 0, flex: 1 }}>
+        <span style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: "6px" }}>
           <span style={{ fontFamily: "var(--font-cinzel), serif", fontWeight: 700, fontSize: "12px", color: P.ink }}>{isConcealed ? "???" : npc.name}</span>
           {!isConcealed && npc.npcRole && <span style={{ fontSize: "11px", fontStyle: "italic", color: P.inkFaded }}>{npc.npcRole}</span>}
-        </div>
-        {!isConcealed && npc.description && <p style={{ fontSize: "11px", lineHeight: 1.4, color: P.inkFaded, margin: "3px 0 0" }}>{npc.description}</p>}
-      </div>
-    </div>
-  );
+        </span>
+        {!isConcealed && npc.description && <span style={{ display: "block", fontSize: "11px", lineHeight: 1.4, color: P.inkFaded, margin: "3px 0 0" }}>{npc.description}</span>}
+      </span>
+      <ChevronRight size={16} aria-hidden="true" />
+    </button>
+    {profileOpen && <CitizenProfileViewer citizenId={npc.id} onClose={() => setProfileOpen(false)} />}
+  </>;
 }
 
 /* ─── Shared primitives ──────────────────────────────────────── */

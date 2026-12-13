@@ -1,5 +1,6 @@
 "use client";
 
+import header from "@/components/hud/CityHeader.module.css";
 import { useState } from "react";
 import { Building2, ChevronRight, Coins, Hammer, Heart, House, Search, Shield, Users, Wheat, Wrench } from "lucide-react";
 import type { BuildingWithNpcs, CitySnapshot } from "@/lib/types";
@@ -36,13 +37,13 @@ export default function BuildingsList({ snapshot, onBuildingClick, onPalisadeCli
   const showPalisade = (filter === "All" || (filter === "Ruined" && city.palisadeLevel === 0)) && "palisade".includes(query.trim().toLowerCase());
   const lowReserves = (["gold", "food"] as const).filter((r) => dailyRates[r] < 0 && city[r] / -dailyRates[r] < 3);
   return <main className="mobile-city-body">
-    <div className="mobile-resource-strip">{(["gold", "materials", "food"] as const).map((r) => {
+    <div className={header.resources}>{(["gold", "materials", "food"] as const).map((r) => {
       const Icon = r === "gold" ? Coins : r === "materials" ? Hammer : Wheat;
       return <button type="button" key={r} onClick={() => navigation?.onNavigate("economy")} aria-label={`${r}: ${fmt(city[r])}, ${signed(dailyRates[r])} per day. Open Economy`}>
         <span><Icon size={15} />{r}</span><strong>{fmt(city[r])}</strong><small className={dailyRates[r] < 0 ? "is-negative" : "is-positive"}>{signed(dailyRates[r])} / day</small>
       </button>;
     })}</div>
-    <div className="mobile-city-facts"><button type="button" onClick={() => navigation?.onNavigate("citizens")}><Users size={15} /><b>{city.population}</b> citizens · {dailyRates.freePopulation} free<ChevronRight size={13} /></button><span><House size={15} />{housing.capacity} homes</span><span className={dailyRates.effectiveMorale < 0 ? "is-negative" : ""}><Heart size={15} />{signed(dailyRates.effectiveMorale)}% morale</span></div>
+    <div className={header.facts}><button type="button" onClick={() => navigation?.onNavigate("citizens")}><Users size={15} /><b>{city.population}</b> citizens · {dailyRates.freePopulation} free<ChevronRight size={13} /></button><span><House size={15} />{housing.capacity} homes</span><span className={dailyRates.effectiveMorale < 0 ? "is-negative" : ""}><Heart size={15} />{signed(dailyRates.effectiveMorale)}% morale</span></div>
     {lowReserves.length > 0 && <button type="button" className="mobile-city-warning" onClick={() => navigation?.onNavigate("economy")}><Coins size={16} /><span><b>Reserves running low</b><small>{lowReserves.join(" & ")} cover less than 3 days at current rates.</small></span><ChevronRight size={16} /></button>}
     {housing.settlers > 0 && <p className="mobile-city-notice"><House size={14} />{housing.settlers} citizens without housing · morale penalty</p>}
     {city.locked === 1 && <p className="mobile-city-notice">The DM has paused player-side changes.</p>}

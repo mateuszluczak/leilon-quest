@@ -55,7 +55,7 @@ function Banner({
       <button
         onClick={onClick}
         style={{
-          width: 43,
+          width: 60,
           height: 58,
           padding: 0,
           border: "none",
@@ -98,10 +98,10 @@ function Banner({
 
           <span style={{ color: "#c8a84b", opacity: 0.9, display: "flex" }}>{icon}</span>
           <span style={{
-            color: "#b89a60",
-            fontSize: "7px",
+            color: "#ead4a6",
+            fontSize: "9px",
             fontFamily: "var(--font-cinzel), serif",
-            letterSpacing: "0.08em",
+            letterSpacing: "0.04em",
             fontWeight: 600,
             lineHeight: 1,
           }}>

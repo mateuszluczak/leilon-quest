@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { coverCityEntrance } from "@/components/auth/cityEntrance";
+import PasswordInput from "@/components/auth/PasswordInput";
 import { useRouter } from "next/navigation";
 
 const INK       = "#2a1f0e";
@@ -11,6 +13,7 @@ export default function PlayerLoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError]       = useState("");
   const [loading, setLoading]   = useState(false);
+  const screen = useRef<HTMLElement>(null);
   const router = useRouter();
 
   async function handleSubmit(e: React.FormEvent) {
@@ -25,7 +28,9 @@ export default function PlayerLoginPage() {
     });
 
     if (res.ok) {
-      router.push("/");
+      if (screen.current) coverCityEntrance(screen.current);
+      setPassword("");
+      router.replace("/");
     } else {
       const data = await res.json().catch(() => ({}));
       setError(data.error ?? "Invalid password.");
@@ -35,6 +40,7 @@ export default function PlayerLoginPage() {
 
   return (
     <main
+      ref={screen}
       style={{
         minHeight: "100vh",
         display: "flex",
@@ -118,8 +124,9 @@ export default function PlayerLoginPage() {
 
         {/* Form */}
         <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-          <input
-            type="password"
+          <PasswordInput
+            aria-label="Passphrase"
+            theme="parchment"
             placeholder="Passphrase"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
@@ -132,7 +139,7 @@ export default function PlayerLoginPage() {
               border: `1px solid rgba(139,106,48,0.4)`,
               background: "rgba(255,248,220,0.7)",
               color: INK,
-              fontSize: "14px",
+              fontSize: "16px",
               fontFamily: "inherit",
               outline: "none",
             }}

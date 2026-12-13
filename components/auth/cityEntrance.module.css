@@ -1,0 +1,40 @@
+/* Each half shows the same full-width login screen, cropped at its centre. */
+.cover {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  overflow: hidden;
+}
+.panel {
+  position: absolute;
+  inset-block: 0;
+  width: 50%;
+  overflow: hidden;
+  box-shadow: 0 0 32px #080502d9;
+}
+.panel > main {
+  position: absolute;
+  inset-block: 0;
+  width: 200%;
+  transform: translateZ(0);
+}
+.left, .left > main { left: 0; }
+.right, .right > main { right: 0; }
+.left { --slide: -100%; --edge: 90deg; }
+.right { --slide: 100%; --edge: 270deg; }
+.cover.opening .panel {
+  animation: city-open 1150ms cubic-bezier(.68,.02,.22,1) both;
+}
+.cover.opening .panel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(var(--edge), transparent calc(100% - 18px), #d5a74a36 calc(100% - 2px), #ffe3a2 100%);
+}
+@keyframes city-open {
+  from { transform: translateX(0); }
+  to { transform: translateX(var(--slide)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cover { display: none; }
+}

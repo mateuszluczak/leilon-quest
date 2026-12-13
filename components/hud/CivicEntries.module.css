@@ -1,0 +1,81 @@
+.records {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.columns, .entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 150px 160px;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 16px;
+  border-bottom: 1px solid var(--civic-border);
+  overflow-wrap: anywhere;
+}
+.columns {
+  flex: none;
+  padding-block: 5px;
+  background: rgba(139,106,32,.04);
+  font: 400 8px/1.5 var(--font-cinzel), serif;
+  color: var(--civic-muted);
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.columns > :last-child, .date { text-align: right; }
+.entry:nth-child(even) { background: rgba(139,106,32,.05); }
+.main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  color: var(--civic-ink);
+  font: 14px/1.4 var(--font-im-fell), Georgia, serif;
+}
+.icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid #8b6a2070;
+  background: rgba(139,106,32,.12);
+  color: #60441f;
+}
+.category, .deadline, .toggle {
+  color: #50391f;
+  font: 700 10px/1.5 var(--font-cinzel), serif;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+}
+.date, .description {
+  color: var(--civic-muted);
+  font: 13px/1.4 var(--font-im-fell), Georgia, serif;
+}
+.main h3 { font-weight: 700; line-height: 1.25; }
+.description { margin-top: 2px; }
+.deadline, .toggle {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  margin-top: 2px;
+  font-weight: 600;
+}
+.urgent { color: var(--civic-ink); font-weight: 700; }
+.toggle {
+  justify-content: center;
+  margin: 0;
+  padding: 7px 16px;
+  width: 100%;
+  border-bottom: 1px solid var(--civic-border);
+}
+.toggle:hover { background: #8b6a3010; }
+@media (max-width: 767px) {
+  .columns { display: none; }
+  .entry { grid-template-columns: auto 1fr; gap: 6px 12px; padding: 14px 16px; }
+  .main { grid-column: 1 / -1; align-items: flex-start; font-size: 16px; }
+  .category { margin-left: 46px; }
+  .date { font-size: 12px; }
+  .toggle { min-height: 44px; }
+}

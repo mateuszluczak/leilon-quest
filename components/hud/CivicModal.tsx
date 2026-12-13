@@ -5,7 +5,7 @@ import MobileNavigation from "./MobileNavigation";
 import CivicHeader from "./CivicHeader";
 
 /** Shared frame for the player-facing city registers and citizen profiles. */
-export default function CivicModal({ title, subtitle, register, onClose, children, className = "", leading, closeLabel, navigation = false }: {
+export default function CivicModal({ title, subtitle, register, onClose, children, className = "", leading, actions, closeLabel, navigation = false }: {
   title: string;
   subtitle: ReactNode;
   register: string;
@@ -13,6 +13,7 @@ export default function CivicModal({ title, subtitle, register, onClose, childre
   children: ReactNode;
   className?: string;
   leading?: ReactNode;
+  actions?: ReactNode;
   closeLabel?: string;
   navigation?: boolean;
 }) {
@@ -29,7 +30,7 @@ export default function CivicModal({ title, subtitle, register, onClose, childre
       const rect = event.currentTarget.getBoundingClientRect();
       if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) onClose();
     }}>
-    <CivicHeader title={title} subtitle={subtitle} register={register} onClose={onClose} leading={leading} closeLabel={closeLabel} />
+    <CivicHeader title={title} subtitle={subtitle} register={register} onClose={onClose} leading={leading} actions={actions} closeLabel={closeLabel} />
     {children}
     {navigation && <MobileNavigation />}
   </dialog>;

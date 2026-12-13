@@ -3,16 +3,19 @@
 import { useState } from "react";
 import { Axe, Fish, Hammer, Shield, Heart, Users } from "lucide-react";
 import { usePortraitUrl } from "@/lib/sseClient";
-import { canWork, citizenTypeLabel } from "@/lib/names";
+import { canWork } from "@/lib/names";
 import CivicModal from "./CivicModal";
 import CitizenStatusBadge from "./CitizenStatusBadge";
 import CitizenTradeRadar from "./CitizenTradeRadar";
-import { TRADE_DECAY_INTERVAL, TRADES, tradeForBuilding, tradeLevel, nextTradeLevel } from "@/lib/trades";
-import type { CitizenWithDetails } from "@/lib/types";
+import { citizenRoleLabel, TRADE_DECAY_INTERVAL, TRADES, tradeForBuilding, tradeLevel, nextTradeLevel } from "@/lib/trades";
+import { CitizenActions, WorkLocationPicker, useWorkplace } from "./CitizenActions";
+import type { CitizenAssignmentOptions, CitizenWithDetails } from "@/lib/types";
 
 const icons = { construction: Hammer, fishing: Fish, woodcutting: Axe, guarding: Shield };
-export default function CitizenProfile({ citizen, professionsEnabled, isDm = false, constructionName, workplaceAvailable, onClose, onViewCitizen }: {
+export default function CitizenProfile({ citizen, assignment, onRefresh, professionsEnabled, isDm = false, constructionName, workplaceAvailable, onClose, onViewCitizen }: {
   citizen: CitizenWithDetails;
+  assignment: CitizenAssignmentOptions | null;
+  onRefresh: () => Promise<void>;
   professionsEnabled: boolean;
   isDm?: boolean;
   constructionName: string | null;
@@ -20,6 +23,8 @@ export default function CitizenProfile({ citizen, professionsEnabled, isDm = fal
   onClose: () => void;
   onViewCitizen: (id: number) => void;
 }) {
+  const work = useWorkplace(assignment, onRefresh);
+  const disabledReason = work.actionDisabledReason(citizen);
   const [portraitError, setPortraitError] = useState(false);
   const portraitUrl = usePortraitUrl(citizen.portrait);
   const concealed = citizen.concealed === 1 && !isDm;
@@ -32,8 +37,11 @@ export default function CitizenProfile({ citizen, professionsEnabled, isDm = fal
 
   return (
     <CivicModal title={name} register="Citizen profile" closeLabel="Close citizen profile"
-      subtitle={concealed ? "???" : `${citizen.race} · ${citizen.age} yrs · ${citizen.npcRole ?? citizenTypeLabel(citizen)}`}
+      subtitle={concealed ? "???" : `${citizen.race} · ${citizen.age} yrs · ${citizenRoleLabel(citizen)}`}
       className="citizen-profile-modal" onClose={onClose}
+      actions={!concealed && <CitizenActions citizen={citizen} disabledReason={disabledReason}
+        saving={work.savingId !== null} onChangeLocation={() => work.startEditing(citizen.id)}
+        onUnassign={() => void work.assignCitizen(citizen, null)} />}
       leading={<div className="citizen-profile-portrait">
         {portraitUrl && !concealed && !portraitError
           // eslint-disable-next-line @next/next/no-img-element
@@ -41,7 +49,12 @@ export default function CitizenProfile({ citizen, professionsEnabled, isDm = fal
           : concealed ? "??" : `${citizen.firstName[0]}${citizen.lastName[0]}`}
       </div>}>
       <div className="citizen-profile-content">
-      <div className="citizen-profile-facts"><CitizenStatusBadge status={citizen.status} away={citizen.away} /><span>{citizen.buildingName ? `At ${citizen.buildingName}` : "Unassigned"}</span></div>
+      <div className="citizen-profile-facts">
+        <CitizenStatusBadge status={citizen.status} away={citizen.away} />
+        <span>{citizen.buildingName ? `At ${citizen.buildingName}` : "Unassigned"}</span>
+      </div>
+      {work.error && !work.editingId && <p role="alert" className="citizen-profile-section">{work.error}</p>}
+      {work.notice && <p role="status" className="sr-only">{work.notice}</p>}
       {!concealed && citizen.description && <section className="citizen-profile-section"><p>{citizen.description}</p></section>}
       {!concealed && canWork(citizen) && <section className="citizen-profile-section">
         <div className="citizen-profile-section-title"><h3>Trades & experience</h3></div>
@@ -80,6 +93,11 @@ export default function CitizenProfile({ citizen, professionsEnabled, isDm = fal
       {concealed && <section className="citizen-profile-section"><p>This citizen’s identity has not been revealed.</p></section>}
       {isDm && citizen.notes && <section className="citizen-profile-section"><h3>DM notes</h3><p>{citizen.notes}</p></section>}
       </div>
+      {work.editingId === citizen.id && assignment && canWork(citizen) && (
+        <WorkLocationPicker citizen={citizen} assignment={assignment} professionsEnabled={professionsEnabled}
+          lockReason={disabledReason} saving={work.savingId !== null} error={work.error}
+          onClose={work.closePicker} onAssign={(id) => void work.assignCitizen(citizen, id)} />
+      )}
     </CivicModal>
   );
 }

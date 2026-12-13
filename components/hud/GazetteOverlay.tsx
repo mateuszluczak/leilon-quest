@@ -1,24 +1,26 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { TrendingUp, Coins, Heart, Clock, Users, Scroll, Archive, User, PenLine, List, ChevronUp, ChevronDown } from "lucide-react";
+import { TrendingUp, Coins, Heart, Clock, Users, Scroll, Archive, User, PenLine, ChevronUp, ChevronDown, BookOpen, Network, GraduationCap, type LucideIcon } from "lucide-react";
 import { useCityUpdate } from "@/lib/sseClient";
-import CivicFilter from "./CivicFilter";
+import styles from "./CivicEntries.module.css";
+import CivicFilters from "./CivicFilters";
 import CivicModal from "./CivicModal";
 import type { TownRecord } from "@/lib/schema";
 import { formatHarptosDate } from "@/lib/harptos";
 
-/* ─── Type labels & colours ──────────────────────────────────── */
-const TYPE_META: Record<string, { icon: React.ReactNode; label: string; color: string; bg: string }> = {
-  upgrade:      { icon: <TrendingUp size={11} />, label: "Upgrade",  color: "#c8a84b", bg: "rgba(200,168,75,0.12)"  },
-  resource:     { icon: <Coins      size={11} />, label: "Resource", color: "#7ab4c8", bg: "rgba(122,180,200,0.10)" },
-  morale:       { icon: <Heart      size={11} />, label: "Morale",   color: "#6ab46a", bg: "rgba(106,180,106,0.10)" },
-  time_advance: { icon: <Clock      size={11} />, label: "Time",     color: "#8a9a7a", bg: "rgba(138,154,122,0.10)" },
-  population:   { icon: <Users      size={11} />, label: "Pop",      color: "#7ab47a", bg: "rgba(122,180,122,0.10)" },
-  quest:        { icon: <Scroll     size={11} />, label: "Quest",    color: "#c87a4b", bg: "rgba(200,122,75,0.10)"  },
-  stash:        { icon: <Archive    size={11} />, label: "Stash",    color: "#c8a84b", bg: "rgba(200,168,75,0.08)"  },
-  npc:          { icon: <User       size={11} />, label: "NPC",      color: "#a08aaa", bg: "rgba(160,138,170,0.10)" },
-  dm_note:      { icon: <PenLine    size={11} />, label: "DM Note",  color: "#6b5035", bg: "rgba(139,106,48,0.10)"  },
+const TYPE_META: Record<string, { icon: LucideIcon; label: string }> = {
+  upgrade:      { icon: TrendingUp, label: "Upgrade" },
+  resource:     { icon: Coins, label: "Resource" },
+  morale:       { icon: Heart, label: "Morale" },
+  time_advance: { icon: Clock, label: "Time" },
+  population:   { icon: Users, label: "Population" },
+  quest:        { icon: Scroll, label: "Quest" },
+  stash:        { icon: Archive, label: "Stash" },
+  npc:          { icon: User, label: "NPC" },
+  dm_note:      { icon: PenLine, label: "DM Note" },
+  experience:   { icon: GraduationCap, label: "Experience" },
+  relationships: { icon: Network, label: "Relationships" },
 };
 
 const ALL_FILTER = "all";
@@ -29,6 +31,8 @@ interface GazetteOverlayProps {
 
 export default function GazetteOverlay({ onClose }: GazetteOverlayProps) {
   const [records, setRecords] = useState<TownRecord[]>([]);
+  const [search, setSearch] = useState("");
+  const query = search.trim().toLowerCase();
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState(ALL_FILTER);
   const [expandedDates, setExpandedDates] = useState<Set<string>>(new Set());
@@ -57,51 +61,27 @@ export default function GazetteOverlay({ onClose }: GazetteOverlayProps) {
   useEffect(() => { load(); }, [load]);
   useCityUpdate(load);
 
-
-
-  // Collect types that actually appear in records
-  const presentTypes = Array.from(new Set(records.map((r) => r.type)));
-
-  const visible = filter === ALL_FILTER
-    ? records
-    : records.filter((r) => r.type === filter);
+  const counts = new Map<string, number>();
+  for (const record of records) counts.set(record.type, (counts.get(record.type) ?? 0) + 1);
+  const active = counts.has(filter) ? filter : ALL_FILTER;
+  const visible = records.filter((r) =>
+    (active === ALL_FILTER || r.type === active) && r.description.toLowerCase().includes(query)
+  );
 
   return (
     <CivicModal navigation title="The Leilon Gazette" subtitle="Chronicle of Events & Civic Records" register="Civic archives" onClose={onClose}>
-        {/* ── Filter chips ── */}
-        {!loading && presentTypes.length > 0 && (
-          <div style={{
-            display: "flex",
-            flexWrap: "nowrap",
-            gap: "6px",
-            padding: "14px 28px",
-            borderBottom: "1px solid rgba(139,106,48,0.2)",
-            flexShrink: 0,
-            overflowX: "auto",
-          }}>
-            <Chip
-              icon={<List size={11} />}
-              label="All"
-              active={filter === ALL_FILTER}
-              onClick={() => setFilter(ALL_FILTER)}
-            />
-            {presentTypes.map((t) => {
-              const m = TYPE_META[t] ?? { icon: "·", label: t, color: "#6b5035", bg: "rgba(139,106,48,0.1)" };
-              return (
-                <Chip
-                  key={t}
-                  icon={m.icon}
-                  label={m.label}
-                  active={filter === t}
-                  onClick={() => setFilter(t)}
-                />
-              );
-            })}
-          </div>
-        )}
+        <CivicFilters subject="gazette records"
+          options={[
+            { key: ALL_FILTER, label: "All", count: loading ? undefined : records.length },
+            ...Array.from(counts, ([key, count]) => ({ key, label: TYPE_META[key]?.label ?? key, count })),
+          ]}
+          active={active} onSelect={setFilter}
+          search={search} onSearch={setSearch} placeholder="Search records…" />
 
-        {/* ── Records list ── */}
-        <div style={{ flex: 1, overflowY: "auto", padding: "12px 32px 24px" }}>
+        {!loading && visible.length > 0 && (
+          <div className={styles.columns}><span>Record</span><span>Category</span><span>Date</span></div>
+        )}
+        <div className={styles.records}>
           {loading && (
             <p style={{ textAlign: "center", color: "#6b5035", fontStyle: "italic", fontSize: "14px", marginTop: "40px" }}>
               Consulting the archives…
@@ -125,7 +105,7 @@ export default function GazetteOverlay({ onClose }: GazetteOverlayProps) {
               }
             }
             return (
-              <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
+              <div>
                 {groups.map((group) => {
                   const isExpanded = expandedDates.has(group.date);
                   const hidden = group.records.length - COLLAPSE_THRESHOLD;
@@ -133,100 +113,25 @@ export default function GazetteOverlay({ onClose }: GazetteOverlayProps) {
 
                   return (
                     <div key={group.date}>
-                      {/* Date heading */}
-                      <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "10px" }}>
-                        <div style={{ flex: 1, height: "1px", background: "rgba(139,106,48,0.35)" }} />
-                        <span style={{
-                          fontFamily: "var(--font-cinzel), serif",
-                          fontSize: "11px",
-                          fontWeight: 700,
-                          letterSpacing: "0.14em",
-                          textTransform: "uppercase",
-                          color: "#6b5035",
-                          whiteSpace: "nowrap",
-                        }}>
-                          {formatHarptosDate(group.date)}
-                        </span>
-                        <div style={{ flex: 1, height: "1px", background: "rgba(139,106,48,0.35)" }} />
-                      </div>
-
-                      {/* Records for this date */}
-                      <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-                        {shown.map((r) => {
-                          const m = TYPE_META[r.type] ?? { icon: "·", label: r.type, color: "#6b5035", bg: "rgba(139,106,48,0.06)" };
-                          return (
-                            <div
-                              key={r.id}
-                              style={{
-                                display: "flex",
-                                alignItems: "center",
-                                gap: "14px",
-                                padding: "8px 14px 10px",
-                                borderRadius: "2px",
-                                border: "1px solid rgba(139,106,48,0.25)",
-                                background: "rgba(255,248,220,0.5)",
-                              }}
-                            >
-                              {/* Type badge */}
-                              <div style={{ flexShrink: 0 }}>
-                                <span style={{
-                                  display: "inline-flex",
-                                  alignItems: "center",
-                                  gap: "4px",
-                                  fontSize: "8px",
-                                  fontWeight: 700,
-                                  textTransform: "uppercase",
-                                  letterSpacing: "0.10em",
-                                  fontFamily: "var(--font-cinzel), serif",
-                                  color: m.color,
-                                  background: m.bg,
-                                  padding: "3px 7px",
-                                  borderRadius: "2px",
-                                  whiteSpace: "nowrap",
-                                  border: `1px solid ${m.color}40`,
-                                }}>
-                                  {m.icon}
-                                  {m.label}
-                                </span>
-                              </div>
-
-                              {/* Content */}
-                              <div style={{ flex: 1, minWidth: 0 }}>
-                                <p style={{ fontSize: "13px", lineHeight: 1.55, color: "#2a1f0e", margin: 0 }}>
-                                  {r.description}
-                                </p>
-                              </div>
+                      {shown.map((r) => {
+                        const { icon: Icon, label } = TYPE_META[r.type] ?? { icon: BookOpen, label: r.type };
+                        return (
+                          <article key={r.id} className={styles.entry}>
+                            <div className={styles.main}>
+                              <span className={styles.icon}><Icon size={17} aria-hidden /></span>
+                              <p>{r.description}</p>
                             </div>
-                          );
-                        })}
-
-                        {/* Collapse toggle */}
-                        {hidden > 0 && (
-                          <button
-                            onClick={() => toggleDate(group.date)}
-                            style={{
-                              background: "rgba(139,106,48,0.06)",
-                              border: "1px solid rgba(139,106,48,0.25)",
-                              borderRadius: "2px",
-                              padding: "6px 14px",
-                              fontSize: "11px",
-                              fontFamily: "var(--font-cinzel), serif",
-                              letterSpacing: "0.08em",
-                              color: "#8b6a30",
-                              cursor: "pointer",
-                              width: "100%",
-                              transition: "background 0.12s",
-                            }}
-                            onMouseEnter={(e) => (e.currentTarget.style.background = "rgba(139,106,48,0.13)")}
-                            onMouseLeave={(e) => (e.currentTarget.style.background = "rgba(139,106,48,0.06)")}
-                          >
-                            <span style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
-                              {isExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
-                              {isExpanded ? "Show less" : `Show ${hidden} more`}
-                            </span>
-                          </button>
-                        )}
-                      </div>
+                            <span className={styles.category}>{label}</span>
+                            <span className={styles.date}>{formatHarptosDate(group.date)}</span>
+                          </article>
+                        );
+                      })}
+                      {hidden > 0 && (
+                        <button className={styles.toggle} aria-expanded={isExpanded} onClick={() => toggleDate(group.date)}>
+                          {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                          {isExpanded ? "Show less" : `Show ${hidden} more`}
+                        </button>
+                      )}
                     </div>
                   );
                 })}
@@ -237,15 +142,4 @@ export default function GazetteOverlay({ onClose }: GazetteOverlayProps) {
 
     </CivicModal>
   );
-}
-
-function Chip({
-  icon, label, active, onClick,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  active: boolean;
-  onClick: () => void;
-}) {
-  return <CivicFilter active={active} onClick={onClick}>{icon}{label}</CivicFilter>;
 }

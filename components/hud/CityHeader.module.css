@@ -1,0 +1,57 @@
+.heading {
+  color: #f0dfbb;
+  font: 500 16px/1.15 var(--font-cinzel), serif;
+  letter-spacing: .04em;
+}
+
+.date {
+  color: #d3bd93;
+  font: 12px/1.15 var(--font-im-fell), Georgia, serif;
+  margin-top: 2px;
+}
+
+.group {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: clamp(10px, 2vw, 26px);
+  white-space: nowrap;
+}
+
+.value, .amount {
+  color: #f3e7d0;
+  font: 600 15px/1.15 var(--font-cinzel), serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.detail, .description {
+  color: #d3bd93;
+  font: 12px/1.15 var(--font-im-fell), Georgia, serif;
+}
+
+.amount { font-size: 12px; }
+.description { font-size: 13px; line-height: 1.35; }
+
+@media (min-width: 768px) and (max-width: 960px) {
+  .group { gap: 10px; }
+  .value { font-size: 13px; }
+  .detail { font-size: 11px; }
+  .heading { font-size: 15px; }
+  .group:first-child > :first-child > :last-child { left: 0; translate: 0; }
+  .group:last-child > :last-child > :last-child { left: auto; right: 0; translate: 0; }
+}
+
+@media (max-width: 767px) {
+  .heading { font-size: 19px; }
+}
+
+.resources { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; font-family:var(--font-im-fell),Georgia,serif; }
+.resources button { padding:12px clamp(5px,2vw,10px); border:1px solid #c8a84b30; border-radius:5px; background:#c8a84b08; text-align:left; min-width:0; }
+.resources button>span { display:flex; align-items:center; gap:5px; font:600 clamp(9px,2.7vw,11px)/1.4 var(--font-cinzel),serif; color:#d3bd93; text-transform:capitalize; }
+.resources strong { display:block; font:600 clamp(18px,5.6vw,23px)/1.7 var(--font-cinzel),serif; overflow-wrap:anywhere; }
+.resources small { font-size:13px; white-space:nowrap; }
+.facts { display:flex; align-items:center; flex-wrap:wrap; gap:6px 18px; padding:10px 0; color:#d3bd93; font-family:var(--font-im-fell),Georgia,serif; font-size:13px; }
+.facts>* { display:flex; align-items:center; gap:5px; }
+.facts button { min-height:44px; text-align:left; }
+.facts b { font-weight:normal; color:#eadcbe; }
+.resources button:focus-visible { outline:2px solid #c8a84b; outline-offset:2px; }

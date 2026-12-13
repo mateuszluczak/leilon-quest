@@ -1,16 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useCityUpdate, usePortraitUrl } from "@/lib/sseClient";
+import { useCallback, useEffect, useState } from "react";
+import { useCityUpdate } from "@/lib/sseClient";
 import { useIsMobile } from "@/lib/useMediaQuery";
 import type { CitizenAssignmentOptions, CitizenWithDetails } from "@/lib/types";
 import { canWork, citizenTypeLabel } from "@/lib/names";
-import CivicFilter from "./CivicFilter";
+import CivicFilters from "./CivicFilters";
+import { CitizenActions, CitizenPortrait, WorkLocationPicker, useWorkplace } from "./CitizenActions";
 import CivicModal from "./CivicModal";
 import CitizenProfile from "./CitizenProfile";
 import CitizenStatusBadge from "./CitizenStatusBadge";
-import { tradeForBuilding, tradeLevel } from "@/lib/trades";
-import { ContactRound, ArrowRightLeft, Check, MapPin, MoreHorizontal, Unlink } from "lucide-react";
+import { citizenRoleLabel } from "@/lib/trades";
+
 
 /* ─── Types ──────────────────────────────────────────────────────── */
 
@@ -22,7 +23,6 @@ interface CitizenStats {
   away: number;
   working: number;
   free: number;
-  homemakers: number;
   elders: number;
   children: number;
   notables: number;
@@ -34,25 +34,29 @@ interface CitizensOverlayProps {
 
 /* ─── Filter definitions ─────────────────────────────────────────── */
 
-type FilterKey = "all" | "notable" | "working" | "idle" | "children" | "injured" | "away" | "deceased";
+type FilterKey = keyof CitizenStats;
 
 const FILTERS: { key: FilterKey; label: string }[] = [
-  { key: "all",      label: "All"      },
-  { key: "notable",  label: "Notable"  },
-  { key: "working",  label: "Working"  },
-  { key: "idle",     label: "Idle"     },
+  { key: "total", label: "Living" },
+  { key: "notables", label: "Notable" },
+  { key: "working", label: "Working" },
+  { key: "free", label: "Free" },
   { key: "children", label: "Children" },
-  { key: "injured",  label: "Injured"  },
-  { key: "away",     label: "Away"     },
+  { key: "elders", label: "Elders" },
+  { key: "healthy", label: "Healthy" },
+  { key: "injured", label: "Injured" },
+  { key: "away", label: "Away" },
   { key: "deceased", label: "Deceased" },
 ];
 
 function applyFilter(citizens: CitizenWithDetails[], filter: FilterKey): CitizenWithDetails[] {
   switch (filter) {
-    case "notable":  return citizens.filter((c) => c.role === "notable" && c.status !== "dead");
+    case "notables":  return citizens.filter((c) => c.role === "notable" && c.status !== "dead");
     case "working":  return citizens.filter((c) => !!c.buildingId && canWork(c));
-    case "idle":     return citizens.filter((c) => !c.buildingId && canWork(c));
-    case "children": return citizens.filter((c) => c.age < 14 && c.status !== "dead");
+    case "free":     return citizens.filter((c) => !c.buildingId && canWork(c));
+    case "children": return citizens.filter((c) => citizenTypeLabel(c) === "Child" && c.status !== "dead");
+    case "elders":   return citizens.filter((c) => citizenTypeLabel(c) === "Elder" && c.status !== "dead");
+    case "healthy":  return citizens.filter((c) => c.status === "healthy");
     case "injured":  return citizens.filter((c) => c.status === "injured");
     case "away":     return citizens.filter((c) => c.away === 1 && c.status !== "dead");
     case "deceased": return citizens.filter((c) => c.status === "dead");
@@ -84,9 +88,7 @@ function sortCitizens(citizens: CitizenWithDetails[], key: SortKey, dir: SortDir
         cmp = a.lastName.localeCompare(b.lastName) || a.firstName.localeCompare(b.firstName);
         break;
       case "role": {
-        const la = a.role === "notable" && a.npcRole ? a.npcRole : citizenTypeLabel(a);
-        const lb = b.role === "notable" && b.npcRole ? b.npcRole : citizenTypeLabel(b);
-        cmp = la.localeCompare(lb);
+        cmp = citizenRoleLabel(a).localeCompare(citizenRoleLabel(b));
         break;
       }
       case "status": {
@@ -113,70 +115,7 @@ const COLS = "minmax(0, 1fr) minmax(0, 150px) 80px minmax(0, 160px) 28px";
 
 /* ─── Sub-components ─────────────────────────────────────────────── */
 
-function FilterChip({
-  label,
-  active,
-  onClick,
-}: {
-  label: string;
-  active: boolean;
-  onClick: () => void;
-}) {
-  return <CivicFilter active={active} onClick={onClick}>{label}</CivicFilter>;
-}
-
-function StatPill({
-  label, value, color, active, onClick,
-}: {
-  label: string;
-  value: number;
-  color?: string;
-  active?: boolean;
-  onClick?: () => void;
-}) {
-  const isClickable = !!onClick;
-  return (
-    <div
-      onClick={onClick}
-      style={{
-        display: "inline-flex",
-        alignItems: "center",
-        gap: "5px",
-        padding: "3px 10px",
-        borderRadius: "20px",
-        background: active ? "rgba(139,106,32,0.18)" : "rgba(139,106,32,0.08)",
-        border: `1px solid ${active ? GOLD : BORDER}`,
-        fontSize: "11px",
-        color: INK_MUTED,
-        flexShrink: 0,
-        cursor: isClickable ? "pointer" : "default",
-        transition: "background 0.12s, border-color 0.12s",
-      }}
-      onMouseEnter={(e) => {
-        if (isClickable && !active) {
-          e.currentTarget.style.background = "rgba(139,106,32,0.13)";
-          e.currentTarget.style.borderColor = `${GOLD}80`;
-        }
-      }}
-      onMouseLeave={(e) => {
-        if (isClickable && !active) {
-          e.currentTarget.style.background = "rgba(139,106,32,0.08)";
-          e.currentTarget.style.borderColor = BORDER;
-        }
-      }}
-    >
-      <span style={{ fontFamily: "var(--font-cinzel), serif", letterSpacing: "0.05em", fontSize: "9px", textTransform: "uppercase" }}>
-        {label}
-      </span>
-      <span style={{ fontWeight: 700, color: color ?? INK, fontSize: "12px" }}>
-        {value}
-      </span>
-    </div>
-  );
-}
-
-function TypeBadge({ label }: { label: string }) {
-  const isNotable = label !== "Citizen" && label !== "Homemaker" && label !== "Elder" && label !== "Child";
+function TypeBadge({ label, isNotable }: { label: string; isNotable: boolean }) {
   const color = isNotable ? GOLD : "rgba(120,90,40,0.65)";
   const bg    = isNotable ? "rgba(139,106,32,0.12)" : "rgba(139,106,32,0.06)";
 
@@ -201,38 +140,6 @@ function TypeBadge({ label }: { label: string }) {
   );
 }
 
-
-function CitizenPortrait({ citizen, size = 44, concealed = false }: { citizen: CitizenWithDetails; size?: number; concealed?: boolean }) {
-  const [err, setErr] = useState(false);
-  const portraitUrl = usePortraitUrl(citizen.portrait);
-  const initials = concealed ? "??" : `${citizen.firstName[0]}${citizen.lastName[0]}`.toUpperCase();
-  const fontSize = size <= 32 ? "10px" : "12px";
-
-  if (concealed || !citizen.portrait || err) {
-    return (
-      <div style={{
-        width: `${size}px`, height: `${size}px`, flexShrink: 0, borderRadius: "50%",
-        border: `1px solid ${GOLD}70`, background: "rgba(139,106,32,0.12)",
-        color: GOLD, fontFamily: "var(--font-cinzel), serif",
-        fontSize, fontWeight: 700,
-        display: "flex", alignItems: "center", justifyContent: "center",
-      }}>
-        {initials}
-      </div>
-    );
-  }
-  return (
-    <img
-      src={portraitUrl!}
-      alt={`${citizen.firstName} ${citizen.lastName}`}
-      onError={() => setErr(true)}
-      style={{
-        width: `${size}px`, height: `${size}px`, flexShrink: 0, borderRadius: "50%",
-        border: `1px solid ${GOLD}90`, objectFit: "cover",
-      }}
-    />
-  );
-}
 
 function SortHeader({
   label, sortKey, currentKey, currentDir, onClick, align = "left",
@@ -273,108 +180,6 @@ function SortHeader({
   );
 }
 
-function CitizenActions({ citizen, disabledReason, saving, onChangeLocation, onUnassign, onViewProfile }: {
-  citizen: CitizenWithDetails;
-  disabledReason: string | null;
-  saving: boolean;
-  onChangeLocation: () => void;
-  onUnassign: () => void;
-  onViewProfile: () => void;
-}) {
-  const menuRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
-  const [position, setPosition] = useState({ top: 0, left: 0 });
-  const name = citizen.concealed ? "concealed citizen" : `${citizen.firstName} ${citizen.lastName}`;
-
-  useEffect(() => {
-    if (!open) return;
-    const dismiss = () => menuRef.current?.hidePopover();
-    window.addEventListener("scroll", dismiss, true);
-    window.addEventListener("resize", dismiss);
-    return () => {
-      window.removeEventListener("scroll", dismiss, true);
-      window.removeEventListener("resize", dismiss);
-    };
-  }, [open]);
-
-  function showMenu() {
-    const trigger = triggerRef.current;
-    const menu = menuRef.current;
-    if (!trigger || !menu) return;
-    if (open) { menu.hidePopover(); return; }
-    const rect = trigger.getBoundingClientRect();
-    setPosition({
-      left: Math.max(12, Math.min(rect.right - 248, window.innerWidth - 260)),
-      top: rect.bottom + 170 > window.innerHeight ? Math.max(12, rect.top - 170) : rect.bottom + 5,
-    });
-    menu.showPopover();
-    (menu.querySelector<HTMLButtonElement>("button:not(:disabled)") ?? menu).focus();
-  }
-
-  function run(action: () => void) {
-    menuRef.current?.hidePopover();
-    triggerRef.current?.focus();
-    action();
-  }
-
-  return (
-    <div style={{ display: "flex", justifyContent: "flex-end" }}>
-      <button
-        ref={triggerRef}
-        type="button"
-        className="citizen-actions-trigger"
-        aria-label={`Actions for ${name}`}
-        aria-haspopup="menu"
-        aria-controls={`citizen-actions-${citizen.id}`}
-        aria-expanded={open}
-        onClick={showMenu}
-      >
-        <MoreHorizontal size={18} />
-      </button>
-      <div
-        ref={menuRef}
-        id={`citizen-actions-${citizen.id}`}
-        popover="auto"
-        role="menu"
-        aria-label={`Actions for ${name}`}
-        tabIndex={-1}
-        className="citizen-actions-menu"
-        style={position}
-        onToggle={(event) => setOpen(event.newState === "open")}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") {
-            event.preventDefault();
-            event.stopPropagation();
-            menuRef.current?.hidePopover();
-            triggerRef.current?.focus();
-          } else if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
-            event.preventDefault();
-            const items = Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? []);
-            const current = items.indexOf(document.activeElement as HTMLButtonElement);
-            const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 :
-              (current + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
-            items[next]?.focus();
-          }
-        }}
-      >
-        <div className="citizen-actions-title">{citizen.concealed ? "???" : `${citizen.firstName} ${citizen.lastName}`}</div>
-        <button type="button" role="menuitem" onClick={() => run(onViewProfile)}><ContactRound size={14} /> View profile</button>
-        <button type="button" role="menuitem" disabled={saving || !!disabledReason} onClick={() => run(onChangeLocation)}>
-          <ArrowRightLeft size={14} /> {citizen.buildingId ? "Change workplace" : "Assign workplace"}
-        </button>
-        {canWork(citizen) && citizen.buildingId && (
-          <button type="button" role="menuitem" disabled={saving || !!disabledReason} onClick={() => run(onUnassign)}>
-            <Unlink size={14} /> Unassign from workplace
-          </button>
-        )}
-        {disabledReason && <p className="citizen-actions-reason">{disabledReason}</p>}
-        {saving && <p className="citizen-actions-reason" role="status">Saving…</p>}
-      </div>
-    </div>
-  );
-}
-
 function CitizenRow({ citizen, index, compact = false, actionDisabledReason, saving, onChangeLocation, onUnassign, onViewProfile }: {
   citizen: CitizenWithDetails;
   index: number;
@@ -391,9 +196,7 @@ function CitizenRow({ citizen, index, compact = false, actionDisabledReason, sav
   const isInjured   = citizen.status === "injured";
   const isDeceased  = citizen.status === "dead";
 
-  const typeLabel = isNotable && citizen.npcRole
-    ? citizen.npcRole
-    : citizenTypeLabel(citizen);
+  const roleLabel = citizenRoleLabel(citizen);
 
   const nameColor = isDeceased
     ? "rgba(80,70,60,0.5)"
@@ -458,7 +261,7 @@ function CitizenRow({ citizen, index, compact = false, actionDisabledReason, sav
             )}
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 5, alignItems: "center" }}>
-            <TypeBadge label={typeLabel} />
+            <TypeBadge label={roleLabel} isNotable={isNotable} />
             <CitizenStatusBadge status={citizen.status} away={citizen.away} />
             <span className="citizen-location-label">{assignment}</span>
           </div>
@@ -515,7 +318,7 @@ function CitizenRow({ citizen, index, compact = false, actionDisabledReason, sav
 
       {/* Col 2: type badge */}
       <div style={{ minWidth: 0, display: "flex", alignItems: "center" }}>
-        <TypeBadge label={typeLabel} />
+        <TypeBadge label={roleLabel} isNotable={isNotable} />
       </div>
 
       {/* Col 3: status badge */}
@@ -532,63 +335,6 @@ function CitizenRow({ citizen, index, compact = false, actionDisabledReason, sav
   );
 }
 
-function WorkLocationPicker({ citizen, assignment, lockReason, saving, error, onClose, onAssign, professionsEnabled }: {
-  citizen: CitizenWithDetails;
-  assignment: CitizenAssignmentOptions;
-  lockReason: string | null;
-  saving: boolean;
-  error: string | null;
-  onClose: () => void;
-  onAssign: (buildingId: string | null) => void;
-  professionsEnabled: boolean;
-}) {
-  const options = [
-    ...assignment.locations.map((location) => ({
-      id: location.id as string | null,
-      name: location.name,
-      detail: location.unavailableReason ?? `${location.workers} of ${location.capacity} positions filled${(() => { const trade = tradeForBuilding(location.id); return trade ? ` · ${tradeLevel(citizen[trade.field]).name} ${Math.round(tradeLevel(citizen[trade.field]).efficiency * 100)}%${professionsEnabled ? "" : " when enabled"}` : ""; })()}`,
-      available: location.capacity - location.workers,
-      blocked: !!location.unavailableReason || location.workers >= location.capacity,
-    })),
-    { id: null, name: "Unassigned", detail: "Release from the current workplace", available: 0, blocked: false },
-  ];
-
-  return (
-    <CivicModal title="Choose a workplace" register="Workforce" className="civic-workplace-modal"
-      subtitle={`${citizen.firstName} ${citizen.lastName} · Currently: ${citizen.buildingName ?? "Unassigned"}`}
-      leading={<CitizenPortrait citizen={citizen} size={40} />} closeLabel="Close location picker" onClose={onClose}>
-      <div className="citizen-location-options">
-        {options.map((option) => {
-          const current = citizen.buildingId === option.id;
-          const disabled = saving || !!lockReason || option.blocked || current;
-          return (
-            <button
-              key={option.id ?? "unassigned"}
-              type="button"
-              className="citizen-location-option"
-              data-current={current || undefined}
-              disabled={disabled}
-              onClick={() => onAssign(option.id)}
-            >
-              <span className="citizen-location-icon">{option.id ? <MapPin size={17} /> : <Unlink size={17} />}</span>
-              <span style={{ flex: 1, minWidth: 0 }}>
-                <span style={{ display: "block", fontSize: 15, fontWeight: 700 }}>{option.name}</span>
-                <span style={{ display: "block", fontSize: 11, color: INK_MUTED, marginTop: 2 }}>{option.detail}</span>
-              </span>
-              <span style={{ fontSize: 11, display: "flex", alignItems: "center", gap: 5, flexShrink: 0 }}>
-                {current ? <><Check size={14} /> Current</> : option.blocked ? (option.available <= 0 ? "Full" : "Unavailable") : option.id ? `${option.available} free` : "Release"}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-      <footer className="civic-modal-footer" aria-live="polite" style={{ color: error ? "#8b3020" : undefined }}>
-        {error ? <span role="alert">{error}</span> : lockReason ?? (saving ? "Moving citizen…" : "Select a workplace to move this citizen immediately.")}
-      </footer>
-    </CivicModal>
-  );
-}
-
 /* ─── Main overlay ───────────────────────────────────────────────── */
 
 export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
@@ -596,15 +342,12 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
   const [citizens, setCitizens] = useState<CitizenWithDetails[]>([]);
   const [stats, setStats] = useState<CitizenStats | null>(null);
   const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState<FilterKey>("all");
+  const [filter, setFilter] = useState<FilterKey>("total");
   const [search, setSearch] = useState("");
   const [sortKey, setSortKey] = useState<SortKey>("name");
   const [sortDir, setSortDir] = useState<SortDir>("asc");
   const [assignment, setAssignment] = useState<CitizenAssignmentOptions | null>(null);
-  const [savingId, setSavingId] = useState<number | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [editingId, setEditingId] = useState<number | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [profileId, setProfileId] = useState<number | null>(null);
   const [professionsEnabled, setProfessionsEnabled] = useState(false);
   const [isDm, setIsDm] = useState(false);
@@ -615,13 +358,14 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
       const r = await fetch("/api/citizens");
       if (!r.ok) throw new Error("Could not load citizens. Please try again.");
       const d = (await r.json()) as { citizens: CitizenWithDetails[]; stats: CitizenStats; assignment: CitizenAssignmentOptions; professionsEnabled: boolean; isDm: boolean };
+      setLoadError(null);
       setCitizens(d.citizens);
       setStats(d.stats);
       setAssignment(d.assignment);
       setProfessionsEnabled(d.professionsEnabled);
       setIsDm(d.isDm);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load citizens.");
+      setLoadError(e instanceof Error ? e.message : "Could not load citizens.");
     } finally {
       setLoading(false);
     }
@@ -630,55 +374,10 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
   useEffect(() => { load(); }, [load]);
   useCityUpdate(load);
 
-  async function assignCitizen(citizen: CitizenWithDetails, buildingId: string) {
-    if (!canWork(citizen)) return;
-    setSavingId(citizen.id);
-    setError(null);
-    setNotice(null);
-    try {
-      const response = await fetch("/api/citizens", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ citizenId: citizen.id, buildingId: buildingId || null }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error ?? "Could not change location.");
-      const location = assignment?.locations.find((b) => b.id === buildingId)?.name;
-      setNotice(`${citizen.firstName} ${citizen.lastName}: ${location ?? "Unassigned"}.`);
-      setEditingId(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not change location. Please try again.");
-    } finally {
-      await load();
-      setSavingId(null);
-    }
-  }
-
-  function assignmentLock(citizen: CitizenWithDetails) {
-    if (assignment?.locked) return "The city is locked by the DM.";
-    if (citizen.buildingId === "builders_guild" && assignment?.constructionName) {
-      return `Builders are locked while ${assignment.constructionName} is under construction.`;
-    }
-    return null;
-  }
-
-  function actionDisabledReason(citizen: CitizenWithDetails): string | null {
-    if (citizen.status === "dead") return "Deceased citizens cannot be assigned to work.";
-    if (citizen.role === "notable") return "Notable citizens are managed by the DM.";
-    if (citizen.away) return "This citizen is away from town.";
-    if (citizen.status === "injured") return "This citizen is recovering from injury.";
-    if (citizen.age < 14) return "This citizen is too young to work.";
-    if (citizenTypeLabel(citizen) === "Elder") return "This citizen is retired.";
-    if (!canWork(citizen)) return "This citizen cannot work.";
-    if (!assignment) return "Loading available workplaces…";
-    return assignmentLock(citizen);
-  }
-
+  const { savingId, error: workError, notice, editingId, startEditing, closePicker, assignCitizen, actionDisabledReason } = useWorkplace(assignment, load);
+  const error = loadError ?? workError;
   const profileCitizen = citizens.find((c) => c.id === profileId);
   const editingCitizen = citizens.find((c) => c.id === editingId && canWork(c));
-
-  /* Escape key */
-
 
   function handleSort(key: SortKey) {
     if (sortKey === key) {
@@ -700,99 +399,10 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
 
   return (
     <CivicModal navigation title="Citizens of Leilon" subtitle={stats ? `${stats.total} souls recorded · Register of Named Persons` : "Consulting the ledger…"} register="Town register" onClose={onClose}>
-        <div style={{ padding: isMobile ? "14px 14px 0" : "18px 28px 0", flexShrink: 0 }}>
-          {/* Stats row */}
-          {stats && (!isMobile ? (
-            <div
-              style={{
-                display: "flex",
-                gap: "6px",
-                marginBottom: isMobile ? 8 : 14,
-                flexWrap: isMobile ? "nowrap" : "wrap",
-                justifyContent: isMobile ? "flex-start" : "center",
-                overflowX: isMobile ? "auto" : "visible",
-                marginInline: isMobile ? -14 : 0,
-                paddingInline: isMobile ? 14 : 0,
-              }}
-            >
-              <StatPill label="Living"   value={stats.total}    active={filter === "all"}      onClick={() => setFilter("all")}      />
-              <StatPill label="Healthy"  value={stats.healthy}  color="#3a7a3a" />
-              <StatPill label="Injured"  value={stats.injured}  color="#8b3020" active={filter === "injured"}   onClick={() => setFilter("injured")}  />
-              <StatPill label="Deceased" value={stats.deceased} color="#777"    active={filter === "deceased"}  onClick={() => setFilter("deceased")} />
-              {(stats.away ?? 0) > 0 && (
-                <StatPill label="Away"   value={stats.away}     color="#4a6a9a" active={filter === "away"}      onClick={() => setFilter("away")}     />
-              )}
-              <StatPill label="Working"  value={stats.working}                  active={filter === "working"}   onClick={() => setFilter("working")}  />
-              <StatPill label="Free"     value={stats.free}                     active={filter === "idle"}      onClick={() => setFilter("idle")}     />
-              <StatPill label="Notable"  value={stats.notables} color={GOLD}    active={filter === "notable"}   onClick={() => setFilter("notable")}  />
-            </div>
-          ) : <details className="mobile-citizen-stats"><summary>{stats.total} living · {stats.working} working · {stats.free} available<span>City census</span></summary><div>{stats.healthy} healthy · {stats.injured} injured · {stats.children} children · {stats.elders} elders · {stats.notables} notable · {stats.deceased} deceased</div></details>)}
-        </div>
-
-        {/* ── Filters + Search ── */}
-        <div style={{
-          padding: isMobile ? "0 14px 8px" : "0 32px 10px",
-          borderBottom: `1px solid ${BORDER}`,
-          flexShrink: 0,
-        }}>
-          {/* Filter chips */}
-          <div style={{
-            display: "flex",
-            gap: 5,
-            marginBottom: isMobile ? 8 : 10,
-            flexWrap: isMobile ? "nowrap" : "wrap",
-            overflowX: isMobile ? "auto" : "visible",
-            marginInline: isMobile ? -14 : 0,
-            paddingInline: isMobile ? 14 : 0,
-          }}>
-            {FILTERS.map((f) => (
-              <FilterChip
-                key={f.key}
-                label={f.label}
-                active={filter === f.key}
-                onClick={() => setFilter(f.key)}
-              />
-            ))}
-          </div>
-
-          {/* Search */}
-          <div style={{ position: "relative" }}>
-            <span style={{
-              position: "absolute",
-              left: "10px",
-              top: "50%",
-              transform: "translateY(-50%)",
-              fontSize: "12px",
-              color: INK_MUTED,
-              pointerEvents: "none",
-              userSelect: "none",
-            }}>
-              ⚲
-            </span>
-            <input
-              type="text"
-              aria-label="Search citizens"
-              placeholder="Search by name…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              style={{
-                width: "100%",
-                padding: "6px 10px 6px 28px",
-                fontSize: isMobile ? 16 : 12,
-                minHeight: isMobile ? 44 : undefined,
-                fontFamily: "var(--font-im-fell), Georgia, serif",
-                color: INK,
-                background: "rgba(255,255,255,0.45)",
-                border: `1px solid ${BORDER}`,
-                borderRadius: "3px",
-                outline: "none",
-                boxSizing: "border-box",
-              }}
-              onFocus={(e) => (e.currentTarget.style.borderColor = `${GOLD}80`)}
-              onBlur={(e)  => (e.currentTarget.style.borderColor = BORDER)}
-            />
-          </div>
-        </div>
+        <CivicFilters<FilterKey> subject="citizens"
+          options={FILTERS.map((option) => ({ ...option, count: stats?.[option.key] }))}
+          active={filter} onSelect={setFilter}
+          search={search} onSearch={setSearch} placeholder="Search by name…" />
 
         <div aria-live="polite" style={{ padding: assignment?.locked || notice || error ? "8px 16px" : 0, fontSize: 12, color: INK_MUTED }}>
           {assignment?.locked && <div>The city is locked by the DM.</div>}
@@ -859,8 +469,8 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
                   compact={isMobile}
                   actionDisabledReason={actionDisabledReason(c)}
                   saving={savingId !== null}
-                  onChangeLocation={() => { setError(null); setEditingId(c.id); }}
-                  onUnassign={() => void assignCitizen(c, "")}
+                  onChangeLocation={() => startEditing(c.id)}
+                  onUnassign={() => void assignCitizen(c, null)}
                   onViewProfile={() => setProfileId(c.id)}
                 />
               ))}
@@ -895,7 +505,7 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
         )}
       {profileCitizen && <CitizenProfile
         key={profileCitizen.id} citizen={profileCitizen} professionsEnabled={professionsEnabled}
-        isDm={isDm} constructionName={assignment?.constructionName ?? null}
+        isDm={isDm} assignment={assignment} onRefresh={load} constructionName={assignment?.constructionName ?? null}
         workplaceAvailable={!!assignment?.locations.some((b) => b.id === profileCitizen.buildingId && !b.unavailableReason)}
         onClose={() => setProfileId(null)} onViewCitizen={setProfileId}
       />}
@@ -904,11 +514,11 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
           citizen={editingCitizen}
           professionsEnabled={professionsEnabled}
           assignment={assignment}
-          lockReason={assignmentLock(editingCitizen)}
+          lockReason={actionDisabledReason(editingCitizen)}
           saving={savingId !== null}
           error={error}
-          onClose={() => setEditingId(null)}
-          onAssign={(id) => void assignCitizen(editingCitizen, id ?? "")}
+          onClose={closePicker}
+          onAssign={(id) => void assignCitizen(editingCitizen, id)}
         />
       )}
     </CivicModal>

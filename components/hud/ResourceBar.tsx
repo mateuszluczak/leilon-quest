@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { City } from "@/lib/schema";
 import type { DailyRates } from "@/lib/types";
+import styles from "./CityHeader.module.css";
 import { formatHarptosDate } from "@/lib/harptos";
 import { FOOD_PER_POPULATION } from "@/lib/game-data";
 import { Coins, Hammer, Heart, Home, Users, Wheat } from "lucide-react";
@@ -28,7 +29,7 @@ export default function ResourceBar({ city, dailyRates, housing, population, sto
       }}
     >
       {/* Left: Gold + Materials + Food */}
-      <div style={{ flex: 1, display: "flex", alignItems: "center", gap: "20px", justifyContent: "flex-end", paddingRight: "20px" }}>
+      <div className={styles.group} style={{ justifyContent: "flex-end", paddingRight: "20px" }}>
         <Stat
           icon={<Coins size={16} />}
           value={city.gold}
@@ -62,31 +63,15 @@ export default function ResourceBar({ city, dailyRates, housing, population, sto
         background: "rgba(8,5,2,0.7)",
         border: "1px solid rgba(200,168,75,0.15)",
         borderRadius: "6px",
-        padding: "6px 18px 5px",
+        padding: "3px 16px",
         boxShadow: "0 1px 8px rgba(0,0,0,0.5)",
       }}>
-        <div style={{
-          fontFamily: "var(--font-cinzel), serif",
-          color: "#d4c090",
-          fontSize: "13px",
-          letterSpacing: "0.1em",
-          lineHeight: 1.1,
-        }}>
-          City of Leilon
-        </div>
-        <div style={{
-          color: "rgba(200,168,75,0.45)",
-          fontSize: "9px",
-          letterSpacing: "0.1em",
-          fontStyle: "italic",
-          marginTop: "2px",
-        }}>
-          {formatHarptosDate(city.currentDate)}
-        </div>
+        <h1 className={styles.heading}>City of Leilon</h1>
+        <p className={styles.date}>{formatHarptosDate(city.currentDate)}</p>
       </div>
 
       {/* Right: Population + Housing + Morale */}
-      <div style={{ flex: 1, display: "flex", alignItems: "center", gap: "20px", justifyContent: "flex-start", paddingLeft: "20px" }}>
+      <div className={styles.group} style={{ justifyContent: "flex-start", paddingLeft: "20px" }}>
         <PopStat value={city.population} working={dailyRates.working} freePopulation={dailyRates.freePopulation} injured={population.injured} />
         <HousingStat capacity={housing.capacity} settlers={housing.settlers} population={city.population} graveCapacity={housing.graveCapacity} graveyardFull={housing.graveyardFull} />
         <MoraleStat
@@ -107,8 +92,8 @@ export default function ResourceBar({ city, dailyRates, housing, population, sto
 
 /* ── Resource tooltips ──────────────────────────────────────────── */
 
-const GREEN = "#6ab46a";
-const RED = "#c05050";
+const GREEN = "#94ce8d";
+const RED = "#ef8980";
 const MUTED = "rgba(200,180,140,0.55)";
 
 function moralePctText(rates: DailyRates) {
@@ -226,15 +211,15 @@ function TooltipPanel({ title, desc, children }: { title: string; desc: string; 
     }}>
       <div style={{
         color: "#c8a84b",
-        fontSize: "10px",
-        fontWeight: 700,
+        fontSize: "13px",
+        fontWeight: 600,
         letterSpacing: "0.08em",
         fontFamily: "var(--font-cinzel), serif",
         marginBottom: 5,
       }}>
         {title}
       </div>
-      <div style={{ color: "rgba(200,180,140,0.65)", fontSize: "9px", letterSpacing: "0.02em", marginBottom: children ? 7 : 0, lineHeight: 1.4 }}>
+      <div className={styles.description} style={{ marginBottom: children ? 7 : 0 }}>
         {desc}
       </div>
       {children && (
@@ -253,8 +238,8 @@ function TooltipRow({ label, value, signed, color }: { label: string; value: num
   const text = signed ? (v > 0 ? `+${v}` : `${v}`) : `${v}`;
   return (
     <div style={{ display: "flex", justifyContent: "space-between", gap: 16, alignItems: "center" }}>
-      <span style={{ color: "rgba(200,180,140,0.55)", fontSize: "9px", letterSpacing: "0.02em" }}>{label}</span>
-      <span style={{ color, fontSize: "10px", fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{text}</span>
+      <span className={styles.description}>{label}</span>
+      <span className={styles.amount} style={{ color }}>{text}</span>
     </div>
   );
 }
@@ -262,8 +247,8 @@ function TooltipRow({ label, value, signed, color }: { label: string; value: num
 function TooltipRowStr({ label, value, color }: { label: string; value: string; color: string }) {
   return (
     <div style={{ display: "flex", justifyContent: "space-between", gap: 16, alignItems: "center" }}>
-      <span style={{ color: "rgba(200,180,140,0.55)", fontSize: "9px", letterSpacing: "0.02em" }}>{label}</span>
-      <span style={{ color, fontSize: "10px", fontWeight: 700 }}>{value}</span>
+      <span className={styles.description}>{label}</span>
+      <span className={styles.amount} style={{ color }}>{value}</span>
     </div>
   );
 }
@@ -316,19 +301,19 @@ function HousingStat({ capacity, settlers, population, graveCapacity, graveyardF
         <TooltipRow label="Capacity" value={capacity} color="#c8a84b" />
         <TooltipRow label="Housed" value={housed} color="#7ab47a" />
         {settlers > 0 && <TooltipRow label="Settlers (no home)" value={settlers} color="#c07a3a" />}
-        {settlers > 0 && <TooltipRowStr label="Morale penalty" value="−20" color="#c05050" />}
-        {graveCapacity > 0 && <TooltipRow label="Grave slots" value={graveCapacity} color={graveyardFull ? "#c05050" : "rgba(200,180,140,0.55)"} />}
-        {graveyardFull && <TooltipRowStr label="Morale penalty" value="−40" color="#c05050" />}
+        {settlers > 0 && <TooltipRowStr label="Morale penalty" value="−20" color="#ef8980" />}
+        {graveCapacity > 0 && <TooltipRow label="Grave slots" value={graveCapacity} color={graveyardFull ? "#ef8980" : "rgba(200,180,140,0.55)"} />}
+        {graveyardFull && <TooltipRowStr label="Morale penalty" value="−40" color="#ef8980" />}
       </TooltipPanel>
     }>
       <div style={{ display: "flex", alignItems: "center", gap: "5px", cursor: "default" }}>
         <span style={{ color, opacity: 0.9 }}><Home size={16} /></span>
         <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: "1px" }}>
-          <span style={{ color: "#d8d0c0", fontSize: "13px", fontWeight: 600, letterSpacing: "0.02em", fontVariantNumeric: "tabular-nums", lineHeight: 1 }}>
+          <span className={styles.value}>
             {housed}/{capacity}
           </span>
           {settlers > 0 && (
-            <span style={{ color: "#c07a3a", fontSize: "8px", fontWeight: 600, fontVariantNumeric: "tabular-nums", lineHeight: 1, letterSpacing: "0.02em", opacity: 0.8 }}>
+            <span className={styles.detail} style={{ color: "#efb374" }}>
               {settlers} settlers
             </span>
           )}
@@ -349,8 +334,8 @@ function MoraleStat({ baseMorale, effectiveMorale, graveyardFull, noHousing, bui
   food: number;
   stormActive?: boolean;
 }) {
-  const color = effectiveMorale > 0 ? "#6ab46a" : effectiveMorale < 0 ? "#c05050" : "rgba(200,180,140,0.4)";
-  const iconColor = effectiveMorale > 0 ? "#6ab46a" : effectiveMorale < 0 ? "#c05050" : "#7a7a6a";
+  const color = effectiveMorale > 0 ? "#94ce8d" : effectiveMorale < 0 ? "#ef8980" : "#c7b492";
+  const iconColor = effectiveMorale > 0 ? "#94ce8d" : effectiveMorale < 0 ? "#ef8980" : "#7a7a6a";
   const displayText = effectiveMorale > 0 ? `+${effectiveMorale}%` : `${effectiveMorale}%`;
   const injuredPenalty = injuredCount * 2;
   const hasModifiers = graveyardFull || noHousing || buildingBonus !== 0 || injuredPenalty > 0 || food < 0 || gold < 0 || stormActive;
@@ -361,14 +346,14 @@ function MoraleStat({ baseMorale, effectiveMorale, graveyardFull, noHousing, bui
         title="Morale"
         desc="Affects all production. Modified automatically by city conditions."
       >
-        <TooltipRow label="Base morale" value={baseMorale} signed color={baseMorale > 0 ? "#6ab46a" : baseMorale < 0 ? "#c05050" : "rgba(200,180,140,0.55)"} />
-        {buildingBonus > 0 && <TooltipRowStr label="Temple / Tavern" value={`+${buildingBonus}`} color="#6ab46a" />}
-        {graveyardFull && <TooltipRowStr label="Graveyard full" value="−40" color="#c05050" />}
-        {noHousing && <TooltipRowStr label="No housing" value="−20" color="#c05050" />}
-        {injuredPenalty > 0 && <TooltipRowStr label={`Injured (×${injuredCount})`} value={`−${injuredPenalty}`} color="#c05050" />}
-        {food < 0 && <TooltipRowStr label="Food shortage" value="−20" color="#c05050" />}
-        {gold < 0 && <TooltipRowStr label="Treasury deficit" value="−10" color="#c05050" />}
-        {stormActive && <TooltipRowStr label="Storm" value="−20" color="#c05050" />}
+        <TooltipRow label="Base morale" value={baseMorale} signed color={baseMorale > 0 ? "#94ce8d" : baseMorale < 0 ? "#ef8980" : "rgba(200,180,140,0.55)"} />
+        {buildingBonus > 0 && <TooltipRowStr label="Temple / Tavern" value={`+${buildingBonus}`} color="#94ce8d" />}
+        {graveyardFull && <TooltipRowStr label="Graveyard full" value="−40" color="#ef8980" />}
+        {noHousing && <TooltipRowStr label="No housing" value="−20" color="#ef8980" />}
+        {injuredPenalty > 0 && <TooltipRowStr label={`Injured (×${injuredCount})`} value={`−${injuredPenalty}`} color="#ef8980" />}
+        {food < 0 && <TooltipRowStr label="Food shortage" value="−20" color="#ef8980" />}
+        {gold < 0 && <TooltipRowStr label="Treasury deficit" value="−10" color="#ef8980" />}
+        {stormActive && <TooltipRowStr label="Storm" value="−20" color="#ef8980" />}
         {hasModifiers && <TooltipRow label="Effective morale" value={effectiveMorale} signed color={color} />}
         <TooltipRowStr label="Production modifier" value={effectiveMorale >= 0 ? `+${effectiveMorale}%` : `${effectiveMorale}%`} color={color} />
       </TooltipPanel>
@@ -376,11 +361,11 @@ function MoraleStat({ baseMorale, effectiveMorale, graveyardFull, noHousing, bui
       <div style={{ display: "flex", alignItems: "center", gap: "5px", cursor: "default" }}>
         <span style={{ color: iconColor, opacity: 0.9 }}><Heart size={16} /></span>
         <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: "1px" }}>
-          <span style={{ color, fontSize: "13px", fontWeight: 600, letterSpacing: "0.02em", fontVariantNumeric: "tabular-nums", lineHeight: 1 }}>
+          <span className={styles.value} style={{ color }}>
             {displayText}
           </span>
           {hasModifiers && (
-            <span style={{ color: "rgba(200,180,140,0.45)", fontSize: "8px", fontWeight: 600, fontVariantNumeric: "tabular-nums", lineHeight: 1, letterSpacing: "0.02em", opacity: 0.8 }}>
+            <span className={styles.detail}>
               base {baseMorale >= 0 ? "+" : ""}{baseMorale}%
             </span>
           )}
@@ -391,7 +376,7 @@ function MoraleStat({ baseMorale, effectiveMorale, graveyardFull, noHousing, bui
 }
 
 function PopStat({ value, working, freePopulation, injured }: { value: number; working: number; freePopulation: number; injured: number }) {
-  const badgeColor = freePopulation > 0 ? "#6ab46a" : "#c05050";
+  const badgeColor = freePopulation > 0 ? "#94ce8d" : "#ef8980";
   // Everyone who isn't an assigned worker, idle workable adult, or injured —
   // i.e. children, elders, homemakers and citizens marked away.
   const offDuty = Math.max(0, value - working - freePopulation - injured);
@@ -401,17 +386,17 @@ function PopStat({ value, working, freePopulation, injured }: { value: number; w
       <TooltipPanel title="Citizens" desc="Total population of Leilon.">
         <TooltipRow label="Working"  value={working}      color="#c8a84b" />
         <TooltipRow label="Free"     value={freePopulation} color={badgeColor} />
-        {injured > 0 && <TooltipRow label="Injured" value={injured} color="#c05050" />}
+        {injured > 0 && <TooltipRow label="Injured" value={injured} color="#ef8980" />}
         {offDuty > 0 && <TooltipRow label="Off-duty" value={offDuty} color="rgba(200,180,140,0.55)" />}
       </TooltipPanel>
     }>
       <div style={{ display: "flex", alignItems: "center", gap: "5px", cursor: "default" }}>
         <span style={{ color: "#7ab47a", opacity: 0.9 }}><Users size={16} /></span>
         <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: "1px" }}>
-          <span style={{ color: "#d8d0c0", fontSize: "13px", fontWeight: 600, letterSpacing: "0.02em", fontVariantNumeric: "tabular-nums", lineHeight: 1 }}>
+          <span className={styles.value}>
             {value.toLocaleString("en-US")}
           </span>
-          <span style={{ color: badgeColor, fontSize: "8px", fontWeight: 600, fontVariantNumeric: "tabular-nums", lineHeight: 1, letterSpacing: "0.02em", opacity: 0.8 }}>
+          <span className={styles.detail} style={{ color: badgeColor }}>
             {freePopulation} free
           </span>
         </div>
@@ -431,7 +416,7 @@ function Stat({
   tooltip: React.ReactNode;
 }) {
   const d = delta === null ? null : r1(delta);
-  const deltaColor = d === null ? null : d > 0 ? "#6ab46a" : d < 0 ? "#c05050" : "rgba(200,180,140,0.4)";
+  const deltaColor = d === null ? null : d > 0 ? "#94ce8d" : d < 0 ? "#ef8980" : "#c7b492";
   const deltaText = d === null ? null : d > 0 ? `+${d}` : `${d}`;
 
   return (
@@ -439,26 +424,11 @@ function Stat({
       <div style={{ display: "flex", alignItems: "center", gap: "5px", cursor: "default" }}>
         <span style={{ color, opacity: 0.9 }}>{icon}</span>
         <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: "1px" }}>
-          <span style={{
-            color: "#d8d0c0",
-            fontSize: "13px",
-            fontWeight: 600,
-            letterSpacing: "0.02em",
-            fontVariantNumeric: "tabular-nums",
-            lineHeight: 1,
-          }}>
+          <span className={styles.value}>
             {value.toLocaleString("en-US")}
           </span>
           {deltaText !== null && (
-            <span style={{
-              color: deltaColor!,
-              fontSize: "8px",
-              fontWeight: 600,
-              fontVariantNumeric: "tabular-nums",
-              lineHeight: 1,
-              letterSpacing: "0.02em",
-              opacity: 0.8,
-            }}>
+            <span className={styles.detail} style={{ color: deltaColor! }}>
               {deltaText}/day
             </span>
           )}

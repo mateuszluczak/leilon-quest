@@ -1,22 +1,21 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { ScrollText, CircleCheck, CircleX, Clock, Hourglass, AlarmClock } from "lucide-react";
+import styles from "./CivicEntries.module.css";
 import { useCityUpdate } from "@/lib/sseClient";
-import CivicFilter from "./CivicFilter";
+import CivicFilters from "./CivicFilters";
 import CivicModal from "./CivicModal";
 import type { Quest } from "@/lib/schema";
 import { formatHarptosDate } from "@/lib/harptos";
 
-const INK       = "#2a1f0e";
 const INK_MUTED = "#6b5035";
-const GOLD      = "#8b6a20";
-const BORDER    = "rgba(139,106,48,0.25)";
 
-const QUEST_BADGE: Record<string, { bg: string; color: string; label: string }> = {
-  active:    { bg: "rgba(139,48,32,0.10)",  color: "#8b3020", label: "Active"    },
-  completed: { bg: "rgba(50,100,50,0.10)",  color: "#3a6a3a", label: "Completed" },
-  failed:    { bg: "rgba(80,60,40,0.10)",   color: "#6b5035", label: "Failed"    },
-  expired:   { bg: "rgba(80,60,40,0.10)",   color: "#6b5035", label: "Expired"   },
+const QUEST_STATUS = {
+  active: { icon: ScrollText, label: "Active" },
+  completed: { icon: CircleCheck, label: "Completed" },
+  failed: { icon: CircleX, label: "Failed" },
+  expired: { icon: Clock, label: "Expired" },
 };
 
 type Tab = "active" | "completed" | "expired";
@@ -37,6 +36,8 @@ interface QuestBoardOverlayProps {
 
 export default function QuestBoardOverlay({ cityDate, onClose }: QuestBoardOverlayProps) {
   const [quests, setQuests] = useState<Quest[]>([]);
+  const [search, setSearch] = useState("");
+  const query = search.trim().toLowerCase();
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<Tab>("active");
 
@@ -69,7 +70,15 @@ export default function QuestBoardOverlay({ cityDate, onClose }: QuestBoardOverl
     return rem !== null && rem <= 0;
   });
 
-  const counts = { active: activeQuests.length, completed: completedQuests.length, expired: expiredQuests.length };
+  const groups = { active: activeQuests, completed: completedQuests, expired: expiredQuests };
+  const visible = groups[tab].filter((q) =>
+    q.title.toLowerCase().includes(query) || q.description?.toLowerCase().includes(query)
+  );
+  const empty = {
+    active: "No active quests posted.",
+    completed: "No completed quests yet.",
+    expired: "No expired or failed quests.",
+  };
 
   const TABS: { key: Tab; label: string }[] = [
     { key: "active",    label: "Active"    },
@@ -79,135 +88,57 @@ export default function QuestBoardOverlay({ cityDate, onClose }: QuestBoardOverl
 
   return (
     <CivicModal navigation title="Quest Board" subtitle="Missions & Undertakings of Leilon" register="Adventurers’ ledger" onClose={onClose}>
-        {/* Tab bar */}
-        {!loading && (
-          <div style={{
-            display: "flex",
-            gap: "6px",
-            padding: "14px 28px",
-            overflowX: "auto",
-            borderBottom: `1px solid ${BORDER}`,
-            flexShrink: 0,
-          }}>
-            {TABS.map(({ key, label }) => {
-              const active = tab === key;
-              const count = counts[key];
-              return (
-                <CivicFilter key={key} active={active} onClick={() => setTab(key)}>
-                  {label}
-                  {count > 0 && (
-                    <span style={{
-                      fontSize: "9px",
-                      fontWeight: 700,
-                      background: active ? `${GOLD}30` : `${GOLD}14`,
-                      color: active ? GOLD : INK_MUTED,
-                      borderRadius: "10px",
-                      padding: "0 5px",
-                      lineHeight: "14px",
-                    }}>
-                      {count}
-                    </span>
-                  )}
-                </CivicFilter>
-              );
-            })}
-          </div>
-        )}
+        <CivicFilters<Tab> subject="quests"
+          options={TABS.map((option) => ({ ...option, count: loading ? undefined : groups[option.key].length }))}
+          active={tab} onSelect={setTab}
+          search={search} onSearch={setSearch} placeholder="Search by title or description…" />
 
-        {/* Content */}
-        <div style={{ flex: 1, overflowY: "auto", padding: "16px 32px 24px" }}>
+        {!loading && visible.length > 0 && (
+          <div className={styles.columns}><span>Quest & description</span><span>Status</span><span>Posted & deadline</span></div>
+        )}
+        <div className={styles.records}>
           {loading && (
             <p style={{ textAlign: "center", color: INK_MUTED, fontStyle: "italic", fontSize: "14px", marginTop: "40px" }}>
               Consulting the quest board…
             </p>
           )}
 
-          {!loading && tab === "active" && (
-            activeQuests.length === 0
-              ? <p style={{ textAlign: "center", color: INK_MUTED, fontStyle: "italic", fontSize: "13px", marginTop: "40px" }}>No active quests posted.</p>
-              : <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-                  {activeQuests.map((q) => <QuestCard key={q.id} quest={q} cityDate={cityDate} />)}
-                </div>
-          )}
-
-          {!loading && tab === "completed" && (
-            completedQuests.length === 0
-              ? <p style={{ textAlign: "center", color: INK_MUTED, fontStyle: "italic", fontSize: "13px", marginTop: "40px" }}>No completed quests yet.</p>
-              : <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-                  {completedQuests.map((q) => <QuestCard key={q.id} quest={q} cityDate={cityDate} dimmed />)}
-                </div>
-          )}
-
-          {!loading && tab === "expired" && (
-            expiredQuests.length === 0
-              ? <p style={{ textAlign: "center", color: INK_MUTED, fontStyle: "italic", fontSize: "13px", marginTop: "40px" }}>No expired or failed quests.</p>
-              : <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-                  {expiredQuests.map((q) => <QuestCard key={q.id} quest={q} cityDate={cityDate} dimmed />)}
-                </div>
+          {!loading && (visible.length === 0
+            ? <p style={{ textAlign: "center", color: INK_MUTED, fontStyle: "italic", fontSize: "13px", marginTop: "40px" }}>
+                {query ? "No matching quests." : empty[tab]}
+              </p>
+            : visible.map((q) => <QuestEntry key={q.id} quest={q} cityDate={cityDate} tab={tab} />)
           )}
         </div>
     </CivicModal>
   );
 }
 
-function QuestCard({ quest: q, cityDate, dimmed }: { quest: Quest; cityDate: string; dimmed?: boolean }) {
-  const remaining = q.status === "active" ? daysUntilExpiry(q, cityDate) : null;
-  const expired = remaining !== null && remaining <= 0;
-  const urgentExpiry = remaining !== null && remaining > 0 && remaining <= 3;
-
-  // Display "expired" badge for active quests past deadline
-  const badgeKey = expired ? "expired" : q.status;
-  const badge = QUEST_BADGE[badgeKey] ?? QUEST_BADGE.active;
+function QuestEntry({ quest, cityDate, tab }: { quest: Quest; cityDate: string; tab: Tab }) {
+  const remaining = tab === "active" ? daysUntilExpiry(quest, cityDate) : null;
+  const { icon: StatusIcon, label } = QUEST_STATUS[quest.status === "failed" ? "failed" : tab];
+  const urgent = remaining !== null && remaining <= 3;
+  const DeadlineIcon = urgent ? AlarmClock : Hourglass;
 
   return (
-    <div
-      style={{
-        borderRadius: "3px",
-        border: `1px solid ${expired ? "rgba(139,48,32,0.4)" : BORDER}`,
-        background: expired ? "rgba(139,48,32,0.04)" : "rgba(255,248,220,0.5)",
-        padding: "10px 12px",
-        opacity: dimmed ? 0.65 : 1,
-      }}
-    >
-      <div style={{ display: "flex", alignItems: "flex-start", gap: "8px" }}>
-        <span style={{
-          flexShrink: 0, borderRadius: "3px", padding: "2px 6px",
-          fontSize: "9px", fontWeight: 700, textTransform: "uppercase",
-          letterSpacing: "0.08em",
-          background: badge.bg, color: badge.color,
-          border: `1px solid ${badge.color}40`,
-          marginTop: "2px",
-        }}>
-          {badge.label}
-        </span>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <p style={{ fontSize: "13px", fontWeight: 600, color: INK, margin: 0, lineHeight: 1.3 }}>
-            {q.title}
-          </p>
-          {q.description && (
-            <p style={{ fontSize: "12px", color: INK_MUTED, margin: "3px 0 0", lineHeight: 1.5 }}>
-              {q.description}
-            </p>
-          )}
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginTop: "5px", alignItems: "center" }}>
-            <span style={{ fontSize: "10px", color: `${INK_MUTED}90`, fontStyle: "italic" }}>
-              Posted {formatHarptosDate(q.dateAdded)}
-            </span>
-            {remaining !== null && !expired && (
-              <span style={{
-                fontSize: "9px", fontWeight: 700, textTransform: "uppercase",
-                letterSpacing: "0.08em", fontFamily: "var(--font-cinzel), serif",
-                color: urgentExpiry ? "#8b3020" : "#7a6010",
-                background: urgentExpiry ? "rgba(139,48,32,0.08)" : "rgba(139,106,32,0.08)",
-                border: `1px solid ${urgentExpiry ? "rgba(139,48,32,0.25)" : "rgba(139,106,32,0.2)"}`,
-                borderRadius: "3px", padding: "1px 5px",
-              }}>
-                ⏳ {remaining} day{remaining !== 1 ? "s" : ""} left
-              </span>
-            )}
-          </div>
+    <article className={styles.entry}>
+      <div className={styles.main}>
+        <span className={styles.icon}><StatusIcon size={17} aria-hidden /></span>
+        <div>
+          <h3>{quest.title}</h3>
+          {quest.description && <p className={styles.description}>{quest.description}</p>}
         </div>
       </div>
-    </div>
+      <span className={styles.category}>{label}</span>
+      <div className={styles.date}>
+        <span className="sr-only">Posted </span>{formatHarptosDate(quest.dateAdded)}
+        {remaining !== null && (
+          <span className={urgent ? `${styles.deadline} ${styles.urgent}` : styles.deadline}>
+            <DeadlineIcon size={14} aria-hidden />
+            {remaining} day{remaining !== 1 ? "s" : ""} left
+          </span>
+        )}
+      </div>
+    </article>
   );
 }

@@ -33,7 +33,7 @@ for (const name of ['city', 'buildings', 'citizens', 'population', 'townRecords'
 for(const statement of fs.readFileSync(path.join(root,'drizzle/migrations/0026_guards_and_family.sql'),'utf8').split('--> statement-breakpoint').slice(1)) sql.exec(statement);
 for(const statement of fs.readFileSync(path.join(root,'drizzle/migrations/0028_explicit_siblings.sql'),'utf8').split('--> statement-breakpoint')) sql.exec(statement);
 database = drizzle(sql, { schema });
-const { tradeLevel, withWorkforce, experienceOf } = require('../lib/trades.ts');
+const { citizenRoleLabel, tradeLevel, withWorkforce, experienceOf } = require('../lib/trades.ts');
 const { simulateTime } = require('../lib/simulateTime.ts');
 const { calculateDailyRates } = require('../lib/resources.ts');
 const { BUILDING_BLUEPRINTS } = require('../lib/game-data.ts');
@@ -253,6 +253,18 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
   const Profile=require('../components/hud/CitizenProfile.tsx').default;
   const html=renderToStaticMarkup(React.createElement(Profile,{citizen:{...snapshot().citizens.find(c=>c.id===2),buildingName:null,spouseName:null,relatives:[]},isDm:true,professionsEnabled:true,constructionName:null,workplaceAvailable:true,onClose:()=>{},onViewCitizen:()=>{}}));
   assert(!html.includes('Edit experience'));assert(!html.includes('Edit relationships'));assert(!html.includes('<form'));assert(html.includes('Guard duty'));assert(html.includes('Trade proficiency radar'));assert(html.includes('Centre is 90 percent'));checks++;
+  test('roles follow the assigned workplace while preserving titles and non-worker categories',()=>{
+    const worker={role:'citizen',race:'human',age:30,status:'healthy',buildingId:'barracks'};
+    for(const [buildingId,title] of [['barracks','Guard'],['fishery','Fisher'],['builders_guild','Builder'],['lumberyard','Woodcutter'],[null,'Citizen']]) {
+      assert.equal(citizenRoleLabel({...worker,buildingId}),title);
+    }
+    assert.equal(citizenRoleLabel({...worker,role:'notable',npcRole:'Captain'}),'Captain');
+    assert.equal(citizenRoleLabel({...worker,age:10}),'Child');
+    assert.equal(citizenRoleLabel({...worker,age:72}),'Elder');
+    assert.equal(citizenRoleLabel({...worker,status:'dead'}),'Citizen');
+    assert.equal(citizenRoleLabel({...worker,status:'injured'}),'Guard');
+    assert.equal(citizenRoleLabel({...worker,role:'homemaker'}),'Homemaker');
+  });
   test('profiles use the shared civic frame and hide trades for every unavailable resident',()=>{
     const base={...snapshot().citizens.find(c=>c.id===2),role:'citizen',race:'human',age:30,status:'healthy',away:0,buildingName:null,spouseName:null,relatives:[]};
     const render=(changes)=>renderToStaticMarkup(React.createElement(Profile,{citizen:{...base,...changes},isDm:true,professionsEnabled:true,constructionName:null,workplaceAvailable:true,onClose:()=>{},onViewCitizen:()=>{}}));

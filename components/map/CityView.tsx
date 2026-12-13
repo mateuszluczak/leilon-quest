@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { revealCity } from "@/components/auth/cityEntrance";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useCityUpdate } from "@/lib/sseClient";
 import { useIsMobile } from "@/lib/useMediaQuery";
 import type { BuildingWithNpcs, CitySnapshot } from "@/lib/types";
@@ -23,6 +24,11 @@ interface CityViewProps {
 }
 
 export default function CityView({ initial }: CityViewProps) {
+  const cityRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (cityRef.current) return revealCity(cityRef.current);
+  }, []);
+
   const [snapshot, setSnapshot] = useState<CitySnapshot>(initial);
   const [selectedBuilding, setSelectedBuilding] =
     useState<BuildingWithNpcs | null>(null);
@@ -91,7 +97,7 @@ export default function CityView({ initial }: CityViewProps) {
 
   return (
     <MobileNavigationProvider value={{ active: activeSection, onNavigate: navigate, mobile: isMobile }}>
-    <div className="city-view relative flex flex-col">
+    <div ref={cityRef} className="city-view relative flex flex-col">
       {isMobile ? (
         <>
           <MobileTopBar city={snapshot.city} onRefresh={refresh} />

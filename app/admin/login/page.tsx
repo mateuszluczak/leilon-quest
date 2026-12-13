@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import PasswordInput from "@/components/auth/PasswordInput";
 import { useRouter } from "next/navigation";
 
 export default function DmLoginPage() {
@@ -38,8 +39,9 @@ export default function DmLoginPage() {
           Enter your DM password to access the admin panel.
         </p>
         <form onSubmit={handleSubmit} className="space-y-4">
-          <input
-            type="password"
+          <PasswordInput
+            aria-label="DM password"
+            theme="dark"
             placeholder="Password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}

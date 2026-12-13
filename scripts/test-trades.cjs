@@ -372,6 +372,14 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
     assert.deepEqual(result.points,[{date:'1492-01-01',gold:120,materials:50,food:20},{date:'1492-01-02',gold:96.5,materials:40,food:25},{date:'1492-01-03',gold:92.5,materials:43,food:26}]);
     assert.equal(resourceChange(records[0]).delta.food,0);
   });
+  test('legacy singular day audit records reconstruct the same balances as plural days',()=>{
+    const stock={gold:77.8,materials:34.2,food:23.1};
+    const text='Time advanced 1 day to 24 Eleasis, 1491 DR. Net: -22.2 gold, +14.2 materials, +3.1 food.';
+    const report=buildResourceHistory('1491-08-25',stock,[audit(1,'1491-08-25','time_advance',text)]);
+    assert.equal(report.incomplete,false);assert.equal(report.points.length,2);
+    assert.deepEqual(report.points[0],{date:'1491-08-24',gold:100,materials:20,food:20});
+    assert.deepEqual(report,buildResourceHistory('1491-08-25',stock,[audit(1,'1491-08-25','time_advance',text.replace('1 day to','1 days to'))]));
+  });
   test('multi-day history has endpoints, not invented daily snapshots',()=>{
     const result=buildResourceHistory('1492-01-10',{gold:50,materials:20,food:30},[audit(1,'1492-01-10','time_advance','Time advanced 9 days to 10 Hammer, 1492 DR. Net: -50 gold, +10 materials, +20 food.')]);
     assert.deepEqual(result.points.map(p=>p.date),['1492-01-01','1492-01-10']);assert.equal(result.points[0].gold,100);

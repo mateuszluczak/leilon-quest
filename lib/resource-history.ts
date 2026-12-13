@@ -36,7 +36,7 @@ export function resourceChange(record: Pick<TownRecord, "type" | "description">)
     return match ? { delta: { ...delta, gold: Number(match[1]) } } : null;
   }
   if (type === "time_advance") {
-    const match = text.match(new RegExp(`^Time advanced (\\d+) days to .+\\. Net: ${numeric} gold, ${numeric} materials, ${numeric} food\\.$`, "i"));
+    const match = text.match(new RegExp(`^Time advanced (\\d+) days? to .+\\. Net: ${numeric} gold, ${numeric} materials, ${numeric} food\\.$`, "i"));
     if (!match) return null;
     return { days: Number(match[1]), delta: { gold: Number(match[2]), materials: Number(match[3]), food: Number(match[4]) } };
   }

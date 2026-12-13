@@ -16,6 +16,7 @@ export type NotableCitizen = {
 };
 
 export type BuildingWithNpcs = Building & {
+  effectiveWorkers?: number;
   notables: NotableCitizen[];
   upgradeQuest: UpgradeQuest | null;
 };
@@ -40,4 +41,21 @@ export type CitySnapshot = {
 export type CitizenWithDetails = Citizen & {
   buildingName: string | null;
   spouseName: string | null;
+  relatives: CitizenRelative[];
+};
+
+export type CitizenAssignmentOptions = {
+  locations: { id: string; name: string; workers: number; capacity: number; unavailableReason: string | null }[];
+  locked: boolean;
+  constructionName: string | null;
+};
+
+export type FamilyState = { spouseId: number | null; parentIds: number[]; childIds: number[] };
+export type CitizenRelative = {
+  id: number;
+  name: string;
+  relationship: "spouse" | "parent" | "child" | "sibling";
+  label: string;
+  deceased: boolean;
+  concealed: boolean;
 };

@@ -1,9 +1,14 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { buildings, citizens } from "@/lib/schema";
+import { buildings, citizens, city, citizenParents } from "@/lib/schema";
+import { relativesFor } from "@/lib/relationships";
 import { canWork, citizenTypeLabel } from "@/lib/names";
-import { isDmAuthenticated } from "@/lib/auth";
-import type { CitizenWithDetails } from "@/lib/types";
+import { isDmAuthenticated, isPlayerAuthenticated } from "@/lib/auth";
+import { BUILDING_BLUEPRINTS, type Level } from "@/lib/game-data";
+import { CITY_LOCKED_MESSAGE } from "@/lib/lock";
+import { emitCityUpdate } from "@/lib/sse";
+import type { CitizenAssignmentOptions, CitizenWithDetails } from "@/lib/types";
 
 export async function GET() {
   const isDm = await isDmAuthenticated();
@@ -12,12 +17,13 @@ export async function GET() {
   const allBuildings = db.select().from(buildings).all();
 
   const buildingMap = new Map(allBuildings.map((b) => [b.id, b.name]));
-  const citizenMap = new Map(allCitizens.map((c) => [c.id, `${c.firstName} ${c.lastName}`]));
+  const parentage = db.select().from(citizenParents).all();
 
   const enriched: CitizenWithDetails[] = allCitizens.map((c) => ({
     ...c,
     buildingName: c.buildingId ? (buildingMap.get(c.buildingId) ?? null) : null,
-    spouseName: c.spouseId ? (citizenMap.get(c.spouseId) ?? null) : null,
+    spouseName: relativesFor(c.id, allCitizens, parentage, isDm).find((relative) => relative.relationship === "spouse")?.name ?? null,
+    relatives: relativesFor(c.id, allCitizens, parentage, isDm),
   }));
 
   const living = enriched.filter((c) => c.status !== "dead");
@@ -25,7 +31,7 @@ export async function GET() {
   const injured = living.filter((c) => c.status === "injured").length;
   const deceased = enriched.filter((c) => c.status === "dead").length;
   const away = living.filter((c) => c.away === 1).length;
-  const working = living.filter((c) => c.buildingId && c.status === "healthy" && c.role === "citizen" && !c.away).length;
+  const working = living.filter((c) => c.buildingId && canWork(c)).length;
   const workable = living.filter((c) => canWork(c)).length;
   const free = workable - working;
 
@@ -42,5 +48,85 @@ export async function GET() {
     notables: living.filter((c) => c.role === "notable").length,
   };
 
-  return NextResponse.json({ citizens: enriched, stats });
+  const cityRow = db.select().from(city).where(eq(city.id, 1)).get();
+  const hidden = JSON.parse(cityRow?.hiddenBuildings ?? "[]") as string[];
+  const concealed = JSON.parse(cityRow?.concealedBuildings ?? "[]") as string[];
+  const assignment: CitizenAssignmentOptions = {
+    locked: cityRow?.locked === 1 && !isDm,
+    constructionName: allBuildings.find((b) => b.upgradeEndDate)?.name ?? null,
+    locations: allBuildings
+      .filter((b) => !hidden.includes(b.id) && !concealed.includes(b.id) && b.level !== "ruined")
+      .flatMap((b) => {
+        const capacity = BUILDING_BLUEPRINTS[b.id]?.[b.level as Level]?.workersMax ?? 0;
+        if (!capacity) return [];
+        return [{
+          id: b.id, name: b.name, capacity,
+          workers: rawCitizens.filter((c) => c.buildingId === b.id && canWork(c)).length,
+          unavailableReason: b.upgradeEndDate ? "Under construction" : null,
+        }];
+      })
+      .sort((a, b) => a.name.localeCompare(b.name)),
+  };
+
+  return NextResponse.json({ citizens: enriched, stats, assignment, professionsEnabled: cityRow?.professionsEnabled === 1, isDm });
+}
+
+/** Player access is limited to moving regular workers, never editing NPCs. */
+export async function PATCH(req: NextRequest) {
+  if (!await isPlayerAuthenticated()) {
+    return NextResponse.json({ error: "Unauthorised" }, { status: 401 });
+  }
+  const isDm = await isDmAuthenticated();
+  let body: { citizenId?: unknown; buildingId?: unknown };
+  try {
+    body = await req.json();
+    if (!body || typeof body !== "object") throw new Error("Invalid body");
+  } catch {
+    return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+  }
+  const { citizenId, buildingId } = body;
+  if (typeof citizenId !== "number" || !Number.isSafeInteger(citizenId) || citizenId <= 0 ||
+      (buildingId !== null && (typeof buildingId !== "string" || !buildingId))) {
+    return NextResponse.json({ error: "A citizenId and buildingId (or null) are required." }, { status: 400 });
+  }
+
+  // Validate and transfer in one transaction so simultaneous players cannot overfill a building.
+  const result = db.transaction((tx) => {
+    const reject = (error: string, status = 400) => ({ error, status });
+    const cityRow = tx.select().from(city).where(eq(city.id, 1)).get();
+    if (!cityRow) return reject("City not initialised", 409);
+    if (cityRow.locked === 1 && !isDm) return reject(CITY_LOCKED_MESSAGE, 423);
+    const citizen = tx.select().from(citizens).where(eq(citizens.id, citizenId)).get();
+    if (!citizen || (!isDm && citizen.draft === 1)) return reject("Citizen not found", 404);
+    if (!canWork(citizen)) return reject("Only healthy, present citizens of working age can be assigned.");
+    if (citizen.buildingId === buildingId) return null;
+
+    const allBuildings = tx.select().from(buildings).all();
+    const construction = allBuildings.find((b) => b.upgradeEndDate);
+    if (citizen.buildingId === "builders_guild" && construction) {
+      return reject(`Builders are locked while ${construction.name} is under construction.`, 409);
+    }
+    if (buildingId !== null) {
+      const hidden = JSON.parse(cityRow.hiddenBuildings) as string[];
+      const concealed = JSON.parse(cityRow.concealedBuildings) as string[];
+      const target = allBuildings.find((b) => b.id === buildingId);
+      if (!target || hidden.includes(buildingId) || concealed.includes(buildingId)) return reject("Location unavailable.");
+      if (target.level === "ruined" || target.upgradeEndDate) return reject("This location is ruined or under construction.");
+      const capacity = BUILDING_BLUEPRINTS[buildingId]?.[target.level as Level]?.workersMax ?? 0;
+      const workers = tx.select().from(citizens).all().filter((c) => c.buildingId === buildingId && canWork(c)).length;
+      if (!capacity || workers >= capacity) return reject(`${target.name} has no free worker slots.`, 409);
+    }
+
+    tx.update(citizens).set({ buildingId }).where(eq(citizens.id, citizenId)).run();
+    const allCitizens = tx.select().from(citizens).all();
+    for (const id of new Set([citizen.buildingId, buildingId])) {
+      if (!id) continue;
+      const workers = allCitizens.filter((c) => c.buildingId === id && canWork(c)).length;
+      tx.update(buildings).set({ workers }).where(eq(buildings.id, id)).run();
+    }
+    return null;
+  });
+  if (result) return NextResponse.json({ error: result.error }, { status: result.status });
+  emitCityUpdate();
+  return NextResponse.json({ ok: true });
 }

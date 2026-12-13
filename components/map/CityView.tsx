@@ -158,7 +158,7 @@ export default function CityView({ initial }: CityViewProps) {
         <BuildingModal
           building={selectedBuilding}
           population={snapshot.population}
-          buildersCount={snapshot.buildings.find((b) => b.id === "builders_guild")?.workers ?? 0}
+          buildersCount={(() => { const guild = snapshot.buildings.find((b) => b.id === "builders_guild"); return guild && guild.level !== "ruined" && !guild.upgradeEndDate && !snapshot.mapSettings.hiddenBuildings.includes(guild.id) ? guild.effectiveWorkers ?? guild.workers : 0; })()}
           freeWorkers={snapshot.dailyRates.freePopulation}
           cityDate={snapshot.city.currentDate}
           constructionName={snapshot.buildings.find((b) => b.upgradeEndDate)?.name ?? null}

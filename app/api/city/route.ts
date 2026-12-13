@@ -1,3 +1,4 @@
+import { withWorkforce } from "@/lib/trades";
 import { NextResponse } from "next/server";
 import { and, eq, ne, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
@@ -16,7 +17,7 @@ export async function GET() {
 
   const isDm = await isDmAuthenticated();
 
-  const allBuildings = db.select().from(buildings).all();
+  const allBuildings = withWorkforce(db.select().from(buildings).all(), db.select().from(citizens).all(), cityRow.professionsEnabled === 1);
   const hiddenBuildings = JSON.parse(cityRow.hiddenBuildings ?? "[]") as string[];
   const activeBuildings = allBuildings.filter((b) => !hiddenBuildings.includes(b.id));
   const allQuests = db.select().from(quests).all();

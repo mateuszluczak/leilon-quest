@@ -1,3 +1,4 @@
+import { withWorkforce } from "@/lib/trades";
 import { redirect } from "next/navigation";
 import { eq, ne, sql } from "drizzle-orm";
 import { isDmAuthenticated } from "@/lib/auth";
@@ -18,7 +19,7 @@ export default async function AdminPage() {
   const cityRow = db.select().from(city).where(eq(city.id, 1)).get();
   if (!cityRow) redirect("/admin/login");
 
-  const allBuildings = db.select().from(buildings).all();
+  const allBuildings = withWorkforce(db.select().from(buildings).all(), db.select().from(citizens).all(), cityRow.professionsEnabled === 1);
   const hiddenBuildings = JSON.parse(cityRow.hiddenBuildings ?? "[]") as string[];
   const activeBuildings = allBuildings.filter((b) => !hiddenBuildings.includes(b.id));
   const allQuests = db.select().from(quests).all();

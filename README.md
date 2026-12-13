@@ -147,3 +147,51 @@ Player password (shown on the login screen) is stored in the database and manage
 - **DM access** — `/admin` — requires `DM_PASSWORD` (set via environment variable). 30-day JWT cookie.
 - **Player access** — `/` (the map) — requires the player password set in the admin Settings tab. If no player password is set, the map is publicly accessible. DMs are automatically granted player access.
 - Passwords are never stored in plain text on the client.
+
+## Citizen trades and profiles
+
+Open **Citizens → … → View profile** to view a citizen's trades, efficiency and progress.
+The trades are Construction (Builders' Guild), Fishing (Fishery), Woodcutting (Lumberyard), and Guard duty (Barracks).
+Experience is retained independently for each trade when a citizen moves.
+
+| Practised days | Level | Efficiency relative to existing worker output |
+|---|---|---|
+| 0–4 | Novice | 90% |
+| 5–14 | Trained | 100% |
+| 15–29 | Skilled | 105% |
+| 30–59 | Specialist | 110% |
+| 60+ | Master | 115% |
+
+**Production rollout:** migration `0025_citizen_trades` adds fields with zero experience and leaves the feature disabled. It does not infer a citizen's history from assignments or copy local campaign data.
+
+1. In the DM panel, open **Citizens → Trades & experience** for each citizen. Set days directly or select a level to use its minimum required days. This also works for injured, absent or deceased citizens.
+2. Review the values. Corrections are recorded in the DM's Town Records under **Experience (DM)**.
+3. Enable **Settings → Citizen trades & experience** when the production campaign is ready. Turning it off restores base worker efficiency and pauses automatic experience; existing experience is retained.
+
+Only healthy, present, eligible regular citizens gain experience. Drafts and notable citizens do not train. Construction experience requires an active building project; unavailable or hidden workplaces do not train. Worker wages and notable production are unchanged. Construction experience weights a builder's contribution to the existing cost/time discount; a project's cost and due date are fixed when it starts.
+
+Time advancement and its preview use the same daily simulation, including skill thresholds and construction completion. A high-water date prevents awarding experience again after moving the calendar backwards and replaying the same days.
+
+Run `npm test` for isolated in-memory tests of progression, production, admin editing and date previews. Tests never change the campaign database.
+
+## Family relationships and guard duty
+
+Guard duty follows the same experience thresholds as other trades. Eligible, present guards gain one day of guard experience for each elapsed day assigned to an available Barracks while trades are enabled. Injured, absent, underage, retired, draft and notable citizens do not train. Guard experience does not change wages or introduce a new combat system.
+
+All experience and family editing is available **only in `/admin`**. Player-side profiles remain read-only, including when viewed by a logged-in DM.
+
+Open **Admin → Citizens → Family relationships** to set a spouse and add or remove parents and children. Marriage and parentage update both sides automatically. Siblings are derived from shared parents. Parentage is independent of marriage; multiple biological or adoptive parents can be recorded without inferring parenthood from a spouse. Existing `spouse_id` marriages are preserved by migration `0026_guards_and_family`.
+
+The editor prevents self-relationships, ancestry cycles and overwriting a spouse's existing marriage. A stale editor must reload before saving conflicting changes. Deceased relatives remain visible; permanently deleting a citizen removes their family links and clears spouse references. Family corrections are recorded privately under **Family (DM)** in Town Records. Draft relatives and concealed identities are hidden from public profiles.
+
+In **Citizens → … → View profile**, players can view family relationships and click a relative to open their profile. No editing controls appear there.
+
+Notable citizens have family profiles but no Trades & experience section or editor. Their production remains independent of regular worker proficiency.
+
+## Practice, decay and profile chart
+
+The read-only citizen profile opens from either the citizen's name or **… → View profile**. Its radar chart sits beside the skill list on desktop, with family relationships below; smaller screens stack the chart and list. The chart uses the actual proficiency scale: centre 90%, outer ring 115%. Notable citizens have no skill chart or Trades & experience section.
+
+While trades are enabled, each living, published, non-notable citizen loses **one experience day in a trade after seven consecutive days without practising that trade**, down to zero. A genuine day of practice resets that trade's inactivity counter and adds experience normally. Injuries, absence, idle assignments and unavailable workplaces count as time without practice; construction practice still requires an active project. Deceased, draft and notable records are preserved. Disabling professions pauses both learning and decay.
+
+Inactivity counters are saved between time advances and share the same calendar high-water protection as learning, so moving the clock backwards cannot apply decay twice. The time preview includes any resulting level and production changes. Editing a trade's experience in `/admin` resets that trade's inactivity counter; other trades remain unchanged. Migration `0027_trade_inactivity` adds counters at zero without changing existing experience.

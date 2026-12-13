@@ -15,6 +15,8 @@ const TYPE_STYLES: Record<string, string> = {
   stash:        "bg-yellow-900/40 text-yellow-400",
   npc:          "bg-pink-900/40 text-pink-400",
   dm_note:      "bg-stone-700/60 text-stone-300",
+  experience:   "bg-amber-900/40 text-amber-300",
+  relationships: "bg-rose-900/40 text-rose-300",
 };
 
 const TYPE_LABEL: Record<string, string> = {
@@ -27,6 +29,8 @@ const TYPE_LABEL: Record<string, string> = {
   stash:        "Stash",
   npc:          "NPC",
   dm_note:      "DM Note",
+  experience:   "Experience (DM)",
+  relationships: "Family (DM)",
 };
 
 // All categories available for manual note creation
@@ -65,7 +69,6 @@ export default function TownRecords({ cityDate }: TownRecordsProps) {
   const [saving, setSaving] = useState(false);
 
   const fetchRecords = useCallback(async () => {
-    setLoading(true);
     const res = await fetch("/api/admin/records");
     if (res.ok) {
       const data = await res.json();
@@ -75,8 +78,18 @@ export default function TownRecords({ cityDate }: TownRecordsProps) {
   }, []);
 
   useEffect(() => {
-    fetchRecords();
-  }, [fetchRecords]);
+    const controller = new AbortController();
+    fetch("/api/admin/records", { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Could not load records");
+        return response.json();
+      })
+      .then((data) => {
+        if (!controller.signal.aborted) { setRecords(data.records); setLoading(false); }
+      })
+      .catch(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, []);
 
   async function createRecord(e: React.FormEvent) {
     e.preventDefault();
@@ -126,7 +139,8 @@ export default function TownRecords({ cityDate }: TownRecordsProps) {
   function toggleDate(date: string) {
     setExpandedDates((prev) => {
       const next = new Set(prev);
-      next.has(date) ? next.delete(date) : next.add(date);
+      if (next.has(date)) next.delete(date);
+      else next.add(date);
       return next;
     });
   }

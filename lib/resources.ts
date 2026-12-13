@@ -1,4 +1,5 @@
 import type { Building } from "./schema";
+import type { WorkforceBuilding } from "./trades";
 import { BUILDING_BLUEPRINTS, FOOD_PER_POPULATION, type Level } from "./game-data";
 
 /** Parse an in-game date string "YYYY-MM-DD" into a Date object. */
@@ -93,7 +94,7 @@ export interface DailyRates {
  * with citizen-table counts for accurate headcount display.
  */
 export function calculateDailyRates(
-  buildings: Building[],
+  buildings: WorkforceBuilding[],
   population: number,
   npcCount: number = 0,
   injured: number = 0,
@@ -132,8 +133,9 @@ export function calculateDailyRates(
       const matsPerWorker = b.matsPerWorker ?? stats.matsPerWorker;
       const foodPerWorker = b.foodPerWorker ?? stats.foodPerWorker;
       wages += b.workers * wagePerWorker; // notables work for free
-      materialsFromWorkers += totalAssigned * matsPerWorker;
-      foodFromWorkers += totalAssigned * foodPerWorker;
+      const effectiveAssigned = (b.effectiveWorkers ?? b.workers) + notableWorkers;
+      materialsFromWorkers += effectiveAssigned * matsPerWorker;
+      foodFromWorkers += effectiveAssigned * foodPerWorker;
       totalWorkers += totalAssigned;
     }
   }
@@ -151,7 +153,7 @@ export function calculateDailyRates(
 
   const freePopulation = Math.max(0, population - injured - totalWorkers - npcCount);
 
-  const r1 = (n: number) => Math.round(n * 10) / 10;
+  const r1 = (n: number) => Math.round(n * 10000) / 10000;
   return {
     gold: r1(gold),
     materials: r1(materials),
@@ -185,7 +187,7 @@ export interface AccrualResult {
 export function calculateAccrual(
   fromDate: string,
   toDate: string,
-  buildings: Building[],
+  buildings: WorkforceBuilding[],
   population: number,
   effectiveMorale: number = 0,
 ): AccrualResult {

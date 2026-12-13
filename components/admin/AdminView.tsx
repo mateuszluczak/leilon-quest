@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useCityUpdate } from "@/lib/sseClient";
 import type { CitySnapshot } from "@/lib/types";
 import { formatHarptosDate } from "@/lib/harptos";
 import BuildingManager from "./BuildingManager";
@@ -50,6 +51,8 @@ export default function AdminView({ initial }: AdminViewProps) {
     if (res.ok) setSnapshot(await res.json());
   }, []);
 
+
+  useCityUpdate(refresh);
 
   /** Centralised admin action handler */
   const onAction = useCallback(

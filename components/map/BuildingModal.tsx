@@ -253,7 +253,7 @@ function DefaultContent({ building, buildersCount = 0, freeWorkers = 0, cityDate
   // Builders guild: show current discount being provided
   const isBuilderBuilding = building.id === "builders_guild";
   const providedDiscount = isBuilderBuilding
-    ? Math.round(builderDiscount(building.workers) * 100)
+    ? Math.round(builderDiscount(building.effectiveWorkers ?? building.workers) * 100)
     : 0;
 
   // Construction state
@@ -473,7 +473,7 @@ function WorkerSection({
   const effectiveWage = building.wagePerWorker ?? stats.wagePerWorker;
   const effectiveFoodW = building.foodPerWorker ?? stats.foodPerWorker;
   const effectiveMatsW = building.matsPerWorker ?? stats.matsPerWorker;
-  const totalProducing = workers + notableWorkers;
+  const totalProducing = (building.effectiveWorkers ?? workers) + notableWorkers;
   const dailyFood = totalProducing * effectiveFoodW;
   const dailyMats = totalProducing * effectiveMatsW;
   const dailyWage = workers * effectiveWage;

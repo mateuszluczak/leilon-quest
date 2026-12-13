@@ -1,10 +1,10 @@
 "use client";
 
-import { useState, useMemo } from "react";
-import type { BuildingWithNpcs } from "@/lib/types";
+import { useState, useMemo, useEffect } from "react";
+import { useCityUpdate } from "@/lib/sseClient";
+import type { DailyRates, BuildingWithNpcs } from "@/lib/types";
 import type { City } from "@/lib/schema";
-import { daysBetween, calculateDailyRates, computeEffectiveMorale } from "@/lib/resources";
-import { BUILDING_BLUEPRINTS, type Level } from "@/lib/game-data";
+import { calculateDailyRates, computeEffectiveMorale } from "@/lib/resources";
 import {
   formatHarptosDate,
   harptosToDateStr,
@@ -48,19 +48,25 @@ export default function TimeManager({ city, buildings, hiddenBuildings = [], inj
   const newDate = harptosToDateStr(effectivePeriod, isFestival ? 1 : pickerDay, pickerYear);
   const isValidAdvance = newDate > city.currentDate;
 
-  const preview = useMemo(() => {
-    if (!isValidAdvance) return null;
-    const days = daysBetween(city.currentDate, newDate);
-    if (days <= 0) return null;
-    const rates = calculateDailyRates(activeBuildings, city.population, 0, 0, effectiveMorale);
-    return {
-      days,
-      gold: rates.gold * days,
-      materials: Math.max(-(city.materials), rates.materials * days),
-      food: rates.food * days,
-      rates,
-    };
-  }, [newDate, city.currentDate, city.population, city.materials, activeBuildings, isValidAdvance, effectiveMorale]);
+  const [previewVersion, setPreviewVersion] = useState(0);
+  useCityUpdate(() => setPreviewVersion((version) => version + 1));
+  const [loadedPreview, setLoadedPreview] = useState<{ newDate: string; days: number; gold: number; materials: number; food: number; rates: DailyRates; source: string; version: number } | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const source = JSON.stringify([city, buildings]);
+  useEffect(() => {
+    if (!isValidAdvance) return;
+    const controller = new AbortController();
+    fetch(`/api/admin/time?newDate=${encodeURIComponent(newDate)}`, { signal: controller.signal })
+      .then(async (response) => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error ?? "Could not calculate preview.");
+        setLoadedPreview({ ...data, source, version: previewVersion });
+        setPreviewError(null);
+      })
+      .catch((error) => { if (!controller.signal.aborted) setPreviewError(error.message); });
+    return () => controller.abort();
+  }, [newDate, isValidAdvance, source, previewVersion]);
+  const preview = isValidAdvance && loadedPreview?.newDate === newDate && loadedPreview.source === source && loadedPreview.version === previewVersion ? loadedPreview : null;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -150,6 +156,7 @@ export default function TimeManager({ city, buildings, hiddenBuildings = [], inj
           </p>
         </div>
 
+        {isValidAdvance && !preview && <p className="text-xs text-stone-400" role="status">{previewError ?? "Calculating production, construction completions and experience…"}</p>}
         {/* Accrual preview */}
         {preview && (
           <div className="rounded-xl border border-amber-900/40 bg-amber-950/20 p-4 space-y-4">
@@ -203,7 +210,7 @@ export default function TimeManager({ city, buildings, hiddenBuildings = [], inj
               const foodProduced = r1(preview.rates.food + preview.rates.foodConsumption);
               return (
                 <div className="border-t border-amber-900/30 pt-2 text-xs text-stone-500 space-y-0.5">
-                  <div className="text-[10px] font-bold uppercase tracking-widest text-stone-600 mb-1">Per-day rates</div>
+                  <div className="text-[10px] font-bold uppercase tracking-widest text-stone-600 mb-1">Starting daily rates · may change as trades improve</div>
                   {grossGold !== 0 && (
                     <div className="flex gap-3">
                       {grossGold > 0 && <span>Gold income: <span className="text-amber-400/70">+{grossGold}g</span></span>}
@@ -241,10 +248,10 @@ export default function TimeManager({ city, buildings, hiddenBuildings = [], inj
           {activeBuildings
             .filter((b) => b.level !== "ruined" && !b.upgradeEndDate)
             .map((b) => {
-              const stats = BUILDING_BLUEPRINTS[b.id]?.[b.level as Level];
-              const netGold = b.goldPerDay - (b.workers * (stats?.wagePerWorker ?? 0));
-              const mats = b.matsPerDay + b.workers * (stats?.matsPerWorker ?? 0);
-              const food = b.foodPerDay + b.workers * (stats?.foodPerWorker ?? 0);
+              const buildingRates = calculateDailyRates([b], 0);
+              const netGold = buildingRates.gold;
+              const mats = buildingRates.materials;
+              const food = buildingRates.food;
               if (netGold === 0 && mats === 0 && food === 0) return null;
               return (
                 <div key={b.id} className="flex justify-between text-xs text-stone-400">

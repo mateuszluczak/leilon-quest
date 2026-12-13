@@ -203,7 +203,7 @@ function BuildingCard({
 
   // Builder discount (not for the guild itself)
   const buildersCount = building.id !== "builders_guild"
-    ? (buildings.find((b) => b.id === "builders_guild")?.workers ?? 0)
+    ? (() => { const guild = buildings.find((b) => b.id === "builders_guild"); return guild && guild.level !== "ruined" && !guild.upgradeEndDate && !(JSON.parse(city.hiddenBuildings) as string[]).includes(guild.id) ? guild.effectiveWorkers ?? guild.workers : 0; })()
     : 0;
   const cost = baseCost && building.id !== "builders_guild"
     ? computeUpgradeCost(baseCost, buildersCount)

@@ -1,0 +1,270 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- CommonJS hooks isolate TypeScript route tests from campaign data. */
+// Run with: node scripts/test-trades.cjs. All writes use an isolated in-memory database.
+const fs = require('node:fs');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+const Module = require('node:module');
+const root = path.resolve(__dirname, '..');
+const ts = require('typescript');
+const originalLoad = Module._load;
+let database, dm = true, events = 0;
+Module._load = function (id, parent, main) {
+  if (id === '@/lib/auth') return { isDmAuthenticated: async () => dm, isPlayerAuthenticated: async () => true };
+  if (id === '@/lib/db') return { db: database };
+  if (id === '@/lib/sseClient') return { usePortraitUrl: () => null };
+  if (id === '@/lib/sse') return { emitCityUpdate: () => events++ };
+  if (id.startsWith('@/')) id = path.join(root, id.slice(2));
+  return originalLoad.call(this, id, parent, main);
+};
+require.extensions['.ts'] = require.extensions['.tsx'] = (module, filename) => module._compile(ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
+}).outputText, filename);
+const Database = require('better-sqlite3');
+const { drizzle } = require('drizzle-orm/better-sqlite3');
+const { getTableConfig } = require('drizzle-orm/sqlite-core');
+const { eq } = require('drizzle-orm');
+const schema = require('../lib/schema.ts');
+const { city, buildings, citizens, citizenParents, population, townRecords } = schema;
+const sql = new Database(':memory:');
+for (const name of ['city', 'buildings', 'citizens', 'population', 'townRecords']) {
+  const table = getTableConfig(schema[name]);
+  sql.exec(`CREATE TABLE "${table.name}" (${table.columns.map(c => `"${c.name}" ${c.getSQLType()}${c.primary ? ' PRIMARY KEY' : ''}`).join(',')})`);
+}
+for(const statement of fs.readFileSync(path.join(root,'drizzle/migrations/0026_guards_and_family.sql'),'utf8').split('--> statement-breakpoint').slice(1)) sql.exec(statement);
+database = drizzle(sql, { schema });
+const { tradeLevel, withWorkforce, experienceOf } = require('../lib/trades.ts');
+const { simulateTime } = require('../lib/simulateTime.ts');
+const { calculateDailyRates } = require('../lib/resources.ts');
+const { BUILDING_BLUEPRINTS } = require('../lib/game-data.ts');
+const timeRoute = require('../app/api/admin/time/route.ts');
+const recordsRoute = require('../app/api/records/route.ts');
+const familyRoute = require('../app/api/admin/citizens/[id]/relationships/route.ts');
+const citizenRoute = require('../app/api/admin/citizens/[id]/route.ts');
+const {relativesFor} = require('../lib/relationships.ts');
+const experienceRoute = require('../app/api/admin/citizens/[id]/experience/route.ts');
+const settingsRoute = require('../app/api/admin/settings/route.ts');
+const { NextRequest } = require('next/server');
+let checks = 0;
+function test(name, fn) { fn(); checks++; }
+function reset() {
+  for (const name of ['citizen_parents','city','buildings','citizens','population','town_records']) sql.exec(`DELETE FROM ${name}`);
+  database.insert(city).values({ id: 1, currentDate: '1492-01-01', gold: 1000, materials: 1000, food: 1000, morale: 0 }).run();
+  for (const id of ['fishery','lumberyard','builders_guild','residential','tavern','barracks']) {
+    const level = id === 'residential' ? 'level_3' : 'level_1';
+    const stats = BUILDING_BLUEPRINTS[id]?.[level];
+    database.insert(buildings).values({ id, name: id, level, goldPerDay: stats?.goldPerDay ?? 0, matsPerDay: stats?.matsPerDay ?? 0, foodPerDay: stats?.foodPerDay ?? 0, workers: ['fishery','lumberyard','builders_guild','barracks'].includes(id) ? 1 : 0 }).run();
+  }
+  const add = (id, extra) => database.insert(citizens).values({ id, firstName: 'Test', lastName: String(id), age: 30, ...extra }).run();
+  add(1,{buildingId:'fishery',fishingDays:4}); add(2,{buildingId:'lumberyard',woodcuttingDays:14}); add(3,{buildingId:'builders_guild',constructionDays:29});
+  add(4,{role:'notable',buildingId:'fishery'}); add(5,{age:13,buildingId:'fishery'}); add(6,{status:'injured',buildingId:'fishery'}); add(7,{away:1,buildingId:'fishery'}); add(8,{draft:1,buildingId:'fishery'}); add(9,{age:65,buildingId:'fishery'});
+  add(10,{buildingId:'barracks',guardDays:4});
+  database.update(buildings).set({ notableWorkers: 1 }).where(eq(buildings.id,'fishery')).run();
+  database.insert(population).values({id:1,healthy:7,injured:1}).run();
+  dm = true;
+}
+function snapshot() { return {city:database.select().from(city).get(),buildings:database.select().from(buildings).all(),citizens:database.select().from(citizens).all()}; }
+function request(url, body, raw = false) { return new NextRequest('http://localhost'+url,{method:'PATCH',headers:{'Content-Type':'application/json'},body:raw?body:JSON.stringify(body)}); }
+async function expectStatus(response, status) { assert.equal(response.status,status,JSON.stringify(await response.json())); checks++; }
+(async () => {
+  test('additive migration preserves an independent production-shaped database',()=>{
+    const legacy = new Database(':memory:');
+    const added = new Set(['professions_enabled','experience_through_date','construction_days','fishing_days','woodcutting_days','guard_days','construction_idle_days','fishing_idle_days','woodcutting_idle_days','guard_idle_days']);
+    for (const name of ['city','citizens']) {
+      const config=getTableConfig(schema[name]);
+      legacy.exec(`CREATE TABLE "${config.name}" (${config.columns.filter(c=>!added.has(c.name)).map(c=>`"${c.name}" ${c.getSQLType()}${c.primary?' PRIMARY KEY':''}`).join(',')})`);
+    }
+    legacy.exec("INSERT INTO city (id,current_date,gold) VALUES (1,'1500-04-02',4321); INSERT INTO citizens (id,first_name,last_name,building_id,spouse_id) VALUES (999,'Production','Resident','fishery',1000),(1000,'Production','Spouse',NULL,999);");
+    const migration=fs.readFileSync(path.join(root,'drizzle/migrations/0025_citizen_trades.sql'),'utf8');
+    legacy.transaction(()=>{for(const statement of migration.split('--> statement-breakpoint')) legacy.exec(statement);})();
+    assert.deepEqual(legacy.prepare('SELECT gold,"current_date",professions_enabled FROM city').get(),{gold:4321,current_date:'1500-04-02',professions_enabled:0});
+    assert.deepEqual(legacy.prepare('SELECT first_name,building_id,construction_days,fishing_days,woodcutting_days FROM citizens').get(),{first_name:'Production',building_id:'fishery',construction_days:0,fishing_days:0,woodcutting_days:0});
+    for(const statement of fs.readFileSync(path.join(root,'drizzle/migrations/0026_guards_and_family.sql'),'utf8').split('--> statement-breakpoint')) legacy.exec(statement);
+    for(const statement of fs.readFileSync(path.join(root,'drizzle/migrations/0027_trade_inactivity.sql'),'utf8').split('--> statement-breakpoint')) legacy.exec(statement);
+    assert.equal(legacy.prepare('SELECT fishing_idle_days FROM citizens').get().fishing_idle_days,0);
+    assert.equal(legacy.prepare('SELECT guard_days FROM citizens').get().guard_days,0);
+    assert.equal(legacy.prepare('SELECT spouse_id FROM citizens WHERE id=999').get().spouse_id,1000);
+    assert.equal(legacy.prepare('SELECT spouse_id FROM citizens WHERE id=1000').get().spouse_id,999);
+    assert.equal(legacy.prepare('SELECT count(*) as n FROM citizen_parents').get().n,0);
+    legacy.close();
+  });
+  reset();
+  test('tier thresholds',()=>{ for(const [days,eff] of [[0,.9],[4,.9],[5,1],[14,1],[15,1.05],[29,1.05],[30,1.1],[59,1.1],[60,1.15],[10000,1.15]]) assert.equal(tradeLevel(days).efficiency,eff); });
+  test('disabled leaves output unchanged',()=>{
+    const state=snapshot(); const adjusted=withWorkforce(state.buildings,state.citizens,false);
+    assert.deepEqual(calculateDailyRates(adjusted,8),calculateDailyRates(state.buildings,8));
+    assert.equal(simulateTime(state,'1492-01-04').citizens[0].fishingDays,4);
+  });
+  database.update(city).set({professionsEnabled:1}).run();
+  test('worker bonuses do not change wages or notable contribution',()=>{
+    const state=snapshot();const fish=withWorkforce(state.buildings,state.citizens,true).find(b=>b.id==='fishery');
+    assert.equal(fish.workers,1); assert.equal(fish.notableWorkers,1);assert.equal(fish.effectiveWorkers,.9);
+    const rates=calculateDailyRates([fish],0);assert.equal(rates.wages,1);assert.equal(rates.foodFromWorkers,5.7);
+  });
+  test('every efficiency tier scales only the individual output',()=>{
+    const state=snapshot();
+    for (const [days,multiplier] of [[0,.9],[5,1],[15,1.05],[30,1.1],[60,1.15]]) {
+      state.citizens[0].fishingDays=days;
+      const fish=withWorkforce(state.buildings,state.citizens,true).find(b=>b.id==='fishery');
+      const rates=calculateDailyRates([fish],0);
+      assert.equal(rates.foodFromWorkers,Math.round((3*multiplier+3)*10000)/10000);
+      assert.equal(rates.wages,1);
+    }
+  });
+  test('advance crosses tiers after a day of work; absent, injured, child, elder, draft and notable gain no XP',()=>{
+    const result=simulateTime(snapshot(),'1492-01-03');
+    assert.equal(result.citizens.find(c=>c.id===1).fishingDays,6); assert.equal(result.citizens.find(c=>c.id===2).woodcuttingDays,16);
+    assert.equal(result.citizens.find(c=>c.id===3).constructionDays,29);
+    for(const c of result.citizens.filter(c=>c.id>=4)) assert.equal(c.fishingDays,0);
+  });
+  test('guard duty trains at barracks and pauses when unable to serve',()=>{
+    const state=snapshot();
+    const result=simulateTime(state,'1492-01-03');
+    assert.equal(result.citizens.find(c=>c.id===10).guardDays,6);
+    assert.equal(withWorkforce(state.buildings,state.citizens,true).find(b=>b.id==='barracks').effectiveWorkers,.9);
+    for (const change of [{status:'injured'},{away:1},{draft:1},{age:13},{age:65},{role:'notable'}]) {
+      const altered=structuredClone(state);Object.assign(altered.citizens.find(c=>c.id===10),change);
+      assert.equal(simulateTime(altered,'1492-01-03').citizens.find(c=>c.id===10).guardDays,4);
+    }
+    state.buildings.find(b=>b.id==='barracks').level='ruined';
+    assert.equal(simulateTime(state,'1492-01-03').citizens.find(c=>c.id===10).guardDays,4);
+    state.buildings.find(b=>b.id==='barracks').level='level_1';state.city.professionsEnabled=0;
+    assert.equal(simulateTime(state,'1492-01-03').citizens.find(c=>c.id===10).guardDays,4);
+  });
+  test('long advance equals daily advances',()=>{
+    const initial=snapshot();const long=simulateTime(initial,'1492-01-21');let state=initial;
+    for(let i=2;i<=21;i++){const result=simulateTime(state,`1492-01-${String(i).padStart(2,'0')}`);state={city:result.city,buildings:result.buildings,citizens:result.citizens};}
+    assert.deepEqual(long.city,state.city);assert.deepEqual(long.citizens,state.citizens);
+  });
+  database.update(buildings).set({upgradeEndDate:'1492-01-03',upgradePrevLevel:'level_1'}).where(eq(buildings.id,'tavern')).run();
+  test('builders train only while building and completion enables subsequent production',()=>{
+    const result=simulateTime(snapshot(),'1492-01-06');assert.equal(result.citizens.find(c=>c.id===3).constructionDays,31);
+    assert.equal(result.completed.length,1);assert.equal(result.completed[0].date,'1492-01-03');assert.equal(result.buildings.find(b=>b.id==='tavern').level,'level_2');
+  });
+  test('hidden and ruined workplaces never train',()=>{
+    const state=snapshot();state.city.hiddenBuildings='["fishery"]';state.buildings.find(b=>b.id==='lumberyard').level='ruined';
+    const result=simulateTime(state,'1492-01-10');assert.equal(result.citizens[0].fishingDays,3);assert.equal(result.citizens[1].woodcuttingDays,13);
+  });
+  test('rewinding and replaying dates cannot farm experience',()=>{
+    const first=simulateTime(snapshot(),'1492-01-10');const rewind=simulateTime(first,'1492-01-01');const replay=simulateTime(rewind,'1492-01-10');
+    assert.deepEqual(first.citizens,replay.citizens);assert.equal(replay.city.experienceThroughDate,'1492-01-10');
+  });
+  const c=snapshot().citizens[0]; const expected=experienceOf(c);const experience={constructionDays:18,fishingDays:5,woodcuttingDays:0,guardDays:0};
+  dm=false;await expectStatus(await experienceRoute.PATCH(request('/api/admin/citizens/1/experience',{experience,expectedExperience:expected}),{params:Promise.resolve({id:'1'})}),401);dm=true;
+  await expectStatus(await experienceRoute.PATCH(request('/api/admin/citizens/1/experience',{experience:{...experience,fishingDays:-1},expectedExperience:expected}),{params:Promise.resolve({id:'1'})}),400);
+  await expectStatus(await experienceRoute.PATCH(request('/api/admin/citizens/1/experience',{experience:{...experience,fishingDays:1.5},expectedExperience:expected}),{params:Promise.resolve({id:'1'})}),400);
+  await expectStatus(await experienceRoute.PATCH(request('/api/admin/citizens/1/experience',{experience,expectedExperience:expected}),{params:Promise.resolve({id:'999'})}),404);
+  await expectStatus(await experienceRoute.PATCH(request('/api/admin/citizens/1/experience',{experience,expectedExperience:expected}),{params:Promise.resolve({id:'1'})}),200);
+  await expectStatus(await experienceRoute.PATCH(request('/api/admin/citizens/1/experience',{experience,expectedExperience:expected}),{params:Promise.resolve({id:'1'})}),409);
+  assert(database.select().from(townRecords).all().some(r=>r.description.includes('DM adjusted experience')));
+  database.update(citizens).set({status:'injured'}).where(eq(citizens.id,1)).run();
+  await expectStatus(await experienceRoute.PATCH(request('/api/admin/citizens/1/experience',{experience:{...experience,constructionDays:30},expectedExperience:experience}),{params:Promise.resolve({id:'1'})}),200);
+  await expectStatus(await settingsRoute.PATCH(request('/api/admin/settings',{professionsEnabled:false})),200);
+  assert.equal(snapshot().city.professionsEnabled,0);
+  await expectStatus(await settingsRoute.PATCH(request('/api/admin/settings',{professionsEnabled:'yes'})),400);
+  await expectStatus(await settingsRoute.PATCH(request('/api/admin/settings',{professionsEnabled:true})),200);
+  assert.equal(snapshot().city.experienceThroughDate,'1492-01-01');
+  const preview=await (await timeRoute.GET(new NextRequest('http://localhost/api/admin/time?newDate=1492-01-06'))).json();
+  const before=JSON.stringify(snapshot());
+  await timeRoute.GET(new NextRequest('http://localhost/api/admin/time?newDate=1492-01-06'));assert.equal(JSON.stringify(snapshot()),before);
+  const advanced=await (await timeRoute.POST(new NextRequest('http://localhost/api/admin/time',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({newDate:'1492-01-06'})}))).json();
+  for(const field of ['gold','materials','food','days']) assert.equal(advanced[field],preview[field]);checks++;
+  await expectStatus(await timeRoute.GET(new NextRequest('http://localhost/api/admin/time?newDate=1492-02-31')),400);
+  dm=false;
+  const publicRecords=await (await recordsRoute.GET()).json();
+  assert(!publicRecords.records.some(r=>r.type==='experience'));checks++;
+  await expectStatus(await settingsRoute.PATCH(request('/api/admin/settings',{professionsEnabled:true})),401);
+  await expectStatus(await timeRoute.GET(new NextRequest('http://localhost/api/admin/time?newDate=1492-01-07')),401);
+  reset();
+  const getFamily=async(id)=>(await familyRoute.GET(new NextRequest('http://localhost/api/admin/citizens/'+id+'/relationships'),{params:Promise.resolve({id:String(id)})})).json();
+  async function saveFamily(id,changes,status=200,revisionOverride) {
+    const current=await getFamily(id);
+    return expectStatus(await familyRoute.PATCH(request('/api/admin/citizens/'+id+'/relationships',{family:{...current.family,...changes},revision:revisionOverride??current.revision}),{params:Promise.resolve({id:String(id)})}),status);
+  }
+  await saveFamily(1,{spouseId:2});
+  assert.equal((await getFamily(2)).family.spouseId,1);
+  await saveFamily(3,{spouseId:2},409);
+  await saveFamily(1,{spouseId:1},400);
+  await saveFamily(2,{spouseId:null});assert.equal((await getFamily(1)).family.spouseId,null);
+  await saveFamily(1,{spouseId:2});await saveFamily(1,{spouseId:3});assert.equal((await getFamily(2)).family.spouseId,null);assert.equal((await getFamily(3)).family.spouseId,1);
+  const stale=(await getFamily(1)).revision;await saveFamily(3,{spouseId:null});await saveFamily(1,{spouseId:2},409,stale);
+  await saveFamily(1,{childIds:[2,3]});
+  assert.deepEqual((await getFamily(2)).family.parentIds,[1]);
+  await saveFamily(2,{parentIds:[1,4]});await saveFamily(3,{parentIds:[1,4]});
+  const familyCitizens=snapshot().citizens;
+  let parentage=database.select().from(citizenParents).all();
+  assert.equal(relativesFor(2,familyCitizens,parentage,true).filter(r=>r.relationship==='sibling'&&r.id===3).length,1);checks++;
+  await saveFamily(1,{parentIds:[2]},400);
+  await saveFamily(1,{parentIds:[1]},400);
+  await saveFamily(1,{parentIds:[999]},400);
+  await saveFamily(1,{parentIds:[4,4]},400);
+  assert.deepEqual((await getFamily(1)).family.childIds,[2,3]);
+  await saveFamily(1,{spouseId:5});
+  const familyBefore=database.select().from(citizenParents).all();
+  await expectStatus(await citizenRoute.DELETE(new NextRequest('http://localhost/api/admin/citizens/1',{method:'DELETE'}),{params:Promise.resolve({id:'1'})}),200);
+  assert.equal((await getFamily(5)).family.spouseId,null);
+  parentage=database.select().from(citizenParents).all();
+  assert(!parentage.some(r=>r.parentId===1||r.childId===1));assert(parentage.some(r=>r.parentId===4&&r.childId===2));
+  assert(familyBefore.length>parentage.length);
+  // Public profiles must not disclose draft parents, implied siblings via hidden parents, or concealed names.
+  const visible=snapshot().citizens.filter(c=>!c.draft);
+  const hiddenLinks=[{parentId:8,childId:2},{parentId:8,childId:9}];
+  assert.equal(relativesFor(2,visible,hiddenLinks,false).length,0);
+  const publicPeople=visible.map(c=>c.id===3?{...c,concealed:1}:c);
+  const concealedParent=relativesFor(2,publicPeople,[{parentId:3,childId:2}],false)[0];
+  assert.equal(concealedParent.name,'???');assert.equal(concealedParent.label,'Parent');
+  assert.equal(relativesFor(3,publicPeople,[{parentId:3,childId:2}],false).length,0);checks++;
+  dm=false;
+  await expectStatus(await familyRoute.GET(new NextRequest('http://localhost/api/admin/citizens/2/relationships'),{params:Promise.resolve({id:'2'})}),401);
+  await expectStatus(await familyRoute.PATCH(request('/api/admin/citizens/2/relationships',{family:{spouseId:null,parentIds:[],childIds:[]},revision:''}),{params:Promise.resolve({id:'2'})}),401);
+  const records=await(await recordsRoute.GET()).json();assert(!records.records.some(r=>r.type==='relationships'));checks++;
+  const React=require('react');const {renderToStaticMarkup}=require('react-dom/server');
+  const Profile=require('../components/hud/CitizenProfile.tsx').default;
+  const html=renderToStaticMarkup(React.createElement(Profile,{citizen:{...snapshot().citizens.find(c=>c.id===2),buildingName:null,spouseName:null,relatives:[]},isDm:true,professionsEnabled:true,constructionName:null,workplaceAvailable:true,onClose:()=>{},onViewCitizen:()=>{}}));
+  assert(!html.includes('Edit experience'));assert(!html.includes('Edit relationships'));assert(!html.includes('<form'));assert(html.includes('Guard duty'));assert(html.includes('Trade proficiency radar'));assert(html.includes('Centre is 90 percent'));checks++;
+  const notable=snapshot().citizens.find(c=>c.id===4);
+  dm=true;
+  await expectStatus(await experienceRoute.PATCH(request('/api/admin/citizens/4/experience',{experience:experienceOf(notable),expectedExperience:experienceOf(notable)}),{params:Promise.resolve({id:'4'})}),400);
+  const notableHtml=renderToStaticMarkup(React.createElement(Profile,{citizen:{...notable,buildingName:null,spouseName:null,relatives:[]},isDm:true,professionsEnabled:true,constructionName:null,workplaceAvailable:true,onClose:()=>{},onViewCitizen:()=>{}}));
+  assert(!notableHtml.includes('Trades &amp; experience'));assert(!notableHtml.includes('Guard duty'));assert(!notableHtml.includes('Trade proficiency radar'));assert(notableHtml.includes('Family &amp; connections'));checks++;
+  reset();database.update(city).set({professionsEnabled:1}).run();
+  test('unpractised skill loses one experience day per seven consecutive inactive days',()=>{
+    const state=snapshot();const worker=state.citizens.find(c=>c.id===2);worker.buildingId=null;worker.woodcuttingDays=5;
+    const six=simulateTime(state,'1492-01-07').citizens.find(c=>c.id===2);assert.equal(six.woodcuttingDays,5);assert.equal(six.woodcuttingIdleDays,6);
+    const seven=simulateTime(state,'1492-01-08').citizens.find(c=>c.id===2);assert.equal(seven.woodcuttingDays,4);assert.equal(seven.woodcuttingIdleDays,0);assert.equal(tradeLevel(seven.woodcuttingDays).name,'Novice');
+    const fourteen=simulateTime(state,'1492-01-15').citizens.find(c=>c.id===2);assert.equal(fourteen.woodcuttingDays,3);
+  });
+  test('practice resets its inactivity counter while other trades continue to decay',()=>{
+    const state=snapshot();const worker=state.citizens.find(c=>c.id===1);worker.fishingDays=5;worker.fishingIdleDays=6;worker.constructionDays=10;worker.constructionIdleDays=6;
+    const result=simulateTime(state,'1492-01-02').citizens.find(c=>c.id===1);
+    assert.equal(result.fishingDays,6);assert.equal(result.fishingIdleDays,0);assert.equal(result.constructionDays,9);assert.equal(result.constructionIdleDays,0);
+  });
+  test('decay pauses when disabled and preserves deceased, draft and notable records',()=>{
+    for (const change of [{status:'dead'},{draft:1},{role:'notable'}]) {
+      const state=snapshot();const worker=state.citizens.find(c=>c.id===2);Object.assign(worker,change,{buildingId:null,woodcuttingDays:10,woodcuttingIdleDays:6});
+      const result=simulateTime(state,'1492-01-20').citizens.find(c=>c.id===2);assert.equal(result.woodcuttingDays,10);assert.equal(result.woodcuttingIdleDays,6);
+    }
+    const state=snapshot();state.city.professionsEnabled=0;state.citizens[0].constructionDays=10;state.citizens[0].constructionIdleDays=6;
+    const result=simulateTime(state,'1492-01-20');assert.equal(result.citizens[0].constructionDays,10);assert.equal(result.citizens[0].constructionIdleDays,6);
+  });
+  test('decay never makes experience negative and injury or absence counts as inactivity',()=>{
+    for (const change of [{status:'injured'},{away:1}]) {
+      const state=snapshot();const worker=state.citizens.find(c=>c.id===1);Object.assign(worker,change,{fishingDays:1,fishingIdleDays:6});
+      const result=simulateTime(state,'1492-01-20').citizens.find(c=>c.id===1);assert.equal(result.fishingDays,0);assert.equal(result.fishingIdleDays,0);
+    }
+  });
+  database.update(citizens).set({buildingId:null,woodcuttingDays:5}).where(eq(citizens.id,2)).run();
+  async function advance(newDate) { return timeRoute.POST(new NextRequest('http://localhost/api/admin/time',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({newDate})})); }
+  dm=true;await expectStatus(await advance('1492-01-07'),200);
+  assert.equal(snapshot().citizens.find(c=>c.id===2).woodcuttingIdleDays,6);
+  const decayPreview=await(await timeRoute.GET(new NextRequest('http://localhost/api/admin/time?newDate=1492-01-08'))).json();
+  const decayAdvance=await(await advance('1492-01-08')).json();for(const field of ['food','gold','materials'])assert.equal(decayAdvance[field],decayPreview[field]);checks++;
+  const decayed=snapshot().citizens.find(c=>c.id===2);assert.equal(decayed.woodcuttingDays,4);assert.equal(decayed.woodcuttingIdleDays,0);
+  assert(database.select().from(townRecords).all().some(r=>r.type==='experience'&&r.description.includes('is now Novice in Woodcutting')));
+  database.update(citizens).set({woodcuttingIdleDays:6,fishingDays:5,fishingIdleDays:4}).where(eq(citizens.id,2)).run();
+  const beforeEdit=snapshot().citizens.find(c=>c.id===2);
+  await expectStatus(await experienceRoute.PATCH(request('/api/admin/citizens/2/experience',{experience:{...experienceOf(beforeEdit),woodcuttingDays:15},expectedExperience:experienceOf(beforeEdit)}),{params:Promise.resolve({id:'2'})}),200);
+  const afterEdit=snapshot().citizens.find(c=>c.id===2);assert.equal(afterEdit.woodcuttingIdleDays,0);assert.equal(afterEdit.fishingIdleDays,4);
+  assert(events>0);
+  console.log(`Passed ${checks} trade, skill decay, guard duty, family, admin permission, and profile checks.`);
+  sql.close();
+})().catch(error=>{console.error(error);process.exitCode=1;});

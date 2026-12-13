@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isDmAuthenticated } from "@/lib/auth";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { city } from "@/lib/schema";
+import { city, townRecords } from "@/lib/schema";
 import { emitCityUpdate } from "@/lib/sse";
 import { sanitizeMusicFilename } from "@/lib/music";
 
 export async function GET() {
+  if (!await isDmAuthenticated()) return NextResponse.json({ error: "Unauthorised" }, { status: 401 });
   const row = db.select({
     playerPassword:     city.playerPassword,
     hiddenBuildings:    city.hiddenBuildings,
@@ -15,6 +17,7 @@ export async function GET() {
     musicTrack:         city.musicTrack,
     nightMode:          city.nightMode,
     locked:             city.locked,
+    professionsEnabled: city.professionsEnabled,
   }).from(city).where(eq(city.id, 1)).get();
 
   return NextResponse.json({
@@ -26,10 +29,12 @@ export async function GET() {
     musicTrack:         row?.musicTrack ?? null,
     nightMode:          (row?.nightMode ?? 0) === 1,
     locked:             (row?.locked ?? 0) === 1,
+    professionsEnabled: row?.professionsEnabled === 1,
   });
 }
 
 export async function PATCH(req: NextRequest) {
+  if (!await isDmAuthenticated()) return NextResponse.json({ error: "Unauthorised" }, { status: 401 });
   const body = (await req.json()) as {
     playerPassword?:     string;
     hiddenBuildings?:    string[];
@@ -39,9 +44,14 @@ export async function PATCH(req: NextRequest) {
     musicTrack?:         string | null;
     nightMode?:          boolean;
     locked?:             boolean;
+    professionsEnabled?: boolean;
   };
 
   const update: Record<string, unknown> = {};
+  if (body.professionsEnabled !== undefined) {
+    if (typeof body.professionsEnabled !== "boolean") return NextResponse.json({ error: "Invalid professions setting" }, { status: 400 });
+    update.professionsEnabled = body.professionsEnabled ? 1 : 0;
+  }
 
   if (body.playerPassword !== undefined) {
     update.playerPassword = body.playerPassword.trim() || null;
@@ -79,8 +89,14 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: "Nothing to update." }, { status: 400 });
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  db.update(city).set(update as any).where(eq(city.id, 1)).run();
+  db.transaction((tx) => {
+    const current = tx.select().from(city).where(eq(city.id, 1)).get()!;
+    if (body.professionsEnabled === true) update.experienceThroughDate = [current.currentDate, current.experienceThroughDate ?? ""].sort().at(-1);
+    tx.update(city).set(update).where(eq(city.id, 1)).run();
+    if (body.professionsEnabled !== undefined && current.professionsEnabled !== update.professionsEnabled) {
+      tx.insert(townRecords).values({ gameDate: current.currentDate, realTs: new Date().toISOString(), type: "population", description: `DM ${body.professionsEnabled ? "enabled" : "disabled"} citizen trades and experience progression.` }).run();
+    }
+  });
 
   emitCityUpdate();
   return NextResponse.json({ ok: true });

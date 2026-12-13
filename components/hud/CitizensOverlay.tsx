@@ -1,10 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useCityUpdate, usePortraitUrl } from "@/lib/sseClient";
 import { useIsMobile } from "@/lib/useMediaQuery";
-import type { CitizenWithDetails } from "@/lib/types";
-import { citizenTypeLabel } from "@/lib/names";
+import type { CitizenAssignmentOptions, CitizenWithDetails } from "@/lib/types";
+import { canWork, citizenTypeLabel } from "@/lib/names";
+import CitizenProfile from "./CitizenProfile";
+import CitizenStatusBadge from "./CitizenStatusBadge";
+import { tradeForBuilding, tradeLevel } from "@/lib/trades";
+import { ContactRound, ArrowRightLeft, Check, MapPin, MoreHorizontal, Unlink, X } from "lucide-react";
 
 /* ─── Types ──────────────────────────────────────────────────────── */
 
@@ -44,8 +48,8 @@ const FILTERS: { key: FilterKey; label: string }[] = [
 function applyFilter(citizens: CitizenWithDetails[], filter: FilterKey): CitizenWithDetails[] {
   switch (filter) {
     case "notable":  return citizens.filter((c) => c.role === "notable" && c.status !== "dead");
-    case "working":  return citizens.filter((c) => !!c.buildingId && c.status === "healthy" && c.role === "citizen" && !c.away);
-    case "idle":     return citizens.filter((c) => !c.buildingId && c.status === "healthy" && c.role === "citizen" && c.age >= 14 && c.age < 65 && !c.away);
+    case "working":  return citizens.filter((c) => !!c.buildingId && canWork(c));
+    case "idle":     return citizens.filter((c) => !c.buildingId && canWork(c));
     case "children": return citizens.filter((c) => c.age < 14 && c.status !== "dead");
     case "injured":  return citizens.filter((c) => c.status === "injured");
     case "away":     return citizens.filter((c) => c.away === 1 && c.status !== "dead");
@@ -64,7 +68,7 @@ function getAssignment(citizen: CitizenWithDetails): string {
   if (citizen.buildingName) return `At ${citizen.buildingName}`;
   if (citizen.role === "homemaker") return "Home";
   if (citizen.age < 14) return "At play";
-  if (citizen.age >= 65) return "Retired";
+  if (citizenTypeLabel(citizen) === "Elder") return "Retired";
   return "Unassigned";
 }
 
@@ -104,7 +108,7 @@ const GOLD       = "#8b6a20";
 const BORDER     = "rgba(139,106,48,0.25)";
 const PARCHMENT  = "radial-gradient(ellipse at 50% 0%, #faf2d4 0%, #f2e2a8 40%, #e8d490 100%)";
 
-const COLS = "1fr auto auto auto";
+const COLS = "minmax(0, 1fr) minmax(0, 150px) 80px minmax(0, 160px) 28px";
 
 /* ─── Sub-components ─────────────────────────────────────────────── */
 
@@ -210,6 +214,8 @@ function TypeBadge({ label }: { label: string }) {
 
   return (
     <span style={{
+      maxWidth: "100%",
+      overflowWrap: "anywhere",
       fontSize: "9px",
       fontWeight: 700,
       fontFamily: "var(--font-cinzel), serif",
@@ -220,37 +226,13 @@ function TypeBadge({ label }: { label: string }) {
       border: `1px solid ${isNotable ? "rgba(139,106,32,0.35)" : BORDER}`,
       padding: "2px 7px",
       borderRadius: "2px",
-      whiteSpace: "nowrap",
+      whiteSpace: "normal",
     }}>
       {label}
     </span>
   );
 }
 
-function StatusBadge({ status, away }: { status: string; away?: number }) {
-  const cfg =
-    away                 ? { label: "Away",    color: "#4a6a9a", bg: "rgba(74,106,154,0.10)",  border: "rgba(74,106,154,0.30)"  } :
-    status === "healthy" ? { label: "Healthy", color: "#3a7a3a", bg: "rgba(58,122,58,0.10)",   border: "rgba(58,122,58,0.30)"   } :
-    status === "injured" ? { label: "Injured", color: "#8b3020", bg: "rgba(139,48,32,0.10)",   border: "rgba(139,48,32,0.30)"   } :
-                           { label: "Deceased", color: "#555",   bg: "rgba(80,70,60,0.10)",    border: "rgba(80,70,60,0.30)"    };
-  return (
-    <span style={{
-      fontSize: "9px",
-      fontWeight: 700,
-      fontFamily: "var(--font-cinzel), serif",
-      textTransform: "uppercase",
-      letterSpacing: "0.09em",
-      color: cfg.color,
-      background: cfg.bg,
-      border: `1px solid ${cfg.border}`,
-      padding: "2px 7px",
-      borderRadius: "2px",
-      whiteSpace: "nowrap",
-    }}>
-      {cfg.label}
-    </span>
-  );
-}
 
 function CitizenPortrait({ citizen, size = 44, concealed = false }: { citizen: CitizenWithDetails; size?: number; concealed?: boolean }) {
   const [err, setErr] = useState(false);
@@ -323,7 +305,118 @@ function SortHeader({
   );
 }
 
-function CitizenRow({ citizen, index, compact = false }: { citizen: CitizenWithDetails; index: number; compact?: boolean }) {
+function CitizenActions({ citizen, disabledReason, saving, onChangeLocation, onUnassign, onViewProfile }: {
+  citizen: CitizenWithDetails;
+  disabledReason: string | null;
+  saving: boolean;
+  onChangeLocation: () => void;
+  onUnassign: () => void;
+  onViewProfile: () => void;
+}) {
+  const menuRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const [position, setPosition] = useState({ top: 0, left: 0 });
+  const name = citizen.concealed ? "concealed citizen" : `${citizen.firstName} ${citizen.lastName}`;
+
+  useEffect(() => {
+    if (!open) return;
+    const dismiss = () => menuRef.current?.hidePopover();
+    window.addEventListener("scroll", dismiss, true);
+    window.addEventListener("resize", dismiss);
+    return () => {
+      window.removeEventListener("scroll", dismiss, true);
+      window.removeEventListener("resize", dismiss);
+    };
+  }, [open]);
+
+  function showMenu() {
+    const trigger = triggerRef.current;
+    const menu = menuRef.current;
+    if (!trigger || !menu) return;
+    if (open) { menu.hidePopover(); return; }
+    const rect = trigger.getBoundingClientRect();
+    setPosition({
+      left: Math.max(12, Math.min(rect.right - 248, window.innerWidth - 260)),
+      top: rect.bottom + 170 > window.innerHeight ? Math.max(12, rect.top - 170) : rect.bottom + 5,
+    });
+    menu.showPopover();
+    (menu.querySelector<HTMLButtonElement>("button:not(:disabled)") ?? menu).focus();
+  }
+
+  function run(action: () => void) {
+    menuRef.current?.hidePopover();
+    triggerRef.current?.focus();
+    action();
+  }
+
+  return (
+    <div style={{ display: "flex", justifyContent: "flex-end" }}>
+      <button
+        ref={triggerRef}
+        type="button"
+        className="citizen-actions-trigger"
+        aria-label={`Actions for ${name}`}
+        aria-haspopup="menu"
+        aria-controls={`citizen-actions-${citizen.id}`}
+        aria-expanded={open}
+        onClick={showMenu}
+      >
+        <MoreHorizontal size={18} />
+      </button>
+      <div
+        ref={menuRef}
+        id={`citizen-actions-${citizen.id}`}
+        popover="auto"
+        role="menu"
+        aria-label={`Actions for ${name}`}
+        tabIndex={-1}
+        className="citizen-actions-menu"
+        style={position}
+        onToggle={(event) => setOpen(event.newState === "open")}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            menuRef.current?.hidePopover();
+            triggerRef.current?.focus();
+          } else if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+            event.preventDefault();
+            const items = Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? []);
+            const current = items.indexOf(document.activeElement as HTMLButtonElement);
+            const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 :
+              (current + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+            items[next]?.focus();
+          }
+        }}
+      >
+        <div className="citizen-actions-title">{citizen.concealed ? "???" : `${citizen.firstName} ${citizen.lastName}`}</div>
+        <button type="button" role="menuitem" onClick={() => run(onViewProfile)}><ContactRound size={14} /> View profile</button>
+        <button type="button" role="menuitem" disabled={saving || !!disabledReason} onClick={() => run(onChangeLocation)}>
+          <ArrowRightLeft size={14} /> {citizen.buildingId ? "Change workplace" : "Assign workplace"}
+        </button>
+        {canWork(citizen) && citizen.buildingId && (
+          <button type="button" role="menuitem" disabled={saving || !!disabledReason} onClick={() => run(onUnassign)}>
+            <Unlink size={14} /> Unassign from workplace
+          </button>
+        )}
+        {disabledReason && <p className="citizen-actions-reason">{disabledReason}</p>}
+        {saving && <p className="citizen-actions-reason" role="status">Saving…</p>}
+      </div>
+    </div>
+  );
+}
+
+function CitizenRow({ citizen, index, compact = false, actionDisabledReason, saving, onChangeLocation, onUnassign, onViewProfile }: {
+  citizen: CitizenWithDetails;
+  index: number;
+  compact?: boolean;
+  actionDisabledReason: string | null;
+  saving: boolean;
+  onChangeLocation: () => void;
+  onUnassign: () => void;
+  onViewProfile: () => void;
+}) {
   const isConcealed = citizen.concealed === 1;
   const isAway      = citizen.away === 1;
   const isNotable   = citizen.role === "notable";
@@ -356,6 +449,7 @@ function CitizenRow({ citizen, index, compact = false }: { citizen: CitizenWithD
 
   const assignment = getAssignment(citizen);
   const portraitSize = 36;
+  const actions = <CitizenActions citizen={citizen} disabledReason={actionDisabledReason} saving={saving} onChangeLocation={onChangeLocation} onUnassign={onUnassign} onViewProfile={onViewProfile} />;
 
   if (compact) {
     // Mobile layout: portrait + stacked text. Name on top (truncates),
@@ -373,7 +467,8 @@ function CitizenRow({ citizen, index, compact = false }: { citizen: CitizenWithD
       >
         <CitizenPortrait citizen={citizen} size={portraitSize} concealed={isConcealed} />
         <div style={{ minWidth: 0, flex: 1 }}>
-          <div style={{
+          <button type="button" className="citizen-name-button" onClick={onViewProfile} style={{
+            display: "block", width: "100%", textAlign: "left",
             fontWeight: 700,
             fontSize: 14,
             color: nameColor,
@@ -386,7 +481,7 @@ function CitizenRow({ citizen, index, compact = false }: { citizen: CitizenWithD
             {isNotable && !isConcealed && (
               <span style={{ marginLeft: 6, fontSize: 9, color: GOLD, verticalAlign: "middle", opacity: 0.8 }}>✦</span>
             )}
-          </div>
+          </button>
           <div style={{ fontSize: 11, color: INK_MUTED, marginTop: 1, lineHeight: 1.1 }}>
             {isConcealed ? "??? · ?? yrs" : `${citizen.race} · ${citizen.age} yrs`}
             {!isConcealed && citizen.spouseName && (
@@ -395,12 +490,11 @@ function CitizenRow({ citizen, index, compact = false }: { citizen: CitizenWithD
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 5, alignItems: "center" }}>
             <TypeBadge label={typeLabel} />
-            <StatusBadge status={citizen.status} away={citizen.away} />
-            <span style={{ fontSize: 10, color: INK_MUTED, fontStyle: "italic" }}>
-              {assignment}
-            </span>
+            <CitizenStatusBadge status={citizen.status} away={citizen.away} />
+            <span className="citizen-location-label">{assignment}</span>
           </div>
         </div>
+        {actions}
       </div>
     );
   }
@@ -422,7 +516,8 @@ function CitizenRow({ citizen, index, compact = false }: { citizen: CitizenWithD
       <div style={{ minWidth: 0, display: "flex", alignItems: "center", gap: "10px" }}>
         <CitizenPortrait citizen={citizen} size={portraitSize} concealed={isConcealed} />
         <div style={{ minWidth: 0, flex: 1 }}>
-          <div style={{
+          <button type="button" className="citizen-name-button" onClick={onViewProfile} style={{
+            display: "block", width: "100%", textAlign: "left",
             fontWeight: 700,
             fontSize: "14px",
             color: nameColor,
@@ -437,7 +532,7 @@ function CitizenRow({ citizen, index, compact = false }: { citizen: CitizenWithD
                 ✦
               </span>
             )}
-          </div>
+          </button>
           <div style={{ fontSize: "11px", color: INK_MUTED, marginTop: "1px", lineHeight: 1 }}>
             {isConcealed ? "??? · ?? yrs" : `${citizen.race} · ${citizen.age} yrs`}
             {!isConcealed && citizen.spouseName && (
@@ -450,22 +545,108 @@ function CitizenRow({ citizen, index, compact = false }: { citizen: CitizenWithD
       </div>
 
       {/* Col 2: type badge */}
-      <div style={{ display: "flex", alignItems: "center" }}>
+      <div style={{ minWidth: 0, display: "flex", alignItems: "center" }}>
         <TypeBadge label={typeLabel} />
       </div>
 
       {/* Col 3: status badge */}
       <div style={{ display: "flex", alignItems: "center" }}>
-        <StatusBadge status={citizen.status} away={citizen.away} />
+        <CitizenStatusBadge status={citizen.status} away={citizen.away} />
       </div>
 
       {/* Col 4: location */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end" }}>
-        <span style={{ fontSize: "10px", color: INK_MUTED, whiteSpace: "nowrap", fontStyle: "italic" }}>
-          {assignment}
-        </span>
+      <div style={{ minWidth: 0, display: "flex", alignItems: "center", justifyContent: "flex-end" }}>
+        <span className="citizen-location-label">{assignment}</span>
       </div>
+      {actions}
     </div>
+  );
+}
+
+function WorkLocationPicker({ citizen, assignment, lockReason, saving, error, onClose, onAssign, professionsEnabled }: {
+  citizen: CitizenWithDetails;
+  assignment: CitizenAssignmentOptions;
+  lockReason: string | null;
+  saving: boolean;
+  error: string | null;
+  onClose: () => void;
+  onAssign: (buildingId: string | null) => void;
+  professionsEnabled: boolean;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    dialog?.showModal();
+    return () => dialog?.close();
+  }, []);
+
+  const options = [
+    ...assignment.locations.map((location) => ({
+      id: location.id as string | null,
+      name: location.name,
+      detail: location.unavailableReason ?? `${location.workers} of ${location.capacity} positions filled${(() => { const trade = tradeForBuilding(location.id); return trade ? ` · ${tradeLevel(citizen[trade.field]).name} ${Math.round(tradeLevel(citizen[trade.field]).efficiency * 100)}%${professionsEnabled ? "" : " when enabled"}` : ""; })()}`,
+      available: location.capacity - location.workers,
+      blocked: !!location.unavailableReason || location.workers >= location.capacity,
+    })),
+    { id: null, name: "Unassigned", detail: "Release from the current workplace", available: 0, blocked: false },
+  ];
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className="citizen-location-dialog"
+      aria-labelledby="citizen-location-title"
+      onCancel={(event) => { event.preventDefault(); onClose(); }}
+      onClick={(event) => {
+        event.stopPropagation();
+        if (event.target === event.currentTarget) {
+          const rect = event.currentTarget.getBoundingClientRect();
+          if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) onClose();
+        }
+      }}
+    >
+      <header style={{ padding: "22px 24px 18px", borderBottom: `1px solid ${BORDER}` }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+          <h2 id="citizen-location-title" style={{ fontFamily: "var(--font-cinzel), serif", fontSize: 15, color: INK, margin: 0 }}>Choose a workplace</h2>
+          <button type="button" className="citizen-location-close" aria-label="Close location picker" onClick={onClose}><X size={18} /></button>
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <CitizenPortrait citizen={citizen} size={40} />
+          <div>
+            <div style={{ fontSize: 17, fontWeight: 700, color: INK }}>{citizen.firstName} {citizen.lastName}</div>
+            <div style={{ fontSize: 12, color: INK_MUTED }}>Currently: {citizen.buildingName ?? "Unassigned"}</div>
+          </div>
+        </div>
+      </header>
+      <div style={{ padding: "10px 12px", display: "grid", gap: 4 }}>
+        {options.map((option) => {
+          const current = citizen.buildingId === option.id;
+          const disabled = saving || !!lockReason || option.blocked || current;
+          return (
+            <button
+              key={option.id ?? "unassigned"}
+              type="button"
+              className="citizen-location-option"
+              data-current={current || undefined}
+              disabled={disabled}
+              onClick={() => onAssign(option.id)}
+            >
+              <span className="citizen-location-icon">{option.id ? <MapPin size={17} /> : <Unlink size={17} />}</span>
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <span style={{ display: "block", fontSize: 15, fontWeight: 700 }}>{option.name}</span>
+                <span style={{ display: "block", fontSize: 11, color: INK_MUTED, marginTop: 2 }}>{option.detail}</span>
+              </span>
+              <span style={{ fontSize: 11, display: "flex", alignItems: "center", gap: 5, flexShrink: 0 }}>
+                {current ? <><Check size={14} /> Current</> : option.blocked ? (option.available <= 0 ? "Full" : "Unavailable") : option.id ? `${option.available} free` : "Release"}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <footer aria-live="polite" style={{ borderTop: `1px solid ${BORDER}`, padding: "12px 24px", color: error ? "#8b3020" : INK_MUTED, fontSize: 11 }}>
+        {error ? <span role="alert">{error}</span> : lockReason ?? (saving ? "Moving citizen…" : "Select a workplace to move this citizen immediately.")}
+      </footer>
+    </dialog>
   );
 }
 
@@ -480,14 +661,28 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
   const [search, setSearch] = useState("");
   const [sortKey, setSortKey] = useState<SortKey>("name");
   const [sortDir, setSortDir] = useState<SortDir>("asc");
+  const [assignment, setAssignment] = useState<CitizenAssignmentOptions | null>(null);
+  const [savingId, setSavingId] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [profileId, setProfileId] = useState<number | null>(null);
+  const [professionsEnabled, setProfessionsEnabled] = useState(false);
+  const [isDm, setIsDm] = useState(false);
 
   /* Fetch */
   const load = useCallback(async () => {
     try {
       const r = await fetch("/api/citizens");
-      const d = (await r.json()) as { citizens: CitizenWithDetails[]; stats: CitizenStats };
+      if (!r.ok) throw new Error("Could not load citizens. Please try again.");
+      const d = (await r.json()) as { citizens: CitizenWithDetails[]; stats: CitizenStats; assignment: CitizenAssignmentOptions; professionsEnabled: boolean; isDm: boolean };
       setCitizens(d.citizens);
       setStats(d.stats);
+      setAssignment(d.assignment);
+      setProfessionsEnabled(d.professionsEnabled);
+      setIsDm(d.isDm);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not load citizens.");
     } finally {
       setLoading(false);
     }
@@ -496,12 +691,61 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
   useEffect(() => { load(); }, [load]);
   useCityUpdate(load);
 
+  async function assignCitizen(citizen: CitizenWithDetails, buildingId: string) {
+    if (!canWork(citizen)) return;
+    setSavingId(citizen.id);
+    setError(null);
+    setNotice(null);
+    try {
+      const response = await fetch("/api/citizens", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ citizenId: citizen.id, buildingId: buildingId || null }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "Could not change location.");
+      const location = assignment?.locations.find((b) => b.id === buildingId)?.name;
+      setNotice(`${citizen.firstName} ${citizen.lastName}: ${location ?? "Unassigned"}.`);
+      setEditingId(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not change location. Please try again.");
+    } finally {
+      await load();
+      setSavingId(null);
+    }
+  }
+
+  function assignmentLock(citizen: CitizenWithDetails) {
+    if (assignment?.locked) return "The city is locked by the DM.";
+    if (citizen.buildingId === "builders_guild" && assignment?.constructionName) {
+      return `Builders are locked while ${assignment.constructionName} is under construction.`;
+    }
+    return null;
+  }
+
+  function actionDisabledReason(citizen: CitizenWithDetails): string | null {
+    if (citizen.status === "dead") return "Deceased citizens cannot be assigned to work.";
+    if (citizen.role === "notable") return "Notable citizens are managed by the DM.";
+    if (citizen.away) return "This citizen is away from town.";
+    if (citizen.status === "injured") return "This citizen is recovering from injury.";
+    if (citizen.age < 14) return "This citizen is too young to work.";
+    if (citizenTypeLabel(citizen) === "Elder") return "This citizen is retired.";
+    if (!canWork(citizen)) return "This citizen cannot work.";
+    if (!assignment) return "Loading available workplaces…";
+    return assignmentLock(citizen);
+  }
+
+  const profileCitizen = citizens.find((c) => c.id === profileId);
+  const editingCitizen = citizens.find((c) => c.id === editingId && canWork(c));
+
   /* Escape key */
   useEffect(() => {
-    const handler = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && editingId === null && profileId === null && !document.querySelector("[popover]:popover-open")) onClose();
+    };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [onClose]);
+  }, [onClose, editingId, profileId]);
 
   function handleSort(key: SortKey) {
     if (sortKey === key) {
@@ -701,6 +945,12 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
           </div>
         </div>
 
+        <div aria-live="polite" style={{ padding: assignment?.locked || notice || error ? "8px 16px" : 0, fontSize: 12, color: INK_MUTED }}>
+          {assignment?.locked && <div>The city is locked by the DM.</div>}
+          {notice && <div role="status" style={{ marginTop: 4 }}>{notice}</div>}
+          {error && <div role="alert" style={{ marginTop: 4, color: "#8b3020" }}>{error}</div>}
+        </div>
+
         {/* ── Column headers (desktop only) ── */}
         {!isMobile && !loading && visible.length > 0 && (
           <div style={{
@@ -716,6 +966,7 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
             <SortHeader label="Role"              sortKey="role"     currentKey={sortKey} currentDir={sortDir} onClick={() => handleSort("role")}     />
             <SortHeader label="Status"            sortKey="status"   currentKey={sortKey} currentDir={sortDir} onClick={() => handleSort("status")}   />
             <SortHeader label="Location"          sortKey="location" currentKey={sortKey} currentDir={sortDir} onClick={() => handleSort("location")} align="right" />
+            <span className="sr-only">Actions</span>
           </div>
         )}
 
@@ -750,7 +1001,17 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
           {!loading && visible.length > 0 && (
             <div>
               {visible.map((c, i) => (
-                <CitizenRow key={c.id} citizen={c} index={i} compact={isMobile} />
+                <CitizenRow
+                  key={c.id}
+                  citizen={c}
+                  index={i}
+                  compact={isMobile}
+                  actionDisabledReason={actionDisabledReason(c)}
+                  saving={savingId !== null}
+                  onChangeLocation={() => { setError(null); setEditingId(c.id); }}
+                  onUnassign={() => void assignCitizen(c, "")}
+                  onViewProfile={() => setProfileId(c.id)}
+                />
               ))}
             </div>
           )}
@@ -782,6 +1043,24 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
           </div>
         )}
       </div>
+      {profileCitizen && <CitizenProfile
+        key={profileCitizen.id} citizen={profileCitizen} professionsEnabled={professionsEnabled}
+        isDm={isDm} constructionName={assignment?.constructionName ?? null}
+        workplaceAvailable={!!assignment?.locations.some((b) => b.id === profileCitizen.buildingId && !b.unavailableReason)}
+        onClose={() => setProfileId(null)} onViewCitizen={setProfileId}
+      />}
+      {editingCitizen && assignment && (
+        <WorkLocationPicker
+          citizen={editingCitizen}
+          professionsEnabled={professionsEnabled}
+          assignment={assignment}
+          lockReason={assignmentLock(editingCitizen)}
+          saving={savingId !== null}
+          error={error}
+          onClose={() => setEditingId(null)}
+          onAssign={(id) => void assignCitizen(editingCitizen, id ?? "")}
+        />
+      )}
     </div>
   );
 }

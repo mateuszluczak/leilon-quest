@@ -1,4 +1,4 @@
-import { integer, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { index, integer, primaryKey, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 // Single-row table representing the city's global state
 export const city = sqliteTable("city", {
@@ -20,6 +20,8 @@ export const city = sqliteTable("city", {
   nightMode: integer("night_mode").notNull().default(0),                 // 1 = dark veil over the map
   palisadeMapX: integer("palisade_map_x").notNull().default(2048),       // map-canvas pixel coords for the palisade nameplate
   palisadeMapY: integer("palisade_map_y").notNull().default(300),
+  professionsEnabled: integer("professions_enabled").notNull().default(0),
+  experienceThroughDate: text("experience_through_date"), // high-water mark prevents XP from replaying dates
   locked: integer("locked").notNull().default(0),                        // 1 = freeze player-facing mutations (allocations, stash, market)
 });
 
@@ -99,6 +101,14 @@ export const citizens = sqliteTable("citizens", {
   spouseId: integer("spouse_id"),                       // self-reference FK (SQLite doesn't enforce)
   npcId: integer("npc_id"),                            // legacy: links to old npcs table
   notes: text("notes"),
+  constructionDays: integer("construction_days").notNull().default(0),
+  fishingDays: integer("fishing_days").notNull().default(0),
+  woodcuttingDays: integer("woodcutting_days").notNull().default(0),
+  guardDays: integer("guard_days").notNull().default(0),
+  constructionIdleDays: integer("construction_idle_days").notNull().default(0),
+  fishingIdleDays: integer("fishing_idle_days").notNull().default(0),
+  woodcuttingIdleDays: integer("woodcutting_idle_days").notNull().default(0),
+  guardIdleDays: integer("guard_idle_days").notNull().default(0),
   // Notable citizen fields (populated when role = "notable")
   portrait: text("portrait"),        // filename served at /api/portraits/<name>
   description: text("description"),  // narrative flavour text
@@ -108,6 +118,13 @@ export const citizens = sqliteTable("citizens", {
   away: integer("away").notNull().default(0),           // 1 = absent from city; not counted for work or housing
   draft: integer("draft").notNull().default(0),         // 1 = hidden from players until published
 });
+
+// Parentage is independent of marriage (including adoptive and blended families).
+export const citizenParents = sqliteTable("citizen_parents", {
+  parentId: integer("parent_id").notNull().references(() => citizens.id, { onDelete: "cascade" }),
+  childId: integer("child_id").notNull().references(() => citizens.id, { onDelete: "cascade" }),
+}, (table) => [primaryKey({ columns: [table.parentId, table.childId] }), index("citizen_parents_child_idx").on(table.childId)]);
+export type CitizenParent = typeof citizenParents.$inferSelect;
 
 export type City = typeof city.$inferSelect;
 export type Building = typeof buildings.$inferSelect;

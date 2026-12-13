@@ -1,14 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { usePortraitUrl } from "@/lib/sseClient";
+import CitizenRelationshipsEditor from "./CitizenRelationshipsEditor";
+import CitizenExperienceEditor from "./CitizenExperienceEditor";
+import type { Experience } from "@/lib/trades";
+import { usePortraitUrl, useCityUpdate } from "@/lib/sseClient";
 import { canWork, citizenTypeLabel, rollRace, rollGender, rollAge, rollRole, pickFirstName, pickLastName } from "@/lib/names";
 import { BUILDING_BLUEPRINTS, type Level } from "@/lib/game-data";
 import type { BuildingWithNpcs } from "@/lib/types";
 
 // ── Types ──────────────────────────────────────────────────────────
 
-interface CitizenRow {
+interface CitizenRow extends Experience {
   id: number;
   firstName: string;
   lastName: string;
@@ -258,8 +261,8 @@ export default function CitizensManager({ buildings, cityDate: _cityDate, onActi
   const [locationFilter, setLocationFilter] = useState<string>("");
   const [addOpen, setAddOpen] = useState(false);
 
-  const loadCitizens = useCallback(async () => {
-    setLoading(true);
+  const loadCitizens = useCallback(async (showLoading = true) => {
+    if (showLoading) setLoading(true);
     try {
       const res = await fetch("/api/citizens");
       if (res.ok) {
@@ -273,6 +276,7 @@ export default function CitizensManager({ buildings, cityDate: _cityDate, onActi
   }, []);
 
   useEffect(() => { loadCitizens(); }, [loadCitizens]);
+  useCityUpdate(() => { void loadCitizens(false); });
 
   const handleAction = useCallback(
     async (url: string, body: object) => {
@@ -413,6 +417,8 @@ function CitizenRowCard({
 }) {
   const [assignTarget, setAssignTarget] = useState<string>("");
   const [editing, setEditing] = useState(false);
+  const [editingExperience, setEditingExperience] = useState(false);
+  const [editingFamily, setEditingFamily] = useState(false);
   const [editForm, setEditForm] = useState({
     firstName:   citizen.firstName,
     lastName:    citizen.lastName,
@@ -805,6 +811,12 @@ function CitizenRowCard({
         </div>
       </div>
 
+      <div className="mt-3 border-t border-stone-800 pt-2">
+        {!isNotable && <button type="button" className="mr-4 text-xs text-amber-500 hover:text-amber-300" onClick={() => setEditingExperience((prev) => !prev)}>{editingExperience ? "Hide experience" : "Trades & experience"}</button>}
+        <button type="button" className="text-xs text-amber-500 hover:text-amber-300" onClick={() => setEditingFamily((previous) => !previous)}>{editingFamily ? "Hide relationships" : "Family relationships"}</button>
+        {editingFamily && <CitizenRelationshipsEditor citizenId={citizen.id} onSaved={onRefresh} onCancel={() => setEditingFamily(false)} />}
+        {!isNotable && editingExperience && <CitizenExperienceEditor citizen={citizen} onSaved={onRefresh} onCancel={() => setEditingExperience(false)} />}
+      </div>
       {/* Inline confirmation */}
       {pendingAction && (
         <div className="mt-3 flex items-center gap-3 rounded-lg border border-red-900/50 bg-red-950/20 px-4 py-2.5">

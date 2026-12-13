@@ -17,6 +17,7 @@ interface Settings {
   stormMessage:       string;
   musicTrack:         string | null;
   nightMode:          boolean;
+  professionsEnabled: boolean;
 }
 
 export default function SettingsManager({ buildings }: SettingsManagerProps) {
@@ -130,6 +131,15 @@ export default function SettingsManager({ buildings }: SettingsManagerProps) {
         </p>
       )}
 
+      {!loading && settings && <div className="rounded-xl border border-stone-700/50 bg-stone-900/50 p-5">
+        <h3 className="mb-1 text-xs font-bold uppercase tracking-widest text-stone-500">Citizen trades & experience</h3>
+        <p className="mb-4 text-xs text-stone-400">Configure each citizen’s experience in the Citizens tab before enabling. When disabled, production stays at base efficiency and experience does not grow.</p>
+        <button type="button" role="switch" aria-checked={settings.professionsEnabled} disabled={saving !== null}
+          onClick={() => void patch("professions", { professionsEnabled: !settings.professionsEnabled })}
+          className="rounded border border-amber-800 bg-stone-800 px-4 py-2 text-sm text-amber-300 disabled:opacity-40">
+          {settings.professionsEnabled ? "Enabled — click to disable" : "Disabled — click to enable"}
+        </button>
+      </div>}
       {/* Night Mode */}
       {!loading && settings && (
         <div className="rounded-xl border border-stone-700/50 bg-stone-900/50 p-5">

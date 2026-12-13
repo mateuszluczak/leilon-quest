@@ -1,127 +1,68 @@
 import { NextRequest, NextResponse } from "next/server";
-import { and, eq, isNotNull, lte, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { buildings, citizens, city, population, townRecords } from "@/lib/schema";
-import { calculateAccrual, computeEffectiveMorale } from "@/lib/resources";
-import { BUILDING_BLUEPRINTS, LEVEL_LABEL, NEXT_LEVEL, type Level } from "@/lib/game-data";
 import { formatHarptosDate } from "@/lib/harptos";
 import { emitCityUpdate } from "@/lib/sse";
+import { simulateTime } from "@/lib/simulateTime";
+import { trainingStateOf, TRADES, tradeLevel } from "@/lib/trades";
+import { isDmAuthenticated } from "@/lib/auth";
+
+function validDate(date: unknown): date is string {
+  if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const parsed = new Date(`${date}T00:00:00Z`);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;
+}
+
+export async function GET(req: NextRequest) {
+  if (!await isDmAuthenticated()) return NextResponse.json({ error: "Unauthorised" }, { status: 401 });
+  const newDate = req.nextUrl.searchParams.get("newDate");
+  if (!validDate(newDate)) return NextResponse.json({ error: "Invalid date." }, { status: 400 });
+  const cityRow = db.select().from(city).where(eq(city.id, 1)).get();
+  if (!cityRow) return NextResponse.json({ error: "City not initialised" }, { status: 409 });
+  const preview = simulateTime({
+    city: cityRow, buildings: db.select().from(buildings).all(), citizens: db.select().from(citizens).all(),
+    fallbackPopulation: db.select().from(population).where(eq(population.id, 1)).get(),
+  }, newDate);
+  return NextResponse.json({ newDate, days: preview.days, gold: preview.gold, materials: preview.materials, food: preview.food, rates: preview.rates });
+}
 
 export async function POST(req: NextRequest) {
-  const { newDate, force } = (await req.json()) as { newDate: string; force?: boolean };
-
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(newDate)) {
-    return NextResponse.json(
-      { error: "Invalid date format. Use YYYY-MM-DD." },
-      { status: 400 }
-    );
-  }
-
-  const cityRow = db.select().from(city).where(eq(city.id, 1)).get()!;
-
-  if (!force && newDate <= cityRow.currentDate) {
-    return NextResponse.json(
-      { error: "New date must be after the current in-game date." },
-      { status: 400 }
-    );
-  }
-
-  const allBuildings = db.select().from(buildings).all();
-  const hiddenBuildings = JSON.parse(cityRow.hiddenBuildings ?? "[]") as string[];
-  const activeBuildings = allBuildings.filter((b) => !hiddenBuildings.includes(b.id));
-  const pop = db.select().from(population).where(eq(population.id, 1)).get();
-  const totalPop = (pop?.healthy ?? 0) + (pop?.injured ?? 0);
-
-  const graveCapacity = activeBuildings.reduce((sum, b) => {
-    const bp = BUILDING_BLUEPRINTS[b.id];
-    return sum + (bp ? (bp[b.level as Level]?.graveCapacity ?? 0) : 0);
-  }, 0);
-  const housingCapacity = activeBuildings.reduce((sum, b) => {
-    const bp = BUILDING_BLUEPRINTS[b.id];
-    return sum + (bp ? (bp[b.level as Level]?.housingCapacity ?? 0) : 0);
-  }, 0);
-  const deadCount = db.select({ n: sql<number>`count(*)` }).from(citizens).where(eq(citizens.status, "dead")).get()?.n ?? 0;
-  const graveyardFull = graveCapacity > 0 && deadCount >= graveCapacity;
-  const settlers = Math.max(0, totalPop - housingCapacity);
-  const effectiveMorale = computeEffectiveMorale(cityRow.morale, graveyardFull, settlers > 0, {
-    buildings: activeBuildings,
-    injuredCount: pop?.injured ?? 0,
-    gold: cityRow.gold,
-    food: cityRow.food,
-    stormActive: cityRow.stormActive === 1,
+  if (!await isDmAuthenticated()) return NextResponse.json({ error: "Unauthorised" }, { status: 401 });
+  const { newDate, force } = await req.json() as { newDate: unknown; force?: boolean };
+  if (!validDate(newDate)) return NextResponse.json({ error: "Invalid date. Use YYYY-MM-DD." }, { status: 400 });
+  const result = db.transaction((tx) => {
+    const cityRow = tx.select().from(city).where(eq(city.id, 1)).get();
+    if (!cityRow || (!force && newDate <= cityRow.currentDate)) return null;
+    const originalCitizens = tx.select().from(citizens).all();
+    const simulated = simulateTime({
+      city: cityRow, buildings: tx.select().from(buildings).all(), citizens: originalCitizens,
+      fallbackPopulation: tx.select().from(population).where(eq(population.id, 1)).get(),
+    }, newDate);
+    tx.update(city).set({
+      currentDate: newDate, gold: simulated.city.gold, materials: simulated.city.materials,
+      food: simulated.city.food, experienceThroughDate: simulated.city.experienceThroughDate,
+    }).where(eq(city.id, 1)).run();
+    const fmt = (n: number) => `${n >= 0 ? "+" : ""}${n}`;
+    const record = (date: string, type: string, description: string) => tx.insert(townRecords).values({ gameDate: date, realTs: new Date().toISOString(), type, description }).run();
+    record(newDate, "time_advance", `Time advanced ${simulated.days} days to ${formatHarptosDate(newDate)}. Net: ${fmt(simulated.gold)} gold, ${fmt(simulated.materials)} materials, ${fmt(simulated.food)} food.`);
+    for (const completion of simulated.completed) {
+      const building = simulated.buildings.find((b) => b.id === completion.id)!;
+      tx.update(buildings).set(building).where(eq(buildings.id, building.id)).run();
+      record(completion.date, "upgrade", `${completion.name} construction complete — now ${completion.level}.`);
+    }
+    for (const citizen of simulated.citizens) {
+      const before = originalCitizens.find((c) => c.id === citizen.id)!;
+      if (!TRADES.some((trade) => citizen[trade.field] !== before[trade.field] || citizen[trade.idleField] !== before[trade.idleField])) continue;
+      tx.update(citizens).set(trainingStateOf(citizen)).where(eq(citizens.id, citizen.id)).run();
+      for (const trade of TRADES) {
+        const level = tradeLevel(citizen[trade.field]);
+        if (level.name !== tradeLevel(before[trade.field]).name) record(newDate, "experience", `${citizen.firstName} ${citizen.lastName} is now ${level.name} in ${trade.name} (${citizen[trade.field]} days).`);
+      }
+    }
+    return { ok: true, days: simulated.days, gold: simulated.gold, materials: simulated.materials, food: simulated.food };
   });
-
-  const { gold, materials, food, days } = calculateAccrual(
-    cityRow.currentDate,
-    newDate,
-    activeBuildings,
-    totalPop,
-    effectiveMorale,
-  );
-
-  const newGold = cityRow.gold + gold;
-  const newMaterials = Math.max(0, cityRow.materials + materials);
-  const newFood = Math.max(0, cityRow.food + food);
-
-  db.update(city)
-    .set({
-      currentDate: newDate,
-      gold: newGold,
-      materials: newMaterials,
-      food: newFood,
-    })
-    .where(eq(city.id, 1))
-    .run();
-
-  const fmt = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
-  db.insert(townRecords)
-    .values({
-      gameDate: newDate,
-      realTs: new Date().toISOString(),
-      type: "time_advance",
-      description: `Time advanced ${days} day${days !== 1 ? "s" : ""} to ${formatHarptosDate(newDate)}. Net: ${fmt(gold)} gold, ${fmt(materials)} materials, ${fmt(food)} food.`,
-    })
-    .run();
-
-  // Complete any constructions whose end date has arrived
-  const completed = db
-    .select()
-    .from(buildings)
-    .where(and(isNotNull(buildings.upgradeEndDate), lte(buildings.upgradeEndDate, newDate)))
-    .all();
-
-  for (const b of completed) {
-    const currentLevel = b.level as Level;
-    const nextLevel = NEXT_LEVEL[currentLevel];
-    const newStats = nextLevel ? BUILDING_BLUEPRINTS[b.id]?.[nextLevel] : null;
-
-    db.update(buildings)
-      .set({
-        // Apply the level bump now — benefits unlock only at completion.
-        ...(nextLevel ? { level: nextLevel } : {}),
-        ...(newStats ? {
-          goldPerDay: newStats.goldPerDay,
-          matsPerDay: newStats.matsPerDay,
-          foodPerDay: newStats.foodPerDay,
-        } : {}),
-        upgradeEndDate: null,
-        upgradePrevLevel: null,
-        upgradeBuildersCount: null,
-      })
-      .where(eq(buildings.id, b.id))
-      .run();
-    db.insert(townRecords)
-      .values({
-        gameDate: newDate,
-        realTs: new Date().toISOString(),
-        type: "upgrade",
-        description: nextLevel
-          ? `${b.name} construction complete — now ${LEVEL_LABEL[nextLevel]}.`
-          : `${b.name} construction complete.`,
-      })
-      .run();
-  }
-
+  if (!result) return NextResponse.json({ error: "New date must be after the current in-game date." }, { status: 400 });
   emitCityUpdate();
-  return NextResponse.json({ ok: true, days, gold, materials, food });
+  return NextResponse.json(result);
 }

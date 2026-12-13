@@ -1,0 +1,121 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ChevronDown, Coins, Hammer, Search, Users, Wheat } from "lucide-react";
+import { useCityUpdate } from "@/lib/sseClient";
+import { daysOfSupply, type EconomyBuilding, type EconomySnapshot, type EconomyWorker, type Resource } from "@/lib/economy";
+import { useIsMobile } from "@/lib/useMediaQuery";
+import { formatHarptosDate } from "@/lib/harptos";
+import type { CitizenAssignmentOptions, CitizenWithDetails } from "@/lib/types";
+import ResourceHistoryChart from "./ResourceHistoryChart";
+import CivicFilter from "./CivicFilter";
+import CivicModal from "./CivicModal";
+import CitizenProfile from "./CitizenProfile";
+
+const RESOURCES = ["gold", "materials", "food"] as const;
+const ICONS = { gold: Coins, materials: Hammer, food: Wheat };
+const number = (value: number) => value.toLocaleString("en-US", { maximumFractionDigits: 2 });
+const signed = (value: number) => `${value > 0 ? "+" : ""}${number(value)}`;
+type Filter = "All" | "Production" | "Support" | "Needs attention";
+type Profiles = { citizens: CitizenWithDetails[]; assignment: CitizenAssignmentOptions; isDm: boolean };
+
+export default function EconomyOverlay({ onClose }: { onClose: () => void }) {
+  const isMobile = useIsMobile();
+  const historyRef = useRef<HTMLDivElement>(null);
+  const request = useRef<AbortController | null>(null);
+  const [data, setData] = useState<EconomySnapshot | null>(null);
+  const [profiles, setProfiles] = useState<Profiles | null>(null);
+  const [error, setError] = useState(false);
+  const [filter, setFilter] = useState<Filter>("All");
+  const [query, setQuery] = useState("");
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [profileId, setProfileId] = useState<number | null>(null);
+  const [horizon, setHorizon] = useState(7);
+  const load = useCallback(async () => {
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    try {
+      const responses = await Promise.all(["/api/economy", "/api/citizens"].map((url) => fetch(url, { signal: controller.signal, cache: "no-store" })));
+      if (responses.some((r) => !r.ok)) throw new Error("Could not load economy");
+      const [economy, people] = await Promise.all(responses.map((r) => r.json()));
+      if (!controller.signal.aborted) { setData(economy); setProfiles(people); setError(false); }
+    } catch { if (!controller.signal.aborted) setError(true); }
+  }, []);
+  useEffect(() => {
+    void load();
+    return () => { request.current?.abort(); };
+  }, [load]);
+  useCityUpdate(load);
+  const citizen = profiles?.citizens.find((c) => c.id === profileId);
+  const rows = data?.buildings.filter((b) => b.name.toLowerCase().includes(query.toLowerCase()) &&
+    (filter === "All" || (filter === "Needs attention" ? b.attention.length > 0 : b.category === filter.toLowerCase()))) ?? [];
+  const vacancies = data?.buildings.reduce((n, b) => n + b.vacancies, 0) ?? 0;
+
+  return <>
+    <CivicModal navigation title="Economy" register="Treasury & industry" subtitle={data ? formatHarptosDate(data.date) : "Opening the ledger…"} onClose={onClose}>
+      <div className="economy-body">
+        {error && <p role="alert" className="economy-error">Could not refresh the ledger. {data && "Showing the last loaded figures."} <button type="button" onClick={() => void load()}>Try again</button></p>}
+        {!data && !error && <p role="status">Loading production and staffing…</p>}
+        {data && <>
+          <div className="economy-resources">{RESOURCES.map((resource) => {
+            const Icon = ICONS[resource];
+            const supply = daysOfSupply(data.stock[resource], data.rates[resource]);
+            return <section className="economy-resource" key={resource} aria-label={resource}>
+              <div className="economy-label"><Icon size={16} />{resource}</div>
+              <div className="economy-stock">{number(data.stock[resource])}<span className={data.rates[resource] < 0 ? "economy-negative" : "economy-positive"}>{signed(data.rates[resource])}<small> / day</small></span></div>
+              <p>{supply !== null ? `${number(supply)} days of reserves at current rates` : "Reserves are stable or growing"}</p>
+            </section>;
+          })}</div>
+          <div className="economy-context"><span>Wages <b>{number(data.rates.wages)} gold / day</b></span><span>Food consumption <b>{number(data.rates.foodConsumption)} / day</b></span><span>Morale <b>{signed(data.morale)}% production</b></span><span><Users size={13} /> <b>{data.freeWorkers}</b> available workers · <b>{vacancies}</b> open positions</span></div>
+          {data.history && <button type="button" className="economy-history-jump" onClick={() => historyRef.current?.scrollIntoView({ block: "start", behavior: "smooth" })}>View resource history ↓</button>}
+          {!data.professionsEnabled && <p className="economy-note">Trade bonuses and experience progression are inactive. Production uses the current base rates; skill levels below show each resident’s training.</p>}
+          <details className="economy-forecast-disclosure" open={!isMobile}><summary>Reserve outlook · 7 / 30 days</summary><section className="economy-forecast">
+            <div><h3>Reserve outlook</h3><p>Estimate with unchanged staffing, morale and rates. Projects, spending and skill changes are excluded.</p></div>
+            <div className="economy-horizon" aria-label="Forecast period">{[7, 30].map((days) => <CivicFilter key={days} active={horizon === days} onClick={() => setHorizon(days)}>{days} days</CivicFilter>)}</div>
+            <div className="economy-projection">{RESOURCES.map((r) => <span key={r}>{r}<b className={data.stock[r] + data.rates[r] * horizon < 0 ? "economy-negative" : ""}>{number(data.stock[r] + data.rates[r] * horizon)}</b></span>)}</div>
+          </section></details>
+          <div className="economy-section-heading"><h3>Buildings & workplaces</h3><span>{data.buildings.length} in the ledger</span></div>
+          <div className="economy-toolbar"><div className="economy-filters">{(["All", "Production", "Support", "Needs attention"] as Filter[]).map((value) => <CivicFilter key={value} active={filter === value} onClick={() => setFilter(value)}>{value}</CivicFilter>)}</div><label className="economy-search"><Search size={14} /><input aria-label="Search buildings" placeholder="Find a building…" value={query} onChange={(e) => setQuery(e.target.value)} /></label></div>
+          <p className="economy-note">Daily figures include morale. Gold is after wages; food here is before residents’ consumption. Staffing counts regular workers; notables contribute separately.</p>
+          <div className="economy-table-heading" aria-hidden="true"><span>Workplace</span><span>Crew / fit</span><span>Gold / day</span><span>Materials / day</span><span>Food / day</span><span /></div>
+          <div className="economy-buildings">{rows.map((building) => <BuildingRow key={building.id} building={building} expanded={expanded === building.id} enabled={data.professionsEnabled} onToggle={() => setExpanded(expanded === building.id ? null : building.id)} onCitizen={setProfileId} />)}</div>
+          {!rows.length && <p className="economy-empty">No buildings match this view.</p>}
+          {data.history && <div ref={historyRef}><ResourceHistoryChart history={data.history} currentDate={data.date} /></div>}
+          <section className="economy-reconciliation"><h3>City balance · per day</h3>
+            <LedgerLine label="Buildings, after wages" values={Object.fromEntries(RESOURCES.map((r) => [r, data.buildings.reduce((n, b) => n + b.production[r], 0)])) as Record<Resource, number>} />
+            {RESOURCES.some((r) => data.otherActivity[r] !== 0) && <LedgerLine label="Other city activity" values={data.otherActivity} />}
+            <LedgerLine label="Residents’ food consumption" values={{ gold: 0, materials: 0, food: -data.rates.foodConsumption }} />
+            {RESOURCES.some((r) => Math.abs(data.rounding[r]) > 0.00001) && <LedgerLine label="Rounding adjustment" values={data.rounding} />}
+            <LedgerLine label="Net daily balance" values={data.rates} total />
+          </section>
+        </>}
+      </div>
+    </CivicModal>
+    {citizen && profiles && data && <CitizenProfile key={citizen.id} citizen={citizen} professionsEnabled={data.professionsEnabled} isDm={profiles.isDm} constructionName={profiles.assignment.constructionName} workplaceAvailable={profiles.assignment.locations.some((b) => b.id === citizen.buildingId && !b.unavailableReason)} onClose={() => setProfileId(null)} onViewCitizen={setProfileId} />}
+  </>;
+}
+
+function BuildingRow({ building: b, expanded, enabled, onToggle, onCitizen }: { building: EconomyBuilding; expanded: boolean; enabled: boolean; onToggle: () => void; onCitizen: (id: number) => void }) {
+  return <article className={`economy-building ${expanded ? "is-expanded" : ""}`}>
+    <button type="button" className="economy-building-summary" aria-expanded={expanded} aria-controls={`economy-detail-${b.id}`} onClick={onToggle}>
+      <div className="economy-building-name"><strong>{b.name}</strong><small>{b.status === "active" ? b.level.replace("_", " ") : b.status === "ruined" ? "Ruined · restoration opportunity" : "Under construction"}{b.attention.length > 0 && <span className="economy-attention-dot" aria-label="Needs attention" />}</small></div>
+      <div className="economy-crew-summary">{b.capacity > 0 ? <><b>{b.assignedWorkers} / {b.capacity}</b><small>{b.averageProficiency !== null ? `${b.averageProficiency}% ${enabled ? "proficiency" : "training"}` : "Regular workers"}{b.notableWorkers > 0 && ` · +${b.notableWorkers} notable`}</small></> : <small>{b.category === "production" ? "Building output" : "City service"}</small>}</div>
+      {RESOURCES.map((r) => <div key={r} className={`economy-rate ${b.production[r] < 0 ? "economy-negative" : b.production[r] > 0 ? "economy-positive" : ""}`}><small>{r} / day</small>{signed(b.production[r])}</div>)}
+      <ChevronDown size={16} className="economy-chevron" />
+    </button>
+    {expanded && <div className="economy-detail" id={`economy-detail-${b.id}`}>
+      <div className="economy-detail-facts"><span>Wages <b>{number(b.wages)} gold / day</b></span>{b.wagePerUnit && <span>Labour cost <b>{number(b.wagePerUnit.gold)} gold / {b.wagePerUnit.resource}</b></span>}{b.service && <span>{b.service}</span>}</div>
+      {b.attention.length > 0 && <ul className="economy-alerts">{b.attention.map((message) => <li key={message}>{message}</li>)}</ul>}
+      <div className="economy-crew-grid"><section><h4>{b.trade ? `${b.trade} · assigned residents` : "Assigned residents"}</h4>{b.workers.length ? b.workers.map((worker, i) => <Worker key={worker.id ?? `concealed-${i}`} worker={worker} onCitizen={onCitizen} />) : <p className="economy-note">{b.capacity > 0 ? "No residents assigned." : "This building’s output does not require worker positions."}</p>}</section>
+        {b.capacity > 0 && <section><h4>Available candidates</h4><p className="economy-note">Unassigned residents, ranked by relevant experience. Moving a specialist also changes their practice.</p>{b.candidates.length ? b.candidates.map((worker) => <Worker key={worker.id} worker={worker} onCitizen={onCitizen} />) : <p className="economy-note">{b.vacancies === 0 ? "No open active positions." : "No available candidates."}</p>}</section>}
+      </div>
+    </div>}
+  </article>;
+}
+function Worker({ worker: w, onCitizen }: { worker: EconomyWorker; onCitizen: (id: number) => void }) {
+  return <div className="economy-worker"><div>{w.id !== null ? <button type="button" onClick={() => onCitizen(w.id!)}>{w.name}</button> : <span>{w.name}</span>}{w.strongerTrade && <small>Stronger training: {w.strongerTrade}</small>}</div><span className={!w.working ? "economy-negative" : ""}>{!w.working ? w.reason : w.notable ? "Notable · base output" : `${w.level ?? "Worker"}${w.proficiency !== null ? ` · ${w.proficiency}%` : ""}`}</span></div>;
+}
+function LedgerLine({ label, values, total }: { label: string; values: Record<Resource, number>; total?: boolean }) {
+  return <div className={`economy-ledger-line ${total ? "is-total" : ""}`}><span>{label}</span>{RESOURCES.map((r) => <span key={r} className={values[r] < 0 ? "economy-negative" : ""}><small>{r}</small>{signed(values[r])}</span>)}</div>;
+}

@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { IM_Fell_English, Cinzel, Cinzel_Decorative } from "next/font/google";
 import "./globals.css";
 
@@ -20,6 +20,8 @@ const cinzelDecorative = Cinzel_Decorative({
   subsets: ["latin"],
   variable: "--font-cinzel-decorative",
 });
+
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover" };
 
 export const metadata: Metadata = {
   title: "City of Leilon",

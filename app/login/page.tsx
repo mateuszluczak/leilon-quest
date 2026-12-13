@@ -58,7 +58,7 @@ export default function PlayerLoginPage() {
       <div
         style={{
           width: "min(420px, 92vw)",
-          background: "radial-gradient(ellipse at 50% 0%, #faf2d4 0%, #f2e2a8 40%, #e8d490 100%)",
+          background: "var(--civic-parchment)",
           border: "1px solid rgba(139,106,48,0.45)",
           boxShadow: "0 32px 96px rgba(0,0,0,0.9), 0 0 0 4px rgba(139,106,48,0.08), inset 0 1px 0 rgba(255,255,255,0.5)",
           borderRadius: "3px",

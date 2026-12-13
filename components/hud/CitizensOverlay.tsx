@@ -5,10 +5,12 @@ import { useCityUpdate, usePortraitUrl } from "@/lib/sseClient";
 import { useIsMobile } from "@/lib/useMediaQuery";
 import type { CitizenAssignmentOptions, CitizenWithDetails } from "@/lib/types";
 import { canWork, citizenTypeLabel } from "@/lib/names";
+import CivicFilter from "./CivicFilter";
+import CivicModal from "./CivicModal";
 import CitizenProfile from "./CitizenProfile";
 import CitizenStatusBadge from "./CitizenStatusBadge";
 import { tradeForBuilding, tradeLevel } from "@/lib/trades";
-import { ContactRound, ArrowRightLeft, Check, MapPin, MoreHorizontal, Unlink, X } from "lucide-react";
+import { ContactRound, ArrowRightLeft, Check, MapPin, MoreHorizontal, Unlink } from "lucide-react";
 
 /* ─── Types ──────────────────────────────────────────────────────── */
 
@@ -72,14 +74,14 @@ function getAssignment(citizen: CitizenWithDetails): string {
   return "Unassigned";
 }
 
-function sortCitizens(citizens: CitizenWithDetails[], key: SortKey, dir: SortDir): CitizenWithDetails[] {
+function sortCitizens(citizens: CitizenWithDetails[], key: SortKey, dir: SortDir, notablesFirst = true): CitizenWithDetails[] {
   return [...citizens].sort((a, b) => {
     let cmp = 0;
     switch (key) {
       case "name":
-        if (a.role === "notable" && b.role !== "notable") return -1;
-        if (b.role === "notable" && a.role !== "notable") return  1;
-        cmp = `${a.lastName}${a.firstName}`.localeCompare(`${b.lastName}${b.firstName}`);
+        if (notablesFirst && a.role === "notable" && b.role !== "notable") return -1;
+        if (notablesFirst && b.role === "notable" && a.role !== "notable") return  1;
+        cmp = a.lastName.localeCompare(b.lastName) || a.firstName.localeCompare(b.firstName);
         break;
       case "role": {
         const la = a.role === "notable" && a.npcRole ? a.npcRole : citizenTypeLabel(a);
@@ -106,7 +108,6 @@ const INK        = "#2a1f0e";
 const INK_MUTED  = "#6b5035";
 const GOLD       = "#8b6a20";
 const BORDER     = "rgba(139,106,48,0.25)";
-const PARCHMENT  = "radial-gradient(ellipse at 50% 0%, #faf2d4 0%, #f2e2a8 40%, #e8d490 100%)";
 
 const COLS = "minmax(0, 1fr) minmax(0, 150px) 80px minmax(0, 160px) 28px";
 
@@ -121,40 +122,7 @@ function FilterChip({
   active: boolean;
   onClick: () => void;
 }) {
-  return (
-    <button
-      onClick={onClick}
-      style={{
-        padding: "4px 12px",
-        fontSize: "10px",
-        fontWeight: active ? 700 : 500,
-        fontFamily: "var(--font-cinzel), serif",
-        letterSpacing: "0.09em",
-        textTransform: "uppercase",
-        borderRadius: "20px",
-        border: `1px solid ${active ? GOLD : "rgba(139,106,32,0.35)"}`,
-        background: active ? "rgba(139,106,32,0.14)" : "transparent",
-        color: active ? GOLD : "rgba(139,106,32,0.75)",
-        cursor: "pointer",
-        transition: "all 0.12s ease",
-        whiteSpace: "nowrap",
-      }}
-      onMouseEnter={(e) => {
-        if (!active) {
-          e.currentTarget.style.background = "rgba(139,106,32,0.07)";
-          e.currentTarget.style.color = GOLD;
-        }
-      }}
-      onMouseLeave={(e) => {
-        if (!active) {
-          e.currentTarget.style.background = "transparent";
-          e.currentTarget.style.color = "rgba(139,106,32,0.75)";
-        }
-      }}
-    >
-      {label}
-    </button>
-  );
+  return <CivicFilter active={active} onClick={onClick}>{label}</CivicFilter>;
 }
 
 function StatPill({
@@ -216,7 +184,7 @@ function TypeBadge({ label }: { label: string }) {
     <span style={{
       maxWidth: "100%",
       overflowWrap: "anywhere",
-      fontSize: "9px",
+      fontSize: "var(--citizen-tag-size, 9px)",
       fontWeight: 700,
       fontFamily: "var(--font-cinzel), serif",
       textTransform: "uppercase",
@@ -460,7 +428,7 @@ function CitizenRow({ citizen, index, compact = false, actionDisabledReason, sav
           display: "flex",
           alignItems: "flex-start",
           gap: "10px",
-          padding: "8px 12px",
+          padding: "14px 16px",
           background: rowBg,
           borderBottom: `1px solid ${BORDER}`,
         }}
@@ -470,10 +438,11 @@ function CitizenRow({ citizen, index, compact = false, actionDisabledReason, sav
           <button type="button" className="citizen-name-button" onClick={onViewProfile} style={{
             display: "block", width: "100%", textAlign: "left",
             fontWeight: 700,
-            fontSize: 14,
+            fontSize: 16,
             color: nameColor,
             lineHeight: 1.25,
-            whiteSpace: "nowrap",
+            whiteSpace: "normal",
+            overflowWrap: "anywhere",
             overflow: "hidden",
             textOverflow: "ellipsis",
           }}>
@@ -482,7 +451,7 @@ function CitizenRow({ citizen, index, compact = false, actionDisabledReason, sav
               <span style={{ marginLeft: 6, fontSize: 9, color: GOLD, verticalAlign: "middle", opacity: 0.8 }}>✦</span>
             )}
           </button>
-          <div style={{ fontSize: 11, color: INK_MUTED, marginTop: 1, lineHeight: 1.1 }}>
+          <div style={{ fontSize: 13, color: INK_MUTED, marginTop: 1, lineHeight: 1.1 }}>
             {isConcealed ? "??? · ?? yrs" : `${citizen.race} · ${citizen.age} yrs`}
             {!isConcealed && citizen.spouseName && (
               <span style={{ marginLeft: 8, opacity: 0.7 }}>♥ {citizen.spouseName}</span>
@@ -573,13 +542,6 @@ function WorkLocationPicker({ citizen, assignment, lockReason, saving, error, on
   onAssign: (buildingId: string | null) => void;
   professionsEnabled: boolean;
 }) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    dialog?.showModal();
-    return () => dialog?.close();
-  }, []);
-
   const options = [
     ...assignment.locations.map((location) => ({
       id: location.id as string | null,
@@ -592,33 +554,10 @@ function WorkLocationPicker({ citizen, assignment, lockReason, saving, error, on
   ];
 
   return (
-    <dialog
-      ref={dialogRef}
-      className="citizen-location-dialog"
-      aria-labelledby="citizen-location-title"
-      onCancel={(event) => { event.preventDefault(); onClose(); }}
-      onClick={(event) => {
-        event.stopPropagation();
-        if (event.target === event.currentTarget) {
-          const rect = event.currentTarget.getBoundingClientRect();
-          if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) onClose();
-        }
-      }}
-    >
-      <header style={{ padding: "22px 24px 18px", borderBottom: `1px solid ${BORDER}` }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-          <h2 id="citizen-location-title" style={{ fontFamily: "var(--font-cinzel), serif", fontSize: 15, color: INK, margin: 0 }}>Choose a workplace</h2>
-          <button type="button" className="citizen-location-close" aria-label="Close location picker" onClick={onClose}><X size={18} /></button>
-        </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <CitizenPortrait citizen={citizen} size={40} />
-          <div>
-            <div style={{ fontSize: 17, fontWeight: 700, color: INK }}>{citizen.firstName} {citizen.lastName}</div>
-            <div style={{ fontSize: 12, color: INK_MUTED }}>Currently: {citizen.buildingName ?? "Unassigned"}</div>
-          </div>
-        </div>
-      </header>
-      <div style={{ padding: "10px 12px", display: "grid", gap: 4 }}>
+    <CivicModal title="Choose a workplace" register="Workforce" className="civic-workplace-modal"
+      subtitle={`${citizen.firstName} ${citizen.lastName} · Currently: ${citizen.buildingName ?? "Unassigned"}`}
+      leading={<CitizenPortrait citizen={citizen} size={40} />} closeLabel="Close location picker" onClose={onClose}>
+      <div className="citizen-location-options">
         {options.map((option) => {
           const current = citizen.buildingId === option.id;
           const disabled = saving || !!lockReason || option.blocked || current;
@@ -643,10 +582,10 @@ function WorkLocationPicker({ citizen, assignment, lockReason, saving, error, on
           );
         })}
       </div>
-      <footer aria-live="polite" style={{ borderTop: `1px solid ${BORDER}`, padding: "12px 24px", color: error ? "#8b3020" : INK_MUTED, fontSize: 11 }}>
+      <footer className="civic-modal-footer" aria-live="polite" style={{ color: error ? "#8b3020" : undefined }}>
         {error ? <span role="alert">{error}</span> : lockReason ?? (saving ? "Moving citizen…" : "Select a workplace to move this citizen immediately.")}
       </footer>
-    </dialog>
+    </CivicModal>
   );
 }
 
@@ -739,13 +678,7 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
   const editingCitizen = citizens.find((c) => c.id === editingId && canWork(c));
 
   /* Escape key */
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && editingId === null && profileId === null && !document.querySelector("[popover]:popover-open")) onClose();
-    };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, [onClose, editingId, profileId]);
+
 
   function handleSort(key: SortKey) {
     if (sortKey === key) {
@@ -763,99 +696,13 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
         `${c.firstName} ${c.lastName}`.toLowerCase().includes(search.trim().toLowerCase())
       )
     : byFilter;
-  const visible = sortCitizens(bySearch, sortKey, sortDir);
+  const visible = sortCitizens(bySearch, sortKey, sortDir, !isMobile);
 
   return (
-    /* ── Backdrop ── */
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center"
-      style={{ background: "rgba(8,5,2,0.82)", backdropFilter: "blur(2px)" }}
-      onClick={onClose}
-    >
-      {/* ── Panel ── */}
-      <div
-        className="relative flex flex-col"
-        style={{
-          width: isMobile ? "100vw" : "min(960px, 96vw)",
-          height: isMobile ? "100vh" : undefined,
-          maxHeight: isMobile ? "100vh" : "88vh",
-          background: PARCHMENT,
-          border: isMobile ? "none" : "1px solid rgba(139,106,48,0.45)",
-          boxShadow: isMobile ? "none" : "0 24px 80px rgba(0,0,0,0.8), 0 0 0 4px rgba(139,106,48,0.10), inset 0 1px 0 rgba(255,255,255,0.5)",
-          borderRadius: isMobile ? 0 : "3px",
-        }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* ── Close button ── */}
-        <button
-          onClick={onClose}
-          aria-label="Close"
-          style={{
-            position: "absolute",
-            top: "12px",
-            right: "14px",
-            background: "none",
-            border: "none",
-            cursor: "pointer",
-            color: GOLD,
-            fontSize: "20px",
-            lineHeight: 1,
-            padding: "4px 6px",
-            zIndex: 1,
-          }}
-          onMouseEnter={(e) => (e.currentTarget.style.color = INK)}
-          onMouseLeave={(e) => (e.currentTarget.style.color = GOLD)}
-        >
-          ✕
-        </button>
-
-        {/* ── Header ── */}
-        <div style={{ padding: isMobile ? "14px 14px 0" : "22px 32px 0", flexShrink: 0 }}>
-          {/* Top ornament rule — desktop only */}
-          {!isMobile && (
-            <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "10px" }}>
-              <div style={{ flex: 1, height: "1px", background: `linear-gradient(90deg, transparent, ${GOLD}80)` }} />
-              <span style={{ color: GOLD, fontSize: "10px", letterSpacing: "0.25em", opacity: 0.7 }}>✦ ✦ ✦</span>
-              <div style={{ flex: 1, height: "1px", background: `linear-gradient(90deg, ${GOLD}80, transparent)` }} />
-            </div>
-          )}
-
-          <h1 style={{
-            fontFamily: "var(--font-cinzel), serif",
-            fontSize: isMobile ? 16 : "clamp(18px, 3.5vw, 26px)",
-            color: INK,
-            letterSpacing: "0.08em",
-            lineHeight: 1.1,
-            margin: "0 0 4px",
-            textAlign: "center",
-          }}>
-            Citizens of Leilon
-          </h1>
-
-          <p style={{
-            fontFamily: "var(--font-cinzel), serif",
-            fontSize: isMobile ? 9 : 10,
-            color: INK_MUTED,
-            letterSpacing: "0.12em",
-            textAlign: "center",
-            fontStyle: "italic",
-            margin: isMobile ? "0 0 8px" : "0 0 12px",
-          }}>
-            {stats ? `${stats.total} souls recorded` : "Consulting the ledger…"}
-            {!isMobile && " · Register of Named Persons"}
-          </p>
-
-          {/* Bottom ornament rule — desktop only */}
-          {!isMobile && (
-            <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "12px" }}>
-              <div style={{ flex: 1, height: "1px", background: `${GOLD}40` }} />
-              <div style={{ height: "4px", width: "4px", borderRadius: "50%", background: GOLD, opacity: 0.6 }} />
-              <div style={{ flex: 1, height: "1px", background: `${GOLD}40` }} />
-            </div>
-          )}
-
+    <CivicModal navigation title="Citizens of Leilon" subtitle={stats ? `${stats.total} souls recorded · Register of Named Persons` : "Consulting the ledger…"} register="Town register" onClose={onClose}>
+        <div style={{ padding: isMobile ? "14px 14px 0" : "18px 28px 0", flexShrink: 0 }}>
           {/* Stats row */}
-          {stats && (
+          {stats && (!isMobile ? (
             <div
               style={{
                 display: "flex",
@@ -879,7 +726,7 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
               <StatPill label="Free"     value={stats.free}                     active={filter === "idle"}      onClick={() => setFilter("idle")}     />
               <StatPill label="Notable"  value={stats.notables} color={GOLD}    active={filter === "notable"}   onClick={() => setFilter("notable")}  />
             </div>
-          )}
+          ) : <details className="mobile-citizen-stats"><summary>{stats.total} living · {stats.working} working · {stats.free} available<span>City census</span></summary><div>{stats.healthy} healthy · {stats.injured} injured · {stats.children} children · {stats.elders} elders · {stats.notables} notable · {stats.deceased} deceased</div></details>)}
         </div>
 
         {/* ── Filters + Search ── */}
@@ -924,14 +771,16 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
             </span>
             <input
               type="text"
+              aria-label="Search citizens"
               placeholder="Search by name…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               style={{
                 width: "100%",
                 padding: "6px 10px 6px 28px",
-                fontSize: "12px",
-                fontFamily: "Georgia, 'Times New Roman', serif",
+                fontSize: isMobile ? 16 : 12,
+                minHeight: isMobile ? 44 : undefined,
+                fontFamily: "var(--font-im-fell), Georgia, serif",
                 color: INK,
                 background: "rgba(255,255,255,0.45)",
                 border: `1px solid ${BORDER}`,
@@ -950,6 +799,8 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
           {notice && <div role="status" style={{ marginTop: 4 }}>{notice}</div>}
           {error && <div role="alert" style={{ marginTop: 4, color: "#8b3020" }}>{error}</div>}
         </div>
+
+        {isMobile && <div className="mobile-citizen-sort"><span>{visible.length} residents</span><label>Sort <select aria-label="Sort citizens" value={`${sortKey}-${sortDir}`} onChange={(event) => { const [key, dir] = event.target.value.split("-"); setSortKey(key as SortKey); setSortDir(dir as SortDir); }}><option value="name-asc">Surname A–Z</option><option value="name-desc">Surname Z–A</option><option value="location-asc">Location</option><option value="role-asc">Role</option></select></label></div>}
 
         {/* ── Column headers (desktop only) ── */}
         {!isMobile && !loading && visible.length > 0 && (
@@ -979,7 +830,7 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
               fontStyle: "italic",
               fontSize: "13px",
               marginTop: "48px",
-              fontFamily: "Georgia, 'Times New Roman', serif",
+              fontFamily: "var(--font-im-fell), Georgia, serif",
             }}>
               Consulting the ledgers of Leilon…
             </p>
@@ -992,7 +843,7 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
               fontStyle: "italic",
               fontSize: "13px",
               marginTop: "48px",
-              fontFamily: "Georgia, 'Times New Roman', serif",
+              fontFamily: "var(--font-im-fell), Georgia, serif",
             }}>
               No citizens match these criteria.
             </p>
@@ -1028,7 +879,7 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
             flexShrink: 0,
             background: "rgba(139,106,32,0.03)",
           }}>
-            <span style={{ fontSize: "9px", color: INK_MUTED, fontStyle: "italic", fontFamily: "Georgia, 'Times New Roman', serif" }}>
+            <span style={{ fontSize: "9px", color: INK_MUTED, fontStyle: "italic", fontFamily: "var(--font-im-fell), Georgia, serif" }}>
               Showing {visible.length} of {citizens.length} citizens
             </span>
             <span style={{
@@ -1042,7 +893,6 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
             </span>
           </div>
         )}
-      </div>
       {profileCitizen && <CitizenProfile
         key={profileCitizen.id} citizen={profileCitizen} professionsEnabled={professionsEnabled}
         isDm={isDm} constructionName={assignment?.constructionName ?? null}
@@ -1061,6 +911,6 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
           onAssign={(id) => void assignCitizen(editingCitizen, id ?? "")}
         />
       )}
-    </div>
+    </CivicModal>
   );
 }

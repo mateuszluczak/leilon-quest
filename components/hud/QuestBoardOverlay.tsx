@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useCityUpdate } from "@/lib/sseClient";
-import { useIsMobile } from "@/lib/useMediaQuery";
+import CivicFilter from "./CivicFilter";
+import CivicModal from "./CivicModal";
 import type { Quest } from "@/lib/schema";
 import { formatHarptosDate } from "@/lib/harptos";
 
@@ -35,7 +36,6 @@ interface QuestBoardOverlayProps {
 }
 
 export default function QuestBoardOverlay({ cityDate, onClose }: QuestBoardOverlayProps) {
-  const isMobile = useIsMobile();
   const [quests, setQuests] = useState<Quest[]>([]);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<Tab>("active");
@@ -53,11 +53,7 @@ export default function QuestBoardOverlay({ cityDate, onClose }: QuestBoardOverl
   useEffect(() => { load(); }, [load]);
   useCityUpdate(load);
 
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, [onClose]);
+
 
   // Partition quests: expired = active with past deadline; failed treated as expired
   const activeQuests    = quests.filter((q) => {
@@ -82,82 +78,14 @@ export default function QuestBoardOverlay({ cityDate, onClose }: QuestBoardOverl
   ];
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center"
-      style={{ background: "rgba(8,5,2,0.82)", backdropFilter: "blur(2px)" }}
-      onClick={onClose}
-    >
-      <div
-        className="relative flex flex-col"
-        style={{
-          width: isMobile ? "100vw" : "min(680px, 96vw)",
-          height: isMobile ? "100vh" : undefined,
-          maxHeight: isMobile ? "100vh" : "88vh",
-          background: "radial-gradient(ellipse at 50% 0%, #faf2d4 0%, #f2e2a8 40%, #e8d490 100%)",
-          border: isMobile ? "none" : "1px solid rgba(139,106,48,0.45)",
-          boxShadow: isMobile ? "none" : "0 24px 80px rgba(0,0,0,0.8), 0 0 0 4px rgba(139,106,48,0.10), inset 0 1px 0 rgba(255,255,255,0.5)",
-          borderRadius: isMobile ? 0 : "3px",
-        }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Close button */}
-        <button
-          onClick={onClose}
-          style={{
-            position: "absolute", top: "12px", right: "14px",
-            background: "none", border: "none", cursor: "pointer",
-            color: GOLD, lineHeight: 1, padding: "4px", fontSize: "18px",
-          }}
-          onMouseEnter={(e) => (e.currentTarget.style.color = INK)}
-          onMouseLeave={(e) => (e.currentTarget.style.color = GOLD)}
-          aria-label="Close"
-        >
-          ✕
-        </button>
-
-        {/* Header */}
-        <div style={{ padding: "24px 32px 0", textAlign: "center", flexShrink: 0 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "10px" }}>
-            <div style={{ flex: 1, height: "2px", background: `linear-gradient(90deg, transparent, ${GOLD})` }} />
-            <span style={{ color: GOLD, fontSize: "11px", letterSpacing: "0.2em" }}>✦ ✦ ✦</span>
-            <div style={{ flex: 1, height: "2px", background: `linear-gradient(90deg, ${GOLD}, transparent)` }} />
-          </div>
-
-          <h1 style={{
-            fontFamily: "var(--font-cinzel), serif",
-            fontSize: "clamp(18px, 3.5vw, 26px)",
-            color: INK,
-            letterSpacing: "0.08em",
-            lineHeight: 1.1,
-            margin: 0,
-          }}>
-            Quest Board
-          </h1>
-
-          <p style={{
-            fontFamily: "var(--font-cinzel), serif",
-            fontSize: "11px",
-            color: INK_MUTED,
-            fontStyle: "italic",
-            letterSpacing: "0.12em",
-            margin: "5px 0 10px",
-          }}>
-            Missions &amp; Undertakings of Leilon
-          </p>
-
-          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            <div style={{ flex: 1, height: "1px", background: `${GOLD}60` }} />
-            <div style={{ height: "5px", width: "5px", borderRadius: "50%", background: GOLD }} />
-            <div style={{ flex: 1, height: "1px", background: `${GOLD}60` }} />
-          </div>
-        </div>
-
+    <CivicModal navigation title="Quest Board" subtitle="Missions & Undertakings of Leilon" register="Adventurers’ ledger" onClose={onClose}>
         {/* Tab bar */}
         {!loading && (
           <div style={{
             display: "flex",
             gap: "6px",
-            padding: "10px 20px",
+            padding: "14px 28px",
+            overflowX: "auto",
             borderBottom: `1px solid ${BORDER}`,
             flexShrink: 0,
           }}>
@@ -165,28 +93,7 @@ export default function QuestBoardOverlay({ cityDate, onClose }: QuestBoardOverl
               const active = tab === key;
               const count = counts[key];
               return (
-                <button
-                  key={key}
-                  onClick={() => setTab(key)}
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "5px",
-                    padding: "3px 12px",
-                    fontSize: "10px",
-                    fontWeight: active ? 700 : 500,
-                    fontFamily: "var(--font-cinzel), serif",
-                    letterSpacing: "0.08em",
-                    textTransform: "uppercase",
-                    whiteSpace: "nowrap",
-                    borderRadius: "2px",
-                    border: `1px solid ${active ? GOLD : BORDER}`,
-                    background: active ? `${GOLD}18` : "transparent",
-                    color: active ? GOLD : INK_MUTED,
-                    cursor: "pointer",
-                    transition: "all 0.12s",
-                  }}
-                >
+                <CivicFilter key={key} active={active} onClick={() => setTab(key)}>
                   {label}
                   {count > 0 && (
                     <span style={{
@@ -201,7 +108,7 @@ export default function QuestBoardOverlay({ cityDate, onClose }: QuestBoardOverl
                       {count}
                     </span>
                   )}
-                </button>
+                </CivicFilter>
               );
             })}
           </div>
@@ -239,8 +146,7 @@ export default function QuestBoardOverlay({ cityDate, onClose }: QuestBoardOverl
                 </div>
           )}
         </div>
-      </div>
-    </div>
+    </CivicModal>
   );
 }
 

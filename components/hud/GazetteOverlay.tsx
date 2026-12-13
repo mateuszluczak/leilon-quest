@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { TrendingUp, Coins, Heart, Clock, Users, Scroll, Archive, User, PenLine, List, ChevronUp, ChevronDown, X } from "lucide-react";
+import { TrendingUp, Coins, Heart, Clock, Users, Scroll, Archive, User, PenLine, List, ChevronUp, ChevronDown } from "lucide-react";
 import { useCityUpdate } from "@/lib/sseClient";
-import { useIsMobile } from "@/lib/useMediaQuery";
+import CivicFilter from "./CivicFilter";
+import CivicModal from "./CivicModal";
 import type { TownRecord } from "@/lib/schema";
 import { formatHarptosDate } from "@/lib/harptos";
 
@@ -27,7 +28,6 @@ interface GazetteOverlayProps {
 }
 
 export default function GazetteOverlay({ onClose }: GazetteOverlayProps) {
-  const isMobile = useIsMobile();
   const [records, setRecords] = useState<TownRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState(ALL_FILTER);
@@ -36,7 +36,8 @@ export default function GazetteOverlay({ onClose }: GazetteOverlayProps) {
   function toggleDate(date: string) {
     setExpandedDates((prev) => {
       const next = new Set(prev);
-      next.has(date) ? next.delete(date) : next.add(date);
+      if (next.has(date)) next.delete(date);
+      else next.add(date);
       return next;
     });
   }
@@ -56,11 +57,7 @@ export default function GazetteOverlay({ onClose }: GazetteOverlayProps) {
   useEffect(() => { load(); }, [load]);
   useCityUpdate(load);
 
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, [onClose]);
+
 
   // Collect types that actually appear in records
   const presentTypes = Array.from(new Set(records.map((r) => r.type)));
@@ -70,73 +67,14 @@ export default function GazetteOverlay({ onClose }: GazetteOverlayProps) {
     : records.filter((r) => r.type === filter);
 
   return (
-    /* ── Backdrop ── */
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center"
-      style={{ background: "rgba(8,5,2,0.82)", backdropFilter: "blur(2px)" }}
-      onClick={onClose}
-    >
-      {/* ── Chronicle panel ── */}
-      <div
-        className="relative flex flex-col"
-        style={{
-          width: isMobile ? "100vw" : "min(820px, 96vw)",
-          height: isMobile ? "100vh" : undefined,
-          maxHeight: isMobile ? "100vh" : "88vh",
-          background: "radial-gradient(ellipse at 50% 0%, #faf2d4 0%, #f2e2a8 40%, #e8d490 100%)",
-          border: isMobile ? "none" : "1px solid rgba(139,106,48,0.45)",
-          boxShadow: isMobile ? "none" : "0 24px 80px rgba(0,0,0,0.8), 0 0 0 4px rgba(139,106,48,0.10), inset 0 1px 0 rgba(255,255,255,0.5)",
-          borderRadius: isMobile ? 0 : "3px",
-          overflow: "hidden",
-        }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* ── Masthead ── */}
-        <div style={{ padding: "24px 32px 0", textAlign: "center", flexShrink: 0 }}>
-          {/* Top rule */}
-          <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "10px" }}>
-            <div style={{ flex: 1, height: "2px", background: "linear-gradient(90deg, transparent, #8b6a30)" }} />
-            <span style={{ color: "#8b6a30", fontSize: "11px", letterSpacing: "0.2em" }}>✦ ✦ ✦</span>
-            <div style={{ flex: 1, height: "2px", background: "linear-gradient(90deg, #8b6a30, transparent)" }} />
-          </div>
-
-          <h1 style={{
-            fontFamily: "var(--font-cinzel-decorative), var(--font-cinzel), serif",
-            fontSize: "clamp(20px, 4vw, 30px)",
-            color: "#1e130a",
-            letterSpacing: "0.08em",
-            lineHeight: 1.1,
-            margin: 0,
-          }}>
-            The Leilon Gazette
-          </h1>
-
-          <p style={{
-            fontFamily: "var(--font-cinzel), serif",
-            fontSize: "11px",
-            color: "#6b5035",
-            fontStyle: "italic",
-            letterSpacing: "0.12em",
-            margin: "5px 0 10px",
-          }}>
-            Chronicle of Events &amp; Civic Records
-          </p>
-
-          {/* Bottom rule */}
-          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            <div style={{ flex: 1, height: "1px", background: "#8b6a3060" }} />
-            <div style={{ height: "5px", width: "5px", borderRadius: "50%", background: "#8b6a30" }} />
-            <div style={{ flex: 1, height: "1px", background: "#8b6a3060" }} />
-          </div>
-        </div>
-
+    <CivicModal navigation title="The Leilon Gazette" subtitle="Chronicle of Events & Civic Records" register="Civic archives" onClose={onClose}>
         {/* ── Filter chips ── */}
         {!loading && presentTypes.length > 0 && (
           <div style={{
             display: "flex",
             flexWrap: "nowrap",
             gap: "6px",
-            padding: "10px 20px",
+            padding: "14px 28px",
             borderBottom: "1px solid rgba(139,106,48,0.2)",
             flexShrink: 0,
             overflowX: "auto",
@@ -145,8 +83,6 @@ export default function GazetteOverlay({ onClose }: GazetteOverlayProps) {
               icon={<List size={11} />}
               label="All"
               active={filter === ALL_FILTER}
-              color="#6b5035"
-              activeBg="rgba(139,106,48,0.15)"
               onClick={() => setFilter(ALL_FILTER)}
             />
             {presentTypes.map((t) => {
@@ -157,8 +93,6 @@ export default function GazetteOverlay({ onClose }: GazetteOverlayProps) {
                   icon={m.icon}
                   label={m.label}
                   active={filter === t}
-                  color={m.color}
-                  activeBg={m.bg}
                   onClick={() => setFilter(t)}
                 />
               );
@@ -301,67 +235,17 @@ export default function GazetteOverlay({ onClose }: GazetteOverlayProps) {
           })()}
         </div>
 
-        {/* ── Close button ── */}
-        <button
-          onClick={onClose}
-          style={{
-            position: "absolute",
-            top: "12px",
-            right: "14px",
-            background: "none",
-            border: "none",
-            cursor: "pointer",
-            color: "#8b6a30",
-            lineHeight: 1,
-            padding: "4px",
-            fontSize: "18px",
-          }}
-          onMouseEnter={(e) => (e.currentTarget.style.color = "#2a1f0e")}
-          onMouseLeave={(e) => (e.currentTarget.style.color = "#8b6a30")}
-          aria-label="Close"
-        >
-          <X size={18} />
-        </button>
-      </div>
-    </div>
+    </CivicModal>
   );
 }
 
 function Chip({
-  icon, label, active, color, activeBg, onClick,
+  icon, label, active, onClick,
 }: {
   icon: React.ReactNode;
   label: string;
   active: boolean;
-  color: string;
-  activeBg: string;
   onClick: () => void;
 }) {
-  return (
-    <button
-      onClick={onClick}
-      style={{
-        display: "inline-flex",
-        alignItems: "center",
-        gap: "5px",
-        padding: "3px 10px",
-        fontSize: "10px",
-        fontWeight: active ? 700 : 500,
-        fontFamily: "var(--font-cinzel), serif",
-        letterSpacing: "0.08em",
-        textTransform: "uppercase",
-        whiteSpace: "nowrap",
-        flexShrink: 0,
-        borderRadius: "2px",
-        border: `1px solid ${active ? color : "rgba(139,106,48,0.3)"}`,
-        background: active ? activeBg : "transparent",
-        color: active ? color : "#8b6a30",
-        cursor: "pointer",
-        transition: "all 0.12s",
-      }}
-    >
-      {icon}
-      {label}
-    </button>
-  );
+  return <CivicFilter active={active} onClick={onClick}>{icon}{label}</CivicFilter>;
 }

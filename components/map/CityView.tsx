@@ -7,8 +7,10 @@ import type { BuildingWithNpcs, CitySnapshot } from "@/lib/types";
 import ResourceBar from "@/components/hud/ResourceBar";
 import ActionBanners from "@/components/hud/ActionBanners";
 import GazetteOverlay from "@/components/hud/GazetteOverlay";
+import EconomyOverlay from "@/components/hud/EconomyOverlay";
 import CitizensOverlay from "@/components/hud/CitizensOverlay";
 import QuestBoardOverlay from "@/components/hud/QuestBoardOverlay";
+import MobileNavigation, { MobileNavigationProvider, type MobileSection } from "@/components/hud/MobileNavigation";
 import MobileTopBar from "@/components/hud/MobileTopBar";
 import MusicPlayer from "@/components/hud/MusicPlayer";
 import CityMap from "./CityMap";
@@ -25,9 +27,7 @@ export default function CityView({ initial }: CityViewProps) {
   const [selectedBuilding, setSelectedBuilding] =
     useState<BuildingWithNpcs | null>(null);
   const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null);
-  const [gazetteOpen, setGazetteOpen] = useState(false);
-  const [citizensOpen, setCitizensOpen] = useState(false);
-  const [questsOpen, setQuestsOpen] = useState(false);
+  const [activeSection, setActiveSection] = useState<MobileSection>("city");
   const [palisadeAnchor, setPalisadeAnchor] = useState<DOMRect | null>(null);
   const [palisadeOpen, setPalisadeOpen] = useState(false);
   const isMobile = useIsMobile();
@@ -42,10 +42,12 @@ export default function CityView({ initial }: CityViewProps) {
         setSelectedBuilding((prev) =>
           prev ? (data.buildings.find((b) => b.id === prev.id) ?? null) : null
         );
+        return true;
       }
     } catch {
-      // Silently ignore — retry via SSE reconnect
+      // A manual refresh reports the failure; SSE retries on the next event.
     }
+    return false;
   }, []);
 
   useCityUpdate(refresh);
@@ -79,21 +81,26 @@ export default function CityView({ initial }: CityViewProps) {
     concealedBuildings: [] as string[],
   };
 
+  function navigate(section: MobileSection) {
+    setSelectedBuilding(null);
+    setAnchorRect(null);
+    setPalisadeAnchor(null);
+    setPalisadeOpen(false);
+    setActiveSection(section);
+  }
+
   return (
-    <div className="relative flex h-screen flex-col">
+    <MobileNavigationProvider value={{ active: activeSection, onNavigate: navigate, mobile: isMobile }}>
+    <div className="city-view relative flex flex-col">
       {isMobile ? (
         <>
-          <MobileTopBar
-            city={snapshot.city}
-            onGazetteOpen={() => setGazetteOpen(true)}
-            onCitizensOpen={() => setCitizensOpen(true)}
-            onQuestsOpen={() => setQuestsOpen(true)}
-          />
+          <MobileTopBar city={snapshot.city} onRefresh={refresh} />
           <BuildingsList
             snapshot={snapshot}
             onBuildingClick={handleMobileBuildingOpen}
             onPalisadeClick={() => setPalisadeOpen(true)}
           />
+          {activeSection === "city" && <MobileNavigation />}
         </>
       ) : (
         <>
@@ -106,9 +113,10 @@ export default function CityView({ initial }: CityViewProps) {
           />
 
           <ActionBanners
-            onGazetteOpen={() => setGazetteOpen(true)}
-            onCitizensOpen={() => setCitizensOpen(true)}
-            onQuestsOpen={() => setQuestsOpen(true)}
+            onGazetteOpen={() => navigate("gazette")}
+            onCitizensOpen={() => navigate("citizens")}
+            onQuestsOpen={() => navigate("quests")}
+            onEconomyOpen={() => navigate("economy")}
           />
 
           <div className="relative flex flex-col flex-1 overflow-hidden">
@@ -130,18 +138,20 @@ export default function CityView({ initial }: CityViewProps) {
         </>
       )}
 
-      {gazetteOpen && (
-        <GazetteOverlay onClose={() => setGazetteOpen(false)} />
+      {activeSection === "gazette" && (
+        <GazetteOverlay onClose={() => navigate("city")} />
       )}
 
-      {citizensOpen && (
+      {activeSection === "citizens" && (
         <CitizensOverlay
-          onClose={() => setCitizensOpen(false)}
+          onClose={() => navigate("city")}
         />
       )}
 
-      {questsOpen && (
-        <QuestBoardOverlay cityDate={snapshot.city.currentDate} onClose={() => setQuestsOpen(false)} />
+      {activeSection === "economy" && <EconomyOverlay onClose={() => navigate("city")} />}
+
+      {activeSection === "quests" && (
+        <QuestBoardOverlay cityDate={snapshot.city.currentDate} onClose={() => navigate("city")} />
       )}
 
       {(palisadeAnchor || palisadeOpen) && (
@@ -169,6 +179,7 @@ export default function CityView({ initial }: CityViewProps) {
         />
       )}
     </div>
+    </MobileNavigationProvider>
   );
 }
 

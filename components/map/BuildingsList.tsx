@@ -1,354 +1,81 @@
 "use client";
 
-import { Coins, Hammer, Wheat, Users, Home, Heart, Wrench } from "lucide-react";
+import { useState } from "react";
+import { Building2, ChevronRight, Coins, Hammer, Heart, House, Search, Shield, Users, Wheat, Wrench } from "lucide-react";
 import type { BuildingWithNpcs, CitySnapshot } from "@/lib/types";
 import { LEVEL_LABEL, BUILDING_BLUEPRINTS, type Level } from "@/lib/game-data";
+import { calculateDailyRates } from "@/lib/resources";
+import { useMobileNavigation } from "@/components/hud/MobileNavigation";
 
-interface BuildingsListProps {
+const fmt = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 1 });
+const signed = (n: number) => `${n > 0 ? "+" : ""}${fmt(n)}`;
+const filters = ["All", "Production", "Workplaces", "Building", "Ruined"] as const;
+type Filter = typeof filters[number];
+
+export default function BuildingsList({ snapshot, onBuildingClick, onPalisadeClick }: {
   snapshot: CitySnapshot;
   onBuildingClick: (building: BuildingWithNpcs) => void;
   onPalisadeClick?: () => void;
-}
-
-export default function BuildingsList({ snapshot, onBuildingClick, onPalisadeClick }: BuildingsListProps) {
-  const { city, buildings, dailyRates, housing, population, mapSettings } = snapshot;
-  const hidden = new Set(mapSettings.hiddenBuildings);
-  const visible = buildings.filter((b) => !hidden.has(b.id));
-
-  return (
-    <div
-      className="flex-1 overflow-y-auto bg-stone-950 text-stone-100"
-      style={{ paddingBottom: 24 }}
-    >
-      {/* Stats grid */}
-      <div
-        className="grid gap-2 px-3 py-3"
-        style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))" }}
-      >
-        <StatTile
-          icon={<Coins size={14} />}
-          label="Gold"
-          value={city.gold}
-          delta={dailyRates.gold}
-          color="#c8a84b"
-        />
-        <StatTile
-          icon={<Hammer size={14} />}
-          label="Materials"
-          value={city.materials}
-          delta={dailyRates.materials}
-          color="#7ab4c8"
-        />
-        <StatTile
-          icon={<Wheat size={14} />}
-          label="Food"
-          value={city.food}
-          delta={dailyRates.food}
-          color="#c07a3a"
-        />
-        <StatTile
-          icon={<Users size={14} />}
-          label="Citizens"
-          value={city.population}
-          sub={`${dailyRates.freePopulation} free`}
-          color="#7ab47a"
-        />
-        <StatTile
-          icon={<Home size={14} />}
-          label="Housing"
-          value={Math.min(city.population, housing.capacity)}
-          sub={`/${housing.capacity}`}
-          subColor={housing.settlers > 0 ? "#c07a3a" : "#7ab47a"}
-          color={housing.settlers > 0 ? "#c07a3a" : "#7ab47a"}
-        />
-        <StatTile
-          icon={<Heart size={14} />}
-          label="Morale"
-          value={`${dailyRates.effectiveMorale >= 0 ? "+" : ""}${dailyRates.effectiveMorale}%`}
-          color={dailyRates.effectiveMorale > 0 ? "#6ab46a" : dailyRates.effectiveMorale < 0 ? "#c05050" : "#a0937a"}
-        />
-      </div>
-
-      {/* Buildings header */}
-      <div
-        className="flex items-center justify-between px-3 pb-1 pt-2"
-        style={{
-          fontFamily: "var(--font-cinzel), serif",
-          color: "#c8a84b",
-          fontSize: 11,
-          letterSpacing: "0.18em",
-          textTransform: "uppercase",
-          opacity: 0.7,
-        }}
-      >
-        <span>Buildings</span>
-        <span style={{ color: "#6b5035", fontSize: 10, letterSpacing: "0.12em" }}>
-          {visible.length}
-        </span>
-      </div>
-
-      <div className="flex flex-col gap-2 px-3 pt-1">
-        {/* Palisade card */}
-        <PalisadeRow level={city.palisadeLevel} onClick={onPalisadeClick} />
-
-        {visible.map((b) => (
-          <BuildingRow
-            key={b.id}
-            building={b}
-            concealed={mapSettings.concealedBuildings.includes(b.id)}
-            onClick={() => onBuildingClick(b)}
-          />
-        ))}
-      </div>
-
-      {/* Injured note */}
-      {population.injured > 0 && (
-        <p className="px-3 pt-2 text-[11px] italic text-stone-500">
-          {population.injured} citizen{population.injured !== 1 ? "s" : ""} recovering.
-        </p>
-      )}
-    </div>
-  );
-}
-
-/* ── Stat tile ──────────────────────────────────────────────────── */
-
-function StatTile({
-  icon, label, value, delta, sub, color, subColor,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: number | string;
-  delta?: number;
-  sub?: string;
-  color: string;
-  subColor?: string;
 }) {
-  const showDelta = typeof delta === "number" && delta !== 0;
-  return (
-    <div
-      style={{
-        background: "rgba(8,5,2,0.7)",
-        border: "1px solid rgba(200,168,75,0.18)",
-        borderRadius: 4,
-        padding: "6px 8px",
-        display: "flex",
-        flexDirection: "column",
-        gap: 2,
-        minWidth: 0,
-      }}
-    >
-      <div className="flex items-center gap-1.5" style={{ color, opacity: 0.85 }}>
-        {icon}
-        <span
-          className="truncate"
-          style={{
-            fontSize: 9,
-            letterSpacing: "0.1em",
-            textTransform: "uppercase",
-            color: "rgba(200,180,140,0.65)",
-          }}
-        >
-          {label}
-        </span>
+  const { city, buildings, dailyRates, housing, mapSettings } = snapshot;
+  const navigation = useMobileNavigation();
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<Filter>("All");
+  const visible = buildings.filter((b) => !mapSettings.hiddenBuildings.includes(b.id));
+  const rows = visible.filter((b) => {
+    const concealed = mapSettings.concealedBuildings.includes(b.id);
+    if (!(concealed ? "???" : b.name).toLowerCase().includes(query.trim().toLowerCase())) return false;
+    if (filter === "All") return true;
+    if (concealed) return false;
+    const stats = BUILDING_BLUEPRINTS[b.id]?.[b.level as Level];
+    if (filter === "Ruined") return b.level === "ruined";
+    if (filter === "Building") return !!b.upgradeEndDate;
+    if (filter === "Workplaces") return (stats?.workersMax ?? 0) > 0;
+    return b.goldPerDay > 0 || b.matsPerDay > 0 || b.foodPerDay > 0 || (stats?.matsPerWorker ?? 0) > 0 || (stats?.foodPerWorker ?? 0) > 0;
+  });
+  const showPalisade = (filter === "All" || (filter === "Ruined" && city.palisadeLevel === 0)) && "palisade".includes(query.trim().toLowerCase());
+  const lowReserves = (["gold", "food"] as const).filter((r) => dailyRates[r] < 0 && city[r] / -dailyRates[r] < 3);
+  return <main className="mobile-city-body">
+    <div className="mobile-resource-strip">{(["gold", "materials", "food"] as const).map((r) => {
+      const Icon = r === "gold" ? Coins : r === "materials" ? Hammer : Wheat;
+      return <button type="button" key={r} onClick={() => navigation?.onNavigate("economy")} aria-label={`${r}: ${fmt(city[r])}, ${signed(dailyRates[r])} per day. Open Economy`}>
+        <span><Icon size={15} />{r}</span><strong>{fmt(city[r])}</strong><small className={dailyRates[r] < 0 ? "is-negative" : "is-positive"}>{signed(dailyRates[r])} / day</small>
+      </button>;
+    })}</div>
+    <div className="mobile-city-facts"><button type="button" onClick={() => navigation?.onNavigate("citizens")}><Users size={15} /><b>{city.population}</b> citizens · {dailyRates.freePopulation} free<ChevronRight size={13} /></button><span><House size={15} />{housing.capacity} homes</span><span className={dailyRates.effectiveMorale < 0 ? "is-negative" : ""}><Heart size={15} />{signed(dailyRates.effectiveMorale)}% morale</span></div>
+    {lowReserves.length > 0 && <button type="button" className="mobile-city-warning" onClick={() => navigation?.onNavigate("economy")}><Coins size={16} /><span><b>Reserves running low</b><small>{lowReserves.join(" & ")} cover less than 3 days at current rates.</small></span><ChevronRight size={16} /></button>}
+    {housing.settlers > 0 && <p className="mobile-city-notice"><House size={14} />{housing.settlers} citizens without housing · morale penalty</p>}
+    {city.locked === 1 && <p className="mobile-city-notice">The DM has paused player-side changes.</p>}
+    {mapSettings.stormActive && <p className="mobile-city-notice">Storm active · {mapSettings.stormMessage || "production is affected"}</p>}
+    <section className="mobile-buildings-section">
+      <div className="mobile-buildings-title"><h2>Buildings</h2><span>{visible.length + 1} locations</span></div>
+      <label className="mobile-building-search"><Search size={18} /><input type="search" aria-label="Search buildings" placeholder="Find a building…" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
+      <div className="mobile-building-filters" aria-label="Filter buildings">{filters.map((value) => <button type="button" key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>{value}</button>)}</div>
+      <p className="mobile-building-caption">Daily output after wages & morale. Tap a building for details.</p>
+      <div className="mobile-building-list">
+        {showPalisade && <button type="button" className="mobile-building-card" onClick={onPalisadeClick}>
+          <span className="mobile-building-icon"><Shield size={22} /></span><span className="mobile-building-info"><strong>Palisade</strong><small>{city.palisadeLevel === 0 ? "Ruined" : `Level ${city.palisadeLevel}`} · City defences</small></span><ChevronRight size={18} />
+        </button>}
+        {rows.map((b) => {
+          const concealed = mapSettings.concealedBuildings.includes(b.id);
+          const capacity = BUILDING_BLUEPRINTS[b.id]?.[b.level as Level]?.workersMax ?? 0;
+          const rates = calculateDailyRates([b], 0, 0, 0, dailyRates.effectiveMorale);
+          const hasOutput = [rates.gold, rates.materials, rates.food].some((n) => n !== 0);
+          const vacancies = Math.max(0, capacity - b.workers);
+          return <button type="button" key={b.id} className="mobile-building-card" onClick={() => onBuildingClick(b)}>
+            <span className="mobile-building-icon">{b.upgradeEndDate && !concealed ? <Wrench size={22} /> : <Building2 size={22} />}</span>
+            <span className="mobile-building-info"><strong>{concealed ? "???" : b.name}</strong>
+              <small>{concealed ? "Unrevealed location" : b.upgradeEndDate ? "Under construction · production paused" : LEVEL_LABEL[b.level as Level]}</small>
+              {!concealed && capacity > 0 && <span className="mobile-building-staff"><Users size={13} />{b.workers} / {capacity} workers{!b.upgradeEndDate && vacancies > 0 && <em>{vacancies} open</em>}</span>}
+              {!concealed && !b.upgradeEndDate && hasOutput && <span className="mobile-building-output">{(["gold", "materials", "food"] as const).filter((r) => rates[r] !== 0).map((r) => {
+                const Icon = r === "gold" ? Coins : r === "materials" ? Hammer : Wheat;
+                return <span key={r} className={rates[r] < 0 ? "is-negative" : ""}><Icon size={12} />{signed(rates[r])}</span>;
+              })}<small>/ day</small></span>}
+            </span><ChevronRight size={18} />
+          </button>;
+        })}
+        {rows.length === 0 && !(showPalisade) && <p className="mobile-city-empty">No matching buildings. Try another filter or name.</p>}
       </div>
-      <div className="flex items-baseline gap-1">
-        <span
-          style={{
-            color: "#d8d0c0",
-            fontSize: 16,
-            fontWeight: 700,
-            fontVariantNumeric: "tabular-nums",
-            lineHeight: 1,
-          }}
-        >
-          {typeof value === "number" ? value.toLocaleString("en-US") : value}
-        </span>
-        {sub && (
-          <span style={{ color: subColor ?? "rgba(200,180,140,0.55)", fontSize: 11, fontVariantNumeric: "tabular-nums" }}>
-            {sub}
-          </span>
-        )}
-      </div>
-      {showDelta && (
-        <span
-          style={{
-            color: (delta ?? 0) > 0 ? "#6ab46a" : "#c05050",
-            fontSize: 10,
-            fontVariantNumeric: "tabular-nums",
-            opacity: 0.85,
-          }}
-        >
-          {(delta ?? 0) > 0 ? "+" : ""}{Math.round((delta ?? 0) * 10) / 10}/day
-        </span>
-      )}
-    </div>
-  );
-}
-
-/* ── Building row ──────────────────────────────────────────────── */
-
-function BuildingRow({
-  building,
-  concealed,
-  onClick,
-}: {
-  building: BuildingWithNpcs;
-  concealed: boolean;
-  onClick: () => void;
-}) {
-  const bp = BUILDING_BLUEPRINTS[building.id];
-  const stats = bp?.[building.level as Level];
-  const isWorker = (stats?.workersMax ?? 0) > 0;
-  const isRuined = building.level === "ruined";
-  const underConstruction = !!building.upgradeEndDate;
-
-  const titleColor = concealed
-    ? "rgba(200,168,75,0.45)"
-    : isRuined
-    ? "#a45040"
-    : "#d4c090";
-  const levelColor = isRuined ? "#8b3020" : underConstruction ? "#c8a030" : "#8aaa78";
-
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="flex w-full items-start gap-3 rounded border px-3 py-2.5 text-left transition active:bg-stone-800/80"
-      style={{
-        background: "rgba(20,14,7,0.7)",
-        borderColor: "rgba(200,168,75,0.18)",
-      }}
-    >
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <span
-            className="truncate"
-            style={{
-              fontFamily: "var(--font-cinzel), serif",
-              color: titleColor,
-              fontSize: 14,
-              letterSpacing: "0.04em",
-            }}
-          >
-            {concealed ? "???" : building.name}
-          </span>
-          <span
-            style={{
-              fontSize: 9,
-              fontWeight: 700,
-              letterSpacing: "0.12em",
-              textTransform: "uppercase",
-              color: levelColor,
-            }}
-          >
-            {concealed ? "Level ?" : LEVEL_LABEL[building.level as Level]}
-          </span>
-          {underConstruction && (
-            <span
-              className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[9px] font-semibold"
-              style={{ background: "rgba(160,120,20,0.12)", color: "#c8a030" }}
-            >
-              <Wrench size={10} /> Building
-            </span>
-          )}
-        </div>
-
-        {!concealed && (
-          <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5">
-            {building.goldPerDay !== 0 && (
-              <Pill
-                color={building.goldPerDay > 0 ? "#c8a84b" : "#c05050"}
-                text={`${building.goldPerDay > 0 ? "+" : ""}${building.goldPerDay}g/day`}
-              />
-            )}
-            {building.matsPerDay !== 0 && (
-              <Pill
-                color={building.matsPerDay > 0 ? "#7ab4c8" : "#c05050"}
-                text={`${building.matsPerDay > 0 ? "+" : ""}${building.matsPerDay}m/day`}
-              />
-            )}
-            {building.foodPerDay !== 0 && (
-              <Pill
-                color={building.foodPerDay > 0 ? "#c07a3a" : "#c05050"}
-                text={`${building.foodPerDay > 0 ? "+" : ""}${building.foodPerDay}f/day`}
-              />
-            )}
-            {isWorker && stats && (
-              <Pill
-                color="#a0937a"
-                text={`${building.workers}/${stats.workersMax} workers`}
-              />
-            )}
-            {!isWorker && building.goldPerDay === 0 && building.matsPerDay === 0 && building.foodPerDay === 0 && !isRuined && (
-              <Pill color="#6b5035" text="Civic" />
-            )}
-            {building.notables.length > 0 && (
-              <Pill color="#a08aaa" text={`${building.notables.length} notable${building.notables.length !== 1 ? "s" : ""}`} />
-            )}
-          </div>
-        )}
-      </div>
-    </button>
-  );
-}
-
-/* ── Palisade row ──────────────────────────────────────────────── */
-
-const PALISADE_LEVEL_LABEL: Record<number, string> = {
-  0: "Ruined",
-  1: "Level I",
-  2: "Level II",
-};
-
-function PalisadeRow({ level, onClick }: { level: number; onClick?: () => void }) {
-  const isRuined = level === 0;
-  const titleColor = isRuined ? "#a45040" : "#d4c090";
-  const levelColor = isRuined ? "#8b3020" : "#8aaa78";
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="flex w-full items-start gap-3 rounded border px-3 py-2.5 text-left transition active:bg-stone-800/80"
-      style={{ background: "rgba(20,14,7,0.7)", borderColor: "rgba(200,168,75,0.18)" }}
-    >
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <span
-            style={{
-              fontFamily: "var(--font-cinzel), serif",
-              color: titleColor,
-              fontSize: 14,
-              letterSpacing: "0.04em",
-            }}
-          >
-            Palisade
-          </span>
-          <span
-            style={{
-              fontSize: 9,
-              fontWeight: 700,
-              letterSpacing: "0.12em",
-              textTransform: "uppercase",
-              color: levelColor,
-            }}
-          >
-            {PALISADE_LEVEL_LABEL[level]}
-          </span>
-        </div>
-        <p className="mt-1 text-[11px] italic text-stone-500">
-          Defensive fortification ringing the city.
-        </p>
-      </div>
-    </button>
-  );
-}
-
-/* ── Pill ──────────────────────────────────────────────────────── */
-function Pill({ color, text }: { color: string; text: string }) {
-  return (
-    <span style={{ color, fontSize: 11, fontVariantNumeric: "tabular-nums" }}>
-      {text}
-    </span>
-  );
+    </section>
+  </main>;
 }

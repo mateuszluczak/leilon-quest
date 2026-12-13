@@ -88,7 +88,7 @@ export default function MusicPlayer({ track }: MusicPlayerProps) {
         aria-label={muted ? "Unmute music" : "Mute music"}
         title={muted ? "Unmute music" : "Mute music"}
         className="fixed bottom-[5.5rem] left-4 z-20 flex size-8 items-center justify-center rounded border border-stone-700/60 bg-stone-950/85 text-stone-300 transition hover:bg-stone-800 hover:text-white"
-        style={{ opacity: hydrated ? 1 : 0, display: isMobile ? "none" : undefined }}
+        style={{ opacity: hydrated ? 1 : 0, ...(isMobile ? { top: "calc(12px + env(safe-area-inset-top))", right: 68, bottom: "auto", left: "auto", width: 40, height: 40 } : {}) }}
       >
         {muted ? (
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

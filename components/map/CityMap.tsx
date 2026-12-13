@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, useCallback, useEffect } from "react";
+import CivicModal from "@/components/hud/CivicModal";
 import type { BuildingWithNpcs } from "@/lib/types";
 import BuildingSpot, { BuildingNameplate } from "./BuildingSpot";
 import PalisadeNameplate from "./PalisadeNameplate";
@@ -350,16 +351,6 @@ export default function CityMap({
   );
 }
 
-// ── Parchment palette — mirrors BuildingModal ─────────────────────────────
-const P = {
-  bg:      "radial-gradient(ellipse at 30% 10%, #f8edc8 0%, #f0e0a8 50%, #e4d090 100%)",
-  ink:     "#2a1f0e",
-  inkFade: "#6b5035",
-  gold:    "#c8a84b",
-  goldDk:  "#8b6a30",
-  leather: "linear-gradient(180deg, #1e130a 0%, #2d1c0e 100%)",
-} as const;
-
 // ── StormSprite ───────────────────────────────────────────────────────────
 // Rendered inside the scaled world div — scales/pans with buildings.
 // Badge is counter-scaled so it always appears the same size on screen.
@@ -427,116 +418,8 @@ function StormSprite({ mapScale, onOpen }: { mapScale: number; onOpen: () => voi
 // Rendered OUTSIDE the scaled world div so fixed positioning works correctly.
 
 function StormModal({ message, onClose }: { message: string; onClose: () => void }) {
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, [onClose]);
-
-  return (
-    <>
-      {/* Backdrop */}
-      <div
-        className="fixed inset-0 z-40"
-        style={{ background: "rgba(0,0,0,0.55)" }}
-        onClick={onClose}
-      />
-
-      {/* Panel — parchment style matching BuildingModal */}
-      <div
-        role="dialog"
-        aria-modal="true"
-        style={{
-          position: "fixed",
-          top: "50%",
-          left: "50%",
-          transform: "translate(-50%, -50%)",
-          width: 320,
-          zIndex: 50,
-          borderRadius: 3,
-          boxShadow: "0 8px 40px rgba(0,0,0,0.75), 0 2px 12px rgba(0,0,0,0.5)",
-          border: `1px solid ${P.goldDk}`,
-          overflow: "hidden",
-        }}
-      >
-        {/* Header */}
-        <div style={{
-          background: P.leather,
-          borderBottom: `1px solid ${P.goldDk}`,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          padding: "10px 14px",
-        }}>
-          <h2 style={{
-            fontFamily: "var(--font-cinzel), serif",
-            color: "#d4b460",
-            fontSize: "15px",
-            letterSpacing: "0.06em",
-            margin: 0,
-            fontWeight: 600,
-          }}>
-            Storm Warning
-          </h2>
-          <button
-            onClick={onClose}
-            style={{
-              background: "none",
-              border: "none",
-              color: P.gold,
-              fontSize: 20,
-              lineHeight: 1,
-              cursor: "pointer",
-              padding: "0 2px",
-              opacity: 0.8,
-            }}
-            aria-label="Close"
-          >
-            ×
-          </button>
-        </div>
-
-        {/* Body — parchment */}
-        <div style={{ background: P.bg, padding: "16px 14px" }}>
-          <p style={{
-            color: P.ink,
-            fontSize: "13px",
-            lineHeight: 1.65,
-            margin: 0,
-            whiteSpace: "pre-wrap",
-            fontFamily: "var(--font-cinzel), serif",
-          }}>
-            {message || "A storm is raging over Leilon."}
-          </p>
-        </div>
-
-        {/* Footer */}
-        <div style={{
-          background: P.leather,
-          borderTop: `1px solid ${P.goldDk}`,
-          padding: "9px 14px",
-          display: "flex",
-          justifyContent: "flex-end",
-        }}>
-          <button
-            onClick={onClose}
-            style={{
-              background: "rgba(200,168,75,0.12)",
-              border: `1px solid ${P.goldDk}`,
-              borderRadius: 3,
-              color: P.gold,
-              fontSize: 12,
-              fontWeight: 600,
-              padding: "5px 16px",
-              cursor: "pointer",
-              letterSpacing: "0.05em",
-              fontFamily: "var(--font-cinzel), serif",
-            }}
-          >
-            Dismiss
-          </button>
-        </div>
-      </div>
-    </>
-  );
+  return <CivicModal title="Storm Warning" subtitle="Weather & production" register="City conditions" className="civic-notice-modal" onClose={onClose}>
+    <div className="civic-notice-body"><p>{message || "A storm is raging over Leilon."}</p></div>
+    <footer className="civic-modal-footer civic-modal-footer-actions"><button type="button" className="civic-filter" onClick={onClose}>Dismiss</button></footer>
+  </CivicModal>;
 }

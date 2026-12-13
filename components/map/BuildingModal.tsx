@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useCityUpdate, usePortraitUrl } from "@/lib/sseClient";
+import CivicFilter from "@/components/hud/CivicFilter";
+import CivicHeader from "@/components/hud/CivicHeader";
 import { useIsMobile } from "@/lib/useMediaQuery";
 import type { BuildingWithNpcs } from "@/lib/types";
 import type { Quest, TownRecord } from "@/lib/schema";
@@ -17,12 +19,7 @@ const LEVEL_LABEL: Record<string, string> = {
   level_3: "Level III",
 };
 
-const LEVEL_BADGE_COLOR: Record<string, string> = {
-  ruined:  "#8b3020",
-  level_1: "#4a8040",
-  level_2: "#c8a84b",
-  level_3: "#d4a020",
-};
+
 
 const MODAL_W = 340;
 const MODAL_GAP = 12; // gap between building and modal
@@ -31,14 +28,13 @@ const CITY_LOCK_REASON = "The city is locked. The DM has paused player-side chan
 
 // Parchment palette
 const P = {
-  bg:       "radial-gradient(ellipse at 30% 10%, #f8edc8 0%, #f0e0a8 50%, #e4d090 100%)",
+  bg:       "var(--civic-parchment)",
   ink:      "#2a1f0e",
   inkFaded: "#6b5035",
   gold:     "#c8a84b",
   goldDark: "#8b6a30",
-  border:   "rgba(139,106,48,0.5)",
-  inset:    "rgba(200,168,75,0.08)",
-  leather:  "linear-gradient(180deg, #1e130a 0%, #2d1c0e 100%)",
+  border:   "rgba(139,106,48,0.25)",
+  inset:    "rgba(139,106,48,0.06)",
 } as const;
 
 /* ─── Positioning ────────────────────────────────────────────── */
@@ -139,66 +135,25 @@ export default function BuildingModal({
 
       <div
         ref={panelRef}
+        className="civic-building-popup"
         role="dialog"
         aria-modal="true"
         style={{
           ...style,
-          maxHeight: isMobile ? "100vh" : "72vh",
-          height: isMobile ? "100vh" : undefined,
+          maxHeight: isMobile ? "100dvh" : "72vh",
+          height: isMobile ? "100dvh" : undefined,
           display: "flex",
           flexDirection: "column",
           borderRadius: isMobile ? 0 : "3px",
           boxShadow: isMobile ? "none" : "0 8px 40px rgba(0,0,0,0.75), 0 2px 12px rgba(0,0,0,0.5)",
           border: isMobile ? "none" : `1px solid ${P.goldDark}`,
           overflow: "hidden",
+          background: P.bg,
+          color: P.ink,
         }}
       >
-        {/* Header */}
-        <div
-          style={{
-            background: P.leather,
-            borderBottom: `1px solid ${P.goldDark}`,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            padding: "10px 14px",
-            flexShrink: 0,
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "baseline", gap: "10px" }}>
-            <h2 style={{
-              fontFamily: "var(--font-cinzel), serif",
-              color: concealed ? "rgba(212,180,96,0.4)" : "#d4b460",
-              fontSize: "15px",
-              letterSpacing: "0.06em",
-              margin: 0,
-            }}>
-              {concealed ? "???" : building.name}
-            </h2>
-            <span style={{
-              fontFamily: "var(--font-cinzel), serif",
-              color: concealed ? "rgba(212,180,96,0.3)" : LEVEL_BADGE_COLOR[building.level],
-              fontSize: "10px",
-              fontWeight: 700,
-              letterSpacing: "0.14em",
-              textTransform: "uppercase",
-            }}>
-              {concealed ? "Level ?" : LEVEL_LABEL[building.level]}
-            </span>
-          </div>
-
-          <button
-            onClick={(e) => { e.stopPropagation(); onClose(); }}
-            aria-label="Close"
-            style={{ color: "#6b5035", background: "none", border: "none", cursor: "pointer", padding: "2px", lineHeight: 1 }}
-            onMouseEnter={(e) => (e.currentTarget.style.color = P.gold)}
-            onMouseLeave={(e) => (e.currentTarget.style.color = "#6b5035")}
-          >
-            <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-              <path d="M6 6l8 8M14 6l-8 8" />
-            </svg>
-          </button>
-        </div>
+        <CivicHeader compact title={concealed ? "???" : building.name} register="Building register"
+          subtitle={concealed ? "Level ?" : LEVEL_LABEL[building.level]} onClose={onClose} />
 
         {/* Body */}
         {isFishery ? (
@@ -492,12 +447,14 @@ function WorkerSection({
         </span>
         <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
           <button
+            aria-label="Remove one worker"
+            className="building-worker-stepper"
             onClick={() => setW(workers - 1)}
             disabled={workers === 0 || saving || !!decreaseLockReason || !!lockReason}
             title={lockReason ?? decreaseLockReason ?? undefined}
             style={{
               width: "20px", height: "20px", borderRadius: "3px",
-              border: `1px solid ${P.border}`, background: "rgba(200,168,75,0.08)",
+              border: `1px solid ${P.border}`, background: "rgba(139,106,48,0.06)",
               color: P.ink, cursor: (workers === 0 || decreaseLockReason || lockReason) ? "default" : "pointer",
               opacity: (workers === 0 || decreaseLockReason || lockReason) ? 0.3 : 1, fontSize: "13px", lineHeight: 1,
               display: "flex", alignItems: "center", justifyContent: "center",
@@ -507,12 +464,14 @@ function WorkerSection({
             {workers}/{stats.workersMax}
           </span>
           <button
+            aria-label="Add one worker"
+            className="building-worker-stepper"
             onClick={() => setW(workers + 1)}
             disabled={workers >= stats.workersMax || freeWorkers <= 0 || saving || !!lockReason}
             title={lockReason ?? undefined}
             style={{
               width: "20px", height: "20px", borderRadius: "3px",
-              border: `1px solid ${P.border}`, background: "rgba(200,168,75,0.08)",
+              border: `1px solid ${P.border}`, background: "rgba(139,106,48,0.06)",
               color: P.ink, cursor: (workers >= stats.workersMax || freeWorkers <= 0 || lockReason) ? "default" : "pointer",
               opacity: (workers >= stats.workersMax || freeWorkers <= 0 || lockReason) ? 0.3 : 1, fontSize: "13px", lineHeight: 1,
               display: "flex", alignItems: "center", justifyContent: "center",
@@ -776,34 +735,8 @@ function TabBar({
   onSelect: (id: string) => void;
 }) {
   return (
-    <div style={{
-      background: P.leather,
-      borderBottom: `1px solid ${P.goldDark}`,
-      display: "flex",
-      gap: "2px",
-      padding: "0 10px",
-      flexShrink: 0,
-    }}>
-      {tabs.map((t) => (
-        <button
-          key={t.id}
-          onClick={() => onSelect(t.id)}
-          style={{
-            padding: "7px 12px",
-            fontSize: "10px",
-            letterSpacing: "0.08em",
-            fontFamily: "var(--font-cinzel), serif",
-            color: active === t.id ? P.gold : "#6b5035",
-            background: "none",
-            border: "none",
-            borderBottom: `2px solid ${active === t.id ? P.gold : "transparent"}`,
-            cursor: "pointer",
-            transition: "color 0.15s",
-          }}
-        >
-          {t.label}
-        </button>
-      ))}
+    <div className="civic-building-tabs">
+      {tabs.map((t) => <CivicFilter key={t.id} active={active === t.id} onClick={() => onSelect(t.id)}>{t.label}</CivicFilter>)}
     </div>
   );
 }
@@ -901,7 +834,7 @@ function MarketTrading({ building, locked = false }: { building: BuildingWithNpc
 
   const btnBase: React.CSSProperties = {
     border: `1px solid ${P.border}`, borderRadius: "3px",
-    background: "rgba(200,168,75,0.08)", color: P.ink,
+    background: "rgba(139,106,48,0.06)", color: P.ink,
     padding: "4px 9px", fontSize: "12px", cursor: "pointer",
   };
 
@@ -1010,7 +943,7 @@ function MarketTrading({ building, locked = false }: { building: BuildingWithNpc
             style={{
               width: "56px", textAlign: "center",
               borderRadius: "3px", border: `1px solid ${P.goldDark}90`,
-              background: "#f8edc8", color: P.ink,
+              background: "var(--civic-surface)", color: P.ink,
               padding: "4px 6px", fontSize: "13px", outline: "none",
             }}
           />
@@ -1431,7 +1364,7 @@ function StashForm({ locked = false }: { locked?: boolean }) {
 
   const inputStyle: React.CSSProperties = {
     borderRadius: "3px", border: `1px solid ${P.goldDark}90`,
-    background: "#f8edc8", color: P.ink,
+    background: "var(--civic-surface)", color: P.ink,
     padding: "6px 10px", fontSize: "13px", outline: "none", width: "100%",
   };
 

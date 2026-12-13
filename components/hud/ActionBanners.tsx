@@ -1,14 +1,15 @@
 "use client";
 
-import { ScrollText, Users, Swords } from "lucide-react";
+import { ScrollText, Users, Swords, ChartColumn } from "lucide-react";
 
 interface ActionBannersProps {
   onGazetteOpen: () => void;
   onCitizensOpen: () => void;
   onQuestsOpen: () => void;
+  onEconomyOpen: () => void;
 }
 
-export default function ActionBanners({ onGazetteOpen, onCitizensOpen, onQuestsOpen }: ActionBannersProps) {
+export default function ActionBanners({ onGazetteOpen, onCitizensOpen, onQuestsOpen, onEconomyOpen }: ActionBannersProps) {
   return (
     <div
       style={{
@@ -24,6 +25,7 @@ export default function ActionBanners({ onGazetteOpen, onCitizensOpen, onQuestsO
     >
       <Banner icon={<ScrollText size={14} />} label="Gazette"  onClick={onGazetteOpen}  />
       <Banner icon={<Users size={14} />}      label="Citizens" onClick={onCitizensOpen} />
+      <Banner icon={<ChartColumn size={14} />} label="Economy" onClick={onEconomyOpen} />
       <Banner icon={<Swords size={14} />}     label="Quests"   onClick={onQuestsOpen}   />
     </div>
   );

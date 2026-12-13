@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Coins, Hammer } from "lucide-react";
 import { PALISADE_UPGRADE_COST } from "@/lib/game-data";
+import CivicHeader from "@/components/hud/CivicHeader";
 import { useIsMobile } from "@/lib/useMediaQuery";
 
 const MODAL_W = 320;
@@ -10,13 +11,12 @@ const MODAL_GAP = 12;
 
 // Parchment palette — mirrors BuildingModal
 const P = {
-  bg:       "radial-gradient(ellipse at 30% 10%, #f8edc8 0%, #f0e0a8 50%, #e4d090 100%)",
+  bg:       "var(--civic-parchment)",
   ink:      "#2a1f0e",
   inkFaded: "#6b5035",
   gold:     "#c8a84b",
   goldDark: "#8b6a30",
-  border:   "rgba(139,106,48,0.5)",
-  leather:  "linear-gradient(180deg, #1e130a 0%, #2d1c0e 100%)",
+  border:   "rgba(139,106,48,0.25)",
 } as const;
 
 const LEVEL_LABEL: Record<number, string> = {
@@ -25,11 +25,7 @@ const LEVEL_LABEL: Record<number, string> = {
   2: "Level II",
 };
 
-const LEVEL_BADGE_COLOR: Record<number, string> = {
-  0: "#8b3020",
-  1: "#3a6a3a",
-  2: "#c8a84b",
-};
+
 
 const LEVEL_DESCRIPTION: Record<number, string> = {
   0: "The palisade is in ruins — gaps and rotted timbers leave Leilon exposed. Travelers wander in unchallenged.",
@@ -93,65 +89,24 @@ export default function PalisadeModal({ level, anchorRect, onClose }: PalisadeMo
       {!isMobile && <div className="fixed inset-0 z-40" onClick={onClose} />}
       <div
         ref={panelRef}
+        className="civic-building-popup"
         role="dialog"
         aria-modal="true"
         style={{
           ...style,
-          maxHeight: isMobile ? "100vh" : "72vh",
-          height: isMobile ? "100vh" : undefined,
+          maxHeight: isMobile ? "100dvh" : "72vh",
+          height: isMobile ? "100dvh" : undefined,
           display: "flex",
           flexDirection: "column",
           borderRadius: isMobile ? 0 : "3px",
           boxShadow: isMobile ? "none" : "0 8px 40px rgba(0,0,0,0.75), 0 2px 12px rgba(0,0,0,0.5)",
           border: isMobile ? "none" : `1px solid ${P.goldDark}`,
           overflow: "hidden",
+          background: P.bg,
+          color: P.ink,
         }}
       >
-        {/* Header */}
-        <div
-          style={{
-            background: P.leather,
-            borderBottom: `1px solid ${P.goldDark}`,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            padding: "10px 14px",
-            flexShrink: 0,
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "baseline", gap: "10px" }}>
-            <h2 style={{
-              fontFamily: "var(--font-cinzel), serif",
-              color: "#d4b460",
-              fontSize: "15px",
-              letterSpacing: "0.06em",
-              margin: 0,
-            }}>
-              Palisade
-            </h2>
-            <span style={{
-              fontFamily: "var(--font-cinzel), serif",
-              color: LEVEL_BADGE_COLOR[level],
-              fontSize: "10px",
-              fontWeight: 700,
-              letterSpacing: "0.14em",
-              textTransform: "uppercase",
-            }}>
-              {LEVEL_LABEL[level]}
-            </span>
-          </div>
-          <button
-            onClick={(e) => { e.stopPropagation(); onClose(); }}
-            aria-label="Close"
-            style={{ color: "#6b5035", background: "none", border: "none", cursor: "pointer", padding: "2px", lineHeight: 1 }}
-            onMouseEnter={(e) => (e.currentTarget.style.color = P.gold)}
-            onMouseLeave={(e) => (e.currentTarget.style.color = "#6b5035")}
-          >
-            <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-              <path d="M6 6l8 8M14 6l-8 8" />
-            </svg>
-          </button>
-        </div>
+        <CivicHeader compact title="Palisade" register="City defences" subtitle={LEVEL_LABEL[level]} onClose={onClose} />
 
         {/* Body */}
         <div style={{ flex: 1, overflowY: "auto", padding: "14px", background: P.bg, color: P.ink }}>
@@ -182,7 +137,7 @@ export default function PalisadeModal({ level, anchorRect, onClose }: PalisadeMo
                 <div style={{
                   borderRadius: "3px",
                   border: `1px solid ${P.border}`,
-                  background: "rgba(200,168,75,0.08)",
+                  background: "rgba(139,106,48,0.06)",
                   padding: "10px 12px",
                   display: "flex",
                   alignItems: "center",

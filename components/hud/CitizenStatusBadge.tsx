@@ -6,7 +6,7 @@ export default function CitizenStatusBadge({ status, away }: { status: string; a
                            { label: "Deceased", color: "#555",   bg: "rgba(80,70,60,0.10)",    border: "rgba(80,70,60,0.30)"    };
   return (
     <span style={{
-      fontSize: "9px",
+      fontSize: "var(--citizen-tag-size, 9px)",
       fontWeight: 700,
       fontFamily: "var(--font-cinzel), serif",
       textTransform: "uppercase",

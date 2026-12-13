@@ -253,6 +253,15 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
   const Profile=require('../components/hud/CitizenProfile.tsx').default;
   const html=renderToStaticMarkup(React.createElement(Profile,{citizen:{...snapshot().citizens.find(c=>c.id===2),buildingName:null,spouseName:null,relatives:[]},isDm:true,professionsEnabled:true,constructionName:null,workplaceAvailable:true,onClose:()=>{},onViewCitizen:()=>{}}));
   assert(!html.includes('Edit experience'));assert(!html.includes('Edit relationships'));assert(!html.includes('<form'));assert(html.includes('Guard duty'));assert(html.includes('Trade proficiency radar'));assert(html.includes('Centre is 90 percent'));checks++;
+  test('profiles use the shared civic frame and hide trades for every unavailable resident',()=>{
+    const base={...snapshot().citizens.find(c=>c.id===2),role:'citizen',race:'human',age:30,status:'healthy',away:0,buildingName:null,spouseName:null,relatives:[]};
+    const render=(changes)=>renderToStaticMarkup(React.createElement(Profile,{citizen:{...base,...changes},isDm:true,professionsEnabled:true,constructionName:null,workplaceAvailable:true,onClose:()=>{},onViewCitizen:()=>{}}));
+    for (const changes of [{age:0},{age:13},{age:65},{race:'elf',age:750},{status:'injured'},{status:'dead'},{away:1},{role:'notable'}]) {
+      const output=render(changes);assert(output.includes('civic-modal citizen-profile-modal'));assert(output.includes('Family &amp; connections'));
+      assert(!output.includes('Trades &amp; experience'));assert(!output.includes('Trade proficiency radar'));assert(!output.includes('days of experience'));
+    }
+    for(const changes of [{age:14},{age:64},{race:'elf',age:200}]) assert(render(changes).includes('Trades &amp; experience'));
+  });
   const notable=snapshot().citizens.find(c=>c.id===4);
   dm=true;
   await expectStatus(await experienceRoute.PATCH(request('/api/admin/citizens/4/experience',{experience:experienceOf(notable),expectedExperience:experienceOf(notable)}),{params:Promise.resolve({id:'4'})}),400);
@@ -296,7 +305,93 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
   const beforeEdit=snapshot().citizens.find(c=>c.id===2);
   await expectStatus(await experienceRoute.PATCH(request('/api/admin/citizens/2/experience',{experience:{...experienceOf(beforeEdit),woodcuttingDays:15},expectedExperience:experienceOf(beforeEdit)}),{params:Promise.resolve({id:'2'})}),200);
   const afterEdit=snapshot().citizens.find(c=>c.id===2);assert.equal(afterEdit.woodcuttingIdleDays,0);assert.equal(afterEdit.fishingIdleDays,4);
+  reset();
+  const { buildEconomySnapshot, daysOfSupply } = require('../lib/economy.ts');
+  const economyRoute = require('../app/api/economy/route.ts');
+  test('economy reconciles every resource with authoritative daily rates in both modes',()=>{
+    for (const enabled of [0,1]) {
+      const state=snapshot();state.city.professionsEnabled=enabled;
+      const report=buildEconomySnapshot(state);
+      const expected=calculateDailyRates(withWorkforce(state.buildings,state.citizens,!!enabled),state.citizens.filter(c=>c.draft!==1&&c.status!=='dead').length,0,1,report.morale);
+      for(const r of ['gold','materials','food']) {
+        assert.equal(report.rates[r],expected[r]);
+        const ledger=report.buildings.reduce((n,b)=>n+b.production[r],0)+report.otherActivity[r]+report.rounding[r]-(r==='food'?report.rates.foodConsumption:0);
+        assert(Math.abs(ledger-report.rates[r])<.00001);
+      }
+      assert.equal(report.buildings.find(b=>b.id==='fishery').assignedWorkers,1);
+      assert(!report.buildings.some(b=>b.id==='residential'));
+    }
+  });
+  test('economy respects output overrides, skill weights, inactive production and costs',()=>{
+    const state=snapshot();state.city.professionsEnabled=1;
+    const fish=state.buildings.find(b=>b.id==='fishery');fish.foodPerWorker=20;fish.wagePerWorker=3;
+    state.citizens.find(c=>c.id===1).fishingDays=60;
+    const report=buildEconomySnapshot(state);const row=report.buildings.find(b=>b.id==='fishery');
+    assert.equal(row.averageProficiency,115);assert.equal(row.wages,3);
+    assert.equal(row.production.food,Math.round((1.15+1)*20*report.rates.moraleMultiplier*10000)/10000);
+    assert.equal(row.wagePerUnit.gold,Math.round(3/row.production.food*10000)/10000);
+    fish.upgradeEndDate='1492-01-05';
+    const paused=buildEconomySnapshot(state).buildings.find(b=>b.id==='fishery');
+    assert.equal(paused.status,'construction');assert.equal(paused.production.food,0);assert.equal(paused.wages,0);assert.equal(paused.vacancies,0);
+    fish.upgradeEndDate=null;fish.level='ruined';
+    assert.equal(buildEconomySnapshot(state).buildings.find(b=>b.id==='fishery').production.food,0);
+  });
+  test('economy excludes hidden buildings and protects concealed and draft identities',()=>{
+    const state=snapshot();state.city.professionsEnabled=1;state.city.hiddenBuildings='["lumberyard"]';state.city.concealedBuildings='["tavern"]';
+    state.citizens.find(c=>c.id===1).concealed=1;
+    const report=buildEconomySnapshot(state);const row=report.buildings.find(b=>b.id==='fishery');
+    assert(!report.buildings.some(b=>['lumberyard','tavern'].includes(b.id)));
+    assert(report.otherActivity.gold>0);
+    const secret=row.workers.find(c=>c.name==='???');assert.equal(secret.id,null);assert.equal(secret.proficiency,null);assert.equal(secret.strongerTrade,null);assert.equal(row.averageProficiency,null);
+    assert(!row.workers.some(c=>c.id===8));assert(!row.candidates.some(c=>c.id===8||c.id===1));
+    assert.equal(row.workers.find(c=>c.id===4).level,null);
+  });
+  test('available candidates are eligible, unassigned and sorted by the relevant trade',()=>{
+    const state=snapshot();state.city.professionsEnabled=1;
+    state.citizens.find(c=>c.id===2).buildingId=null;state.citizens.find(c=>c.id===2).fishingDays=60;
+    const row=buildEconomySnapshot(state).buildings.find(b=>b.id==='fishery');
+    assert(row.vacancies>0);assert.equal(row.candidates[0].id,2);assert.equal(row.candidates[0].proficiency,115);
+    assert(!row.candidates.some(c=>[4,5,6,7,8,9].includes(c.id)));
+    assert.equal(daysOfSupply(100,-5),20);assert.equal(daysOfSupply(-5,-1),0);assert.equal(daysOfSupply(100,0),null);assert.equal(daysOfSupply(100,5),null);
+  });
+  const { buildResourceHistory, resourceChange } = require('../lib/resource-history.ts');
+  const audit=(id,date,type,description)=>({id,gameDate:date,realTs:'2026-01-01T00:00:00Z',type,description});
+  test('resource history reverses real audit formats and keeps the final balance per recorded date',()=>{
+    const records=[
+      audit(1,'1492-01-01','resource','Resources adjusted: +20 gold. Reason: Supplies, +999 food'),
+      audit(2,'1492-01-02','time_advance','Time advanced 1 days to 2 Hammer, 1492 DR. Net: -10 gold, +5 materials, +2 food.'),
+      audit(3,'1492-01-02','resource','Market: Bought 3 food for 6 gold.'),
+      audit(4,'1492-01-02','resource','Market: Sold 5 materials for 2.5 gold.'),
+      audit(5,'1492-01-02','stash','Stash deposit: +10 gold from Player — "+99 gold".'),
+      audit(6,'1492-01-02','upgrade','Fishery construction begun (→ Level II). Cost: 20 gold, 10 materials. Due: 3 Hammer, 1492 DR.'),
+      audit(7,'1492-01-03','time_advance','Time advanced 1 days to 3 Hammer, 1492 DR. Net: -4 gold, +3 materials, +1 food.'),
+      audit(8,'1492-01-03','upgrade','Fishery construction complete — now level_2.'),
+    ];
+    const result=buildResourceHistory('1492-01-03',{gold:92.5,materials:43,food:26},records);
+    assert.equal(result.incomplete,false);
+    assert.deepEqual(result.points,[{date:'1492-01-01',gold:120,materials:50,food:20},{date:'1492-01-02',gold:96.5,materials:40,food:25},{date:'1492-01-03',gold:92.5,materials:43,food:26}]);
+    assert.equal(resourceChange(records[0]).delta.food,0);
+  });
+  test('multi-day history has endpoints, not invented daily snapshots',()=>{
+    const result=buildResourceHistory('1492-01-10',{gold:50,materials:20,food:30},[audit(1,'1492-01-10','time_advance','Time advanced 9 days to 10 Hammer, 1492 DR. Net: -50 gold, +10 materials, +20 food.')]);
+    assert.deepEqual(result.points.map(p=>p.date),['1492-01-01','1492-01-10']);assert.equal(result.points[0].gold,100);
+  });
+  test('clamped resource adjustments leave earlier ambiguous balances empty',()=>{
+    const records=[audit(1,'1492-01-02','time_advance','Time advanced 1 days to 2 Hammer, 1492 DR. Net: -5 gold, +2 materials, +1 food.'),audit(2,'1492-01-02','resource','Resources adjusted: -100 gold. Reason: Fine')];
+    const result=buildResourceHistory('1492-01-02',{gold:0,materials:20,food:30},records);
+    assert.equal(result.incomplete,true);assert.equal(result.points[0].gold,null);assert.equal(result.points[0].materials,18);assert.equal(result.points[1].gold,0);
+  });
+  test('unknown resource records and rewound calendars stop historical reconstruction',()=>{
+    for(const entry of [audit(1,'1492-01-01','resource','Unknown resource correction'),audit(1,'1492-01-04','time_advance','Time advanced 1 days to 4 Hammer, 1492 DR. Net: -5 gold, +0 materials, +0 food.')]) {
+      const result=buildResourceHistory('1492-01-03',{gold:100,materials:20,food:30},[entry]);assert.equal(result.incomplete,true);assert.equal(result.points.length,1);
+    }
+    assert.equal(resourceChange(audit(1,'1492-01-01','upgrade','Market construction cancelled. Resources lost.')),undefined);
+    assert.equal(resourceChange(audit(1,'1492-01-01','upgrade','Palisade upgraded to Level 1. Cost: 100 gold, 40 materials.')).delta.gold,-100);
+  });
+  dm=false;
+  const publicEconomy=await(await economyRoute.GET()).json();
+  assert.equal(publicEconomy.stock.gold,1000);assert(!JSON.stringify(publicEconomy).includes('playerPassword'));assert(!JSON.stringify(publicEconomy).includes('Test 8'));checks++;
   assert(events>0);
-  console.log(`Passed ${checks} trade, skill decay, guard duty, family, admin permission, and profile checks.`);
+  console.log(`Passed ${checks} trade, skill decay, guard duty, family, admin permission, profile, economy, and resource history checks.`);
   sql.close();
 })().catch(error=>{console.error(error);process.exitCode=1;});

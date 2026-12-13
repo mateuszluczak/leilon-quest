@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Axe, Fish, Hammer, Shield, Heart, Users, X } from "lucide-react";
+import { useState } from "react";
+import { Axe, Fish, Hammer, Shield, Heart, Users } from "lucide-react";
 import { usePortraitUrl } from "@/lib/sseClient";
 import { canWork, citizenTypeLabel } from "@/lib/names";
+import CivicModal from "./CivicModal";
 import CitizenStatusBadge from "./CitizenStatusBadge";
 import CitizenTradeRadar from "./CitizenTradeRadar";
 import { TRADE_DECAY_INTERVAL, TRADES, tradeForBuilding, tradeLevel, nextTradeLevel } from "@/lib/trades";
@@ -19,15 +20,9 @@ export default function CitizenProfile({ citizen, professionsEnabled, isDm = fal
   onClose: () => void;
   onViewCitizen: (id: number) => void;
 }) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
   const [portraitError, setPortraitError] = useState(false);
   const portraitUrl = usePortraitUrl(citizen.portrait);
   const concealed = citizen.concealed === 1 && !isDm;
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    dialog?.showModal();
-    return () => dialog?.close();
-  }, []);
   const name = concealed ? "???" : `${citizen.firstName} ${citizen.lastName}`;
   const currentTrade = tradeForBuilding(citizen.buildingId);
   const primaryTrade = currentTrade ?? [...TRADES].sort((a, b) => citizen[b.field] - citizen[a.field])[0];
@@ -36,29 +31,19 @@ export default function CitizenProfile({ citizen, professionsEnabled, isDm = fal
   const pauseReason = !professionsEnabled ? "Trade bonuses and experience progression are currently inactive." : !canWork(citizen) ? "Practice paused — this citizen is not available for work." : !currentTrade || !workplaceAvailable ? "Assign an available workplace to practise a trade." : !practising ? "Practice paused — construction experience grows during active building projects." : null;
 
   return (
-    <dialog ref={dialogRef} className="citizen-location-dialog citizen-profile-dialog" aria-labelledby="citizen-profile-title"
-      onCancel={(event) => { event.preventDefault(); onClose(); }}
-      onClick={(event) => {
-        event.stopPropagation();
-        if (event.target === event.currentTarget) {
-          const rect = event.currentTarget.getBoundingClientRect();
-          if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) onClose();
-        }
-      }}>
-      <div className="citizen-profile-top"><span>Register of Leilon · Citizen profile</span><button type="button" className="citizen-location-close" aria-label="Close citizen profile" onClick={onClose}><X size={18} /></button></div>
-      <header className="citizen-profile-identity">
-        <div className="citizen-profile-portrait">
-          {portraitUrl && !concealed && !portraitError
-            // eslint-disable-next-line @next/next/no-img-element
-            ? <img src={portraitUrl} alt={name} onError={() => setPortraitError(true)} />
-            : concealed ? "??" : `${citizen.firstName[0]}${citizen.lastName[0]}`}
-        </div>
-        <div><h2 id="citizen-profile-title">{name}</h2><p>{concealed ? "???" : `${citizen.race} · ${citizen.age} yrs · ${citizen.npcRole ?? citizenTypeLabel(citizen)}`}</p>
-          <div className="citizen-profile-facts"><CitizenStatusBadge status={citizen.status} away={citizen.away} /><span>{citizen.buildingName ? `At ${citizen.buildingName}` : "Unassigned"}</span></div>
-        </div>
-      </header>
+    <CivicModal title={name} register="Citizen profile" closeLabel="Close citizen profile"
+      subtitle={concealed ? "???" : `${citizen.race} · ${citizen.age} yrs · ${citizen.npcRole ?? citizenTypeLabel(citizen)}`}
+      className="citizen-profile-modal" onClose={onClose}
+      leading={<div className="citizen-profile-portrait">
+        {portraitUrl && !concealed && !portraitError
+          // eslint-disable-next-line @next/next/no-img-element
+          ? <img src={portraitUrl} alt={name} onError={() => setPortraitError(true)} />
+          : concealed ? "??" : `${citizen.firstName[0]}${citizen.lastName[0]}`}
+      </div>}>
+      <div className="citizen-profile-content">
+      <div className="citizen-profile-facts"><CitizenStatusBadge status={citizen.status} away={citizen.away} /><span>{citizen.buildingName ? `At ${citizen.buildingName}` : "Unassigned"}</span></div>
       {!concealed && citizen.description && <section className="citizen-profile-section"><p>{citizen.description}</p></section>}
-      {!concealed && citizen.role !== "notable" && <section className="citizen-profile-section">
+      {!concealed && canWork(citizen) && <section className="citizen-profile-section">
         <div className="citizen-profile-section-title"><h3>Trades & experience</h3></div>
         {pauseReason && <p className="citizen-profile-pause">{pauseReason}</p>}
         <div className="citizen-profile-skills">
@@ -94,6 +79,7 @@ export default function CitizenProfile({ citizen, professionsEnabled, isDm = fal
       </section>}
       {concealed && <section className="citizen-profile-section"><p>This citizen’s identity has not been revealed.</p></section>}
       {isDm && citizen.notes && <section className="citizen-profile-section"><h3>DM notes</h3><p>{citizen.notes}</p></section>}
-    </dialog>
+      </div>
+    </CivicModal>
   );
 }

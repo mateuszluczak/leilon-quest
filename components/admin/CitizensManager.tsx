@@ -260,6 +260,7 @@ export default function CitizensManager({ buildings, cityDate: _cityDate, onActi
   const [activeTab, setActiveTab] = useState<FilterTab>("all");
   const [locationFilter, setLocationFilter] = useState<string>("");
   const [addOpen, setAddOpen] = useState(false);
+  const [sortOrder, setSortOrder] = useState("notable");
 
   const loadCitizens = useCallback(async (showLoading = true) => {
     if (showLoading) setLoading(true);
@@ -297,6 +298,10 @@ export default function CitizensManager({ buildings, cityDate: _cityDate, onActi
       return matchesFilter(c, activeTab);
     })
     .sort((a, b) => {
+      if (sortOrder.startsWith("surname")) {
+        const direction = sortOrder === "surname-desc" ? -1 : 1;
+        return direction * (a.lastName.localeCompare(b.lastName, "en", { sensitivity: "base" }) || a.firstName.localeCompare(b.firstName, "en", { sensitivity: "base" })) || a.id - b.id;
+      }
       if (a.role === "notable" && b.role !== "notable") return -1;
       if (a.role !== "notable" && b.role === "notable") return 1;
       return 0;
@@ -348,6 +353,12 @@ export default function CitizensManager({ buildings, cityDate: _cityDate, onActi
             onChange={(e) => setSearch(e.target.value)}
             className="rounded-lg border border-stone-700/60 bg-stone-800/60 px-3 py-2 text-sm text-stone-100 placeholder-stone-600 focus:border-amber-600/60 focus:outline-none w-56"
           />
+          <select aria-label="Sort citizens" value={sortOrder} onChange={(e) => setSortOrder(e.target.value)}
+            className="rounded-lg border border-stone-700/60 bg-stone-800/60 px-3 py-2 text-sm text-stone-100 focus:border-amber-600/60 focus:outline-none">
+            <option value="notable">Notables first</option>
+            <option value="surname-asc">Surname: A–Z</option>
+            <option value="surname-desc">Surname: Z–A</option>
+          </select>
           <select
             value={locationFilter}
             onChange={(e) => setLocationFilter(e.target.value)}

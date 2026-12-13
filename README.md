@@ -199,3 +199,15 @@ Inactivity counters are saved between time advances and share the same calendar 
 ## Explicit sibling relationships
 
 In **Admin → Citizens → Family relationships → Siblings**, add a brother or sister directly without creating parent records. The link is reciprocal and appears in both read-only profiles. Removing a manual link removes it from both sides; a relationship established independently by shared parents remains visible until those parent links are changed. Duplicate manual/inferred entries are displayed once. Existing marriage, parentage and experience records are preserved by migration `0028_explicit_siblings`.
+
+## Economy and resource history
+
+Open **Economy** to inspect current daily production, wages, available worker positions and the assigned crew's relevant training. Building figures include morale and trade proficiency where enabled; gold is after wages and food is before population consumption. The city balance reconciles these figures with food consumption and rounding. Guild construction discounts and guard service are listed separately from resource production.
+
+The 7/30-day reserve outlook assumes unchanged rates and excludes spending, project completion and changes in proficiency or morale. Resource history works backwards from the current balance using recorded production, trades, donations and construction costs. It shows recorded dates rather than inventing daily snapshots between multi-day time advances. Unrecognised resource records and calendar rewinds stop older reconstruction; clamped adjustments leave ambiguous earlier balances empty. Editing or deleting historical audit entries can affect the reconstructed series.
+
+## Mobile navigation and shared dialogs
+
+On smaller screens, the bottom navigation switches directly between City, Citizens, Economy, Quests and Gazette. The city screen offers building search, production/workplace/construction/ruin filters and net output after wages and morale. Citizens have larger touch controls, wrapped names and mobile sorting. In **Admin → Citizens → Sort citizens**, surname A–Z and Z–A group matching surnames across notable and regular residents.
+
+Player-facing dialogs share `CivicModal`, `CivicHeader` and the `--civic-*` theme in `app/globals.css`, including workplace selection and storm warnings. Profiles only display Trades & experience for residents currently eligible to work; stored experience remains intact for unavailable residents. Experience and family editing remain exclusive to the admin panel.

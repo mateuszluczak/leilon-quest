@@ -17,6 +17,7 @@ export type NotableCitizen = {
 
 export type BuildingWithNpcs = Building & {
   effectiveWorkers?: number;
+  tradeEfficiencyEnabled?: boolean;
   notables: NotableCitizen[];
   upgradeQuest: UpgradeQuest | null;
 };

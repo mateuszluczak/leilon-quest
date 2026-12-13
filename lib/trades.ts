@@ -32,16 +32,17 @@ export function experienceOf(citizen: Experience): Experience {
   return { constructionDays: citizen.constructionDays, fishingDays: citizen.fishingDays, woodcuttingDays: citizen.woodcuttingDays, guardDays: citizen.guardDays };
 }
 
-export type WorkforceBuilding = Building & { effectiveWorkers?: number };
+export type WorkforceBuilding = Building & { effectiveWorkers?: number; tradeEfficiencyEnabled?: boolean };
 /** Efficiency only changes regular worker output. Notable production and wages keep their base rates. */
-export function withWorkforce<T extends Building>(buildings: T[], citizens: Citizen[], enabled: boolean): (T & { effectiveWorkers: number })[] {
+export function withWorkforce<T extends Building>(buildings: T[], citizens: Citizen[], enabled: boolean): (T & { effectiveWorkers: number; tradeEfficiencyEnabled: boolean })[] {
   return buildings.map((building) => {
-    if (!enabled) return { ...building, effectiveWorkers: building.workers };
+    if (!enabled) return { ...building, effectiveWorkers: building.workers, tradeEfficiencyEnabled: false };
     const assigned = citizens.filter((c) => c.buildingId === building.id && c.draft !== 1);
     const regular = assigned.filter(canWork);
     const trade = tradeForBuilding(building.id);
     return {
       ...building,
+      tradeEfficiencyEnabled: true,
       workers: regular.length,
       notableWorkers: assigned.filter((c) => c.role === "notable" && c.status === "healthy" && !c.away).length,
       effectiveWorkers: regular.reduce((sum, c) => sum + (trade ? tradeLevel(c[trade.field]).efficiency : 1), 0),

@@ -153,7 +153,9 @@ export function calculateDailyRates(
 
   const freePopulation = Math.max(0, population - injured - totalWorkers - npcCount);
 
-  const r1 = (n: number) => Math.round(n * 10000) / 10000;
+  // Keep the existing economy unchanged until the DM explicitly enables trades.
+  const precision = buildings.some((building) => building.tradeEfficiencyEnabled) ? 10000 : 10;
+  const r1 = (n: number) => Math.round(n * precision) / precision;
   return {
     gold: r1(gold),
     materials: r1(materials),

@@ -94,6 +94,12 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
     assert.deepEqual(calculateDailyRates(adjusted,8),calculateDailyRates(state.buildings,8));
     assert.equal(simulateTime(state,'1492-01-04').citizens[0].fishingDays,4);
   });
+  test('legacy fractional production keeps one decimal until trades are enabled',()=>{
+    const state=snapshot();const fish=state.buildings.find(b=>b.id==='fishery');fish.goldPerDay=.11;
+    const legacy=calculateDailyRates(withWorkforce([fish],state.citizens,false),0,0,0,-40);
+    const precise=calculateDailyRates(withWorkforce([fish],state.citizens,true),0,0,0,-40);
+    assert.equal(legacy.gold,-.9);assert.equal(precise.gold,-.934);
+  });
   database.update(city).set({professionsEnabled:1}).run();
   test('worker bonuses do not change wages or notable contribution',()=>{
     const state=snapshot();const fish=withWorkforce(state.buildings,state.citizens,true).find(b=>b.id==='fishery');

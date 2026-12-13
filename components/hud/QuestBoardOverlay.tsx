@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { useCityUpdate } from "@/lib/sseClient";
+import { useIsMobile } from "@/lib/useMediaQuery";
 import type { Quest } from "@/lib/schema";
 import { formatHarptosDate } from "@/lib/harptos";
 
@@ -33,15 +35,23 @@ interface QuestBoardOverlayProps {
 }
 
 export default function QuestBoardOverlay({ cityDate, onClose }: QuestBoardOverlayProps) {
+  const isMobile = useIsMobile();
   const [quests, setQuests] = useState<Quest[]>([]);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<Tab>("active");
 
-  useEffect(() => {
-    fetch("/api/quests")
-      .then((r) => r.json())
-      .then((d) => { setQuests(d.quests); setLoading(false); });
+  const load = useCallback(async () => {
+    try {
+      const r = await fetch("/api/quests");
+      const d = await r.json();
+      setQuests(d.quests);
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => { load(); }, [load]);
+  useCityUpdate(load);
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
@@ -80,12 +90,13 @@ export default function QuestBoardOverlay({ cityDate, onClose }: QuestBoardOverl
       <div
         className="relative flex flex-col"
         style={{
-          width: "min(680px, 96vw)",
-          maxHeight: "88vh",
+          width: isMobile ? "100vw" : "min(680px, 96vw)",
+          height: isMobile ? "100vh" : undefined,
+          maxHeight: isMobile ? "100vh" : "88vh",
           background: "radial-gradient(ellipse at 50% 0%, #faf2d4 0%, #f2e2a8 40%, #e8d490 100%)",
-          border: "1px solid rgba(139,106,48,0.45)",
-          boxShadow: "0 24px 80px rgba(0,0,0,0.8), 0 0 0 4px rgba(139,106,48,0.10), inset 0 1px 0 rgba(255,255,255,0.5)",
-          borderRadius: "3px",
+          border: isMobile ? "none" : "1px solid rgba(139,106,48,0.45)",
+          boxShadow: isMobile ? "none" : "0 24px 80px rgba(0,0,0,0.8), 0 0 0 4px rgba(139,106,48,0.10), inset 0 1px 0 rgba(255,255,255,0.5)",
+          borderRadius: isMobile ? 0 : "3px",
         }}
         onClick={(e) => e.stopPropagation()}
       >

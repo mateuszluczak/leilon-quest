@@ -13,3 +13,7 @@ if (process.env.NODE_ENV !== "production") {
 export function emitCityUpdate() {
   sseEmitter.emit("city-update");
 }
+
+export function emitPortraitUpdate() {
+  sseEmitter.emit("portrait-update");
+}

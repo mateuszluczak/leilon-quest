@@ -1,16 +1,20 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-
-const NIGHT_MODE_KEY = "leilon_night_mode";
+import { useCallback, useState } from "react";
+import { useCityUpdate } from "@/lib/sseClient";
+import { useIsMobile } from "@/lib/useMediaQuery";
 import type { BuildingWithNpcs, CitySnapshot } from "@/lib/types";
 import ResourceBar from "@/components/hud/ResourceBar";
 import ActionBanners from "@/components/hud/ActionBanners";
 import GazetteOverlay from "@/components/hud/GazetteOverlay";
 import CitizensOverlay from "@/components/hud/CitizensOverlay";
 import QuestBoardOverlay from "@/components/hud/QuestBoardOverlay";
+import MobileTopBar from "@/components/hud/MobileTopBar";
+import MusicPlayer from "@/components/hud/MusicPlayer";
 import CityMap from "./CityMap";
 import BuildingModal from "./BuildingModal";
+import BuildingsList from "./BuildingsList";
+import PalisadeModal from "./PalisadeModal";
 
 interface CityViewProps {
   initial: CitySnapshot;
@@ -24,17 +28,10 @@ export default function CityView({ initial }: CityViewProps) {
   const [gazetteOpen, setGazetteOpen] = useState(false);
   const [citizensOpen, setCitizensOpen] = useState(false);
   const [questsOpen, setQuestsOpen] = useState(false);
-  const [nightMode, setNightMode] = useState(false);
-  const retryRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    setNightMode(localStorage.getItem(NIGHT_MODE_KEY) === "1");
-    const handler = (e: StorageEvent) => {
-      if (e.key === NIGHT_MODE_KEY) setNightMode(e.newValue === "1");
-    };
-    window.addEventListener("storage", handler);
-    return () => window.removeEventListener("storage", handler);
-  }, []);
+  const [palisadeAnchor, setPalisadeAnchor] = useState<DOMRect | null>(null);
+  const [palisadeOpen, setPalisadeOpen] = useState(false);
+  const isMobile = useIsMobile();
+  const nightMode = snapshot.mapSettings.nightMode ?? false;
 
   const refresh = useCallback(async () => {
     try {
@@ -51,25 +48,7 @@ export default function CityView({ initial }: CityViewProps) {
     }
   }, []);
 
-  useEffect(() => {
-    let es: EventSource;
-
-    function connect() {
-      es = new EventSource("/api/events");
-      es.addEventListener("city-update", () => refresh());
-      es.onerror = () => {
-        es.close();
-        retryRef.current = setTimeout(connect, 5_000);
-      };
-    }
-
-    connect();
-
-    return () => {
-      es?.close();
-      if (retryRef.current) clearTimeout(retryRef.current);
-    };
-  }, [refresh]);
+  useCityUpdate(refresh);
 
   const handleBuildingClick = useCallback(
     (building: BuildingWithNpcs, rect: DOMRect) => {
@@ -84,6 +63,12 @@ export default function CityView({ initial }: CityViewProps) {
     [selectedBuilding]
   );
 
+  // Mobile: no anchor needed (modal is fullscreen)
+  const handleMobileBuildingOpen = useCallback((building: BuildingWithNpcs) => {
+    setSelectedBuilding(building);
+    setAnchorRect(null);
+  }, []);
+
   const handleModalClose = useCallback(() => {
     setSelectedBuilding(null);
     setAnchorRect(null);
@@ -96,38 +81,54 @@ export default function CityView({ initial }: CityViewProps) {
 
   return (
     <div className="relative flex h-screen flex-col">
-      <ResourceBar
-        city={snapshot.city}
-        dailyRates={snapshot.dailyRates}
-        housing={snapshot.housing}
-        population={snapshot.population}
-        stormActive={snapshot.mapSettings.stormActive}
-      />
-
-      <ActionBanners
-        onGazetteOpen={() => setGazetteOpen(true)}
-        onCitizensOpen={() => setCitizensOpen(true)}
-        onQuestsOpen={() => setQuestsOpen(true)}
-      />
-
-      <div className="relative flex flex-col flex-1 overflow-hidden">
-        <CityMap
-          buildings={snapshot.buildings}
-          palisadeLevel={snapshot.city.palisadeLevel}
-          selectedBuildingId={selectedBuilding?.id ?? null}
-          onBuildingClick={handleBuildingClick}
-          hiddenBuildings={mapSettings.hiddenBuildings}
-          concealedBuildings={mapSettings.concealedBuildings}
-          stormActive={mapSettings.stormActive}
-          stormMessage={mapSettings.stormMessage}
-        />
-        {nightMode && (
-          <div
-            className="pointer-events-none absolute inset-0 z-10"
-            style={{ background: "rgba(5, 15, 55, 0.60)" }}
+      {isMobile ? (
+        <>
+          <MobileTopBar
+            city={snapshot.city}
+            onGazetteOpen={() => setGazetteOpen(true)}
+            onCitizensOpen={() => setCitizensOpen(true)}
+            onQuestsOpen={() => setQuestsOpen(true)}
           />
-        )}
-      </div>
+          <BuildingsList
+            snapshot={snapshot}
+            onBuildingClick={handleMobileBuildingOpen}
+            onPalisadeClick={() => setPalisadeOpen(true)}
+          />
+        </>
+      ) : (
+        <>
+          <ResourceBar
+            city={snapshot.city}
+            dailyRates={snapshot.dailyRates}
+            housing={snapshot.housing}
+            population={snapshot.population}
+            stormActive={snapshot.mapSettings.stormActive}
+          />
+
+          <ActionBanners
+            onGazetteOpen={() => setGazetteOpen(true)}
+            onCitizensOpen={() => setCitizensOpen(true)}
+            onQuestsOpen={() => setQuestsOpen(true)}
+          />
+
+          <div className="relative flex flex-col flex-1 overflow-hidden">
+            <CityMap
+              buildings={snapshot.buildings}
+              palisadeLevel={snapshot.city.palisadeLevel}
+              palisadeMapX={snapshot.city.palisadeMapX}
+              palisadeMapY={snapshot.city.palisadeMapY}
+              selectedBuildingId={selectedBuilding?.id ?? null}
+              onBuildingClick={handleBuildingClick}
+              onPalisadeClick={setPalisadeAnchor}
+              hiddenBuildings={mapSettings.hiddenBuildings}
+              concealedBuildings={mapSettings.concealedBuildings}
+              stormActive={mapSettings.stormActive}
+              stormMessage={mapSettings.stormMessage}
+              nightMode={nightMode}
+            />
+          </div>
+        </>
+      )}
 
       {gazetteOpen && (
         <GazetteOverlay onClose={() => setGazetteOpen(false)} />
@@ -143,13 +144,25 @@ export default function CityView({ initial }: CityViewProps) {
         <QuestBoardOverlay cityDate={snapshot.city.currentDate} onClose={() => setQuestsOpen(false)} />
       )}
 
-      {selectedBuilding && anchorRect && (
+      {(palisadeAnchor || palisadeOpen) && (
+        <PalisadeModal
+          level={snapshot.city.palisadeLevel}
+          anchorRect={palisadeAnchor}
+          onClose={() => { setPalisadeAnchor(null); setPalisadeOpen(false); }}
+        />
+      )}
+
+      <MusicPlayer track={snapshot.city.musicTrack ?? null} />
+
+      {selectedBuilding && (isMobile || anchorRect) && (
         <BuildingModal
           building={selectedBuilding}
           population={snapshot.population}
           buildersCount={snapshot.buildings.find((b) => b.id === "builders_guild")?.workers ?? 0}
           freeWorkers={snapshot.dailyRates.freePopulation}
           cityDate={snapshot.city.currentDate}
+          constructionName={snapshot.buildings.find((b) => b.upgradeEndDate)?.name ?? null}
+          locked={snapshot.city.locked === 1}
           onClose={handleModalClose}
           anchorRect={anchorRect}
           concealed={mapSettings.concealedBuildings.includes(selectedBuilding.id)}

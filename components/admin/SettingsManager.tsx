@@ -1,9 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { BuildingWithNpcs } from "@/lib/types";
-
-const NIGHT_MODE_KEY = "leilon_night_mode";
 
 const field = "rounded border border-stone-700/60 bg-stone-800/60 px-3 py-2 text-sm text-stone-100 placeholder-stone-600 focus:border-amber-600/60 focus:outline-none";
 
@@ -17,6 +15,8 @@ interface Settings {
   concealedBuildings: string[];
   stormActive:        boolean;
   stormMessage:       string;
+  musicTrack:         string | null;
+  nightMode:          boolean;
 }
 
 export default function SettingsManager({ buildings }: SettingsManagerProps) {
@@ -26,21 +26,12 @@ export default function SettingsManager({ buildings }: SettingsManagerProps) {
   const [message, setMessage]     = useState<{ ok: boolean; text: string } | null>(null);
   const [password, setPassword]   = useState("");
   const [revealed, setRevealed]   = useState(false);
-  const [nightMode, setNightMode] = useState(false);
-
-  useEffect(() => {
-    setNightMode(localStorage.getItem(NIGHT_MODE_KEY) === "1");
-  }, []);
 
   function toggleNightMode() {
-    const next = !nightMode;
-    setNightMode(next);
-    if (next) {
-      localStorage.setItem(NIGHT_MODE_KEY, "1");
-    } else {
-      localStorage.removeItem(NIGHT_MODE_KEY);
-    }
-    window.dispatchEvent(new StorageEvent("storage", { key: NIGHT_MODE_KEY, newValue: next ? "1" : null }));
+    if (!settings) return;
+    const next = !settings.nightMode;
+    setSettings({ ...settings, nightMode: next });
+    patch("nightMode", { nightMode: next });
   }
 
   const [stormMessageDraft, setStormMessageDraft] = useState("");
@@ -140,24 +131,34 @@ export default function SettingsManager({ buildings }: SettingsManagerProps) {
       )}
 
       {/* Night Mode */}
-      <div className="rounded-xl border border-stone-700/50 bg-stone-900/50 p-5">
-        <h3 className="mb-1 text-xs font-bold uppercase tracking-widest text-stone-500">Night Mode</h3>
-        <p className="mb-4 text-xs text-stone-500">
-          Drapes a dark blue veil over the city map to simulate nighttime.
-        </p>
-        <button
-          type="button"
-          onClick={toggleNightMode}
-          className={`flex items-center gap-3 rounded-lg border px-4 py-2.5 text-sm font-semibold transition ${
-            nightMode
-              ? "border-blue-700/60 bg-blue-950/60 text-blue-300 hover:bg-blue-950/80"
-              : "border-stone-700 bg-stone-800/60 text-stone-400 hover:border-stone-500 hover:text-stone-200"
-          }`}
-        >
-          <span className="text-lg leading-none">{nightMode ? "🌙" : "☀️"}</span>
-          {nightMode ? "Night — click to restore day" : "Day — click to enable night"}
-        </button>
-      </div>
+      {!loading && settings && (
+        <div className="rounded-xl border border-stone-700/50 bg-stone-900/50 p-5">
+          <h3 className="mb-1 text-xs font-bold uppercase tracking-widest text-stone-500">Night Mode</h3>
+          <p className="mb-4 text-xs text-stone-500">
+            Drapes a dark blue veil over the city map to simulate nighttime.
+          </p>
+          <button
+            type="button"
+            onClick={toggleNightMode}
+            className={`flex items-center gap-3 rounded-lg border px-4 py-2.5 text-sm font-semibold transition ${
+              settings.nightMode
+                ? "border-blue-700/60 bg-blue-950/60 text-blue-300 hover:bg-blue-950/80"
+                : "border-stone-700 bg-stone-800/60 text-stone-400 hover:border-stone-500 hover:text-stone-200"
+            }`}
+          >
+            <span className="text-lg leading-none">{settings.nightMode ? "🌙" : "☀️"}</span>
+            {settings.nightMode ? "Night — click to restore day" : "Day — click to enable night"}
+          </button>
+        </div>
+      )}
+
+      {/* Background Music */}
+      {!loading && settings && (
+        <MusicSection
+          currentTrack={settings.musicTrack}
+          onSelect={(track) => { setSettings({ ...settings, musicTrack: track }); patch("music", { musicTrack: track }); }}
+        />
+      )}
 
       {/* Storm Event */}
       {!loading && settings && (
@@ -304,6 +305,106 @@ export default function SettingsManager({ buildings }: SettingsManagerProps) {
           </div>
         </form>
       </div>
+    </div>
+  );
+}
+
+// ── Music section ──────────────────────────────────────────────────
+
+function MusicSection({
+  currentTrack,
+  onSelect,
+}: {
+  currentTrack: string | null;
+  onSelect: (track: string | null) => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [tracks, setTracks] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadTracks = useCallback(async () => {
+    try {
+      const r = await fetch("/api/admin/music");
+      const d = (await r.json()) as { tracks: string[] };
+      setTracks(d.tracks ?? []);
+    } catch {
+      // silent
+    }
+  }, []);
+
+  useEffect(() => { loadTracks(); }, [loadTracks]);
+
+  async function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setError(null);
+    setBusy(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/admin/music", { method: "POST", body: fd });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data.error ?? "Upload failed.");
+        return;
+      }
+      await loadTracks();
+      onSelect(data.filename);
+    } catch {
+      setError("Upload failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="rounded-xl border border-stone-700/50 bg-stone-900/50 p-5 space-y-4">
+      <div>
+        <h3 className="mb-1 text-xs font-bold uppercase tracking-widest text-stone-500">Background Music</h3>
+        <p className="text-xs text-stone-500">
+          Plays a looping ambient track on the player tablet. Players can mute it from the map.
+          Supported: MP3, OGG, WAV, M4A, AAC, WebM (max 25 MB).
+        </p>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <select
+          value={currentTrack ?? ""}
+          onChange={(e) => onSelect(e.target.value || null)}
+          className={field}
+        >
+          <option value="">— No music —</option>
+          {tracks.map((t) => (
+            <option key={t} value={t}>{t}</option>
+          ))}
+        </select>
+        <input
+          ref={inputRef}
+          type="file"
+          accept="audio/mpeg,audio/mp3,audio/ogg,audio/wav,audio/x-wav,audio/webm,audio/mp4,audio/aac,.mp3,.ogg,.oga,.wav,.webm,.m4a,.aac"
+          className="hidden"
+          onChange={handleFile}
+        />
+        <button
+          type="button"
+          onClick={() => inputRef.current?.click()}
+          disabled={busy}
+          className="rounded-lg border border-stone-700 px-3 py-2 text-sm font-semibold text-stone-300 transition hover:border-amber-600/60 hover:text-amber-400 disabled:opacity-40"
+        >
+          {busy ? "Uploading…" : "Upload Track"}
+        </button>
+      </div>
+
+      {error && <p className="text-xs text-red-400">{error}</p>}
+
+      {currentTrack && (
+        <div className="rounded-lg border border-stone-700/40 bg-stone-800/40 px-4 py-3">
+          <p className="mb-2 text-[10px] font-semibold uppercase tracking-widest text-stone-500">Preview</p>
+          <audio src={`/api/music/${currentTrack}`} controls className="w-full" preload="none" />
+        </div>
+      )}
     </div>
   );
 }

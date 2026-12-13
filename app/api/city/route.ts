@@ -5,6 +5,7 @@ import { city, buildings, citizens, population, quests } from "@/lib/schema";
 import { calculateDailyRates, computeEffectiveMorale } from "@/lib/resources";
 import { BUILDING_BLUEPRINTS, type Level } from "@/lib/game-data";
 import { canWork } from "@/lib/names";
+import { isDmAuthenticated } from "@/lib/auth";
 import type { NotableCitizen } from "@/lib/types";
 
 export async function GET() {
@@ -12,6 +13,8 @@ export async function GET() {
   if (!cityRow) {
     return NextResponse.json({ error: "City not initialised" }, { status: 500 });
   }
+
+  const isDm = await isDmAuthenticated();
 
   const allBuildings = db.select().from(buildings).all();
   const hiddenBuildings = JSON.parse(cityRow.hiddenBuildings ?? "[]") as string[];
@@ -23,7 +26,8 @@ export async function GET() {
     .select()
     .from(citizens)
     .where(and(eq(citizens.role, "notable"), ne(citizens.status, "dead")))
-    .all();
+    .all()
+    .filter((c) => isDm || c.draft !== 1);
 
   const notablesByBuilding = new Map<string, NotableCitizen[]>();
   for (const c of livingNotables) {
@@ -47,8 +51,13 @@ export async function GET() {
       : null,
   }));
 
-  // Derive population counts from citizens table
-  const allCitizens = db.select().from(citizens).where(ne(citizens.status, "dead")).all();
+  // Derive population counts from citizens table — drafts don't count toward player-facing stats.
+  const allCitizens = db
+    .select()
+    .from(citizens)
+    .where(ne(citizens.status, "dead"))
+    .all()
+    .filter((c) => isDm || c.draft !== 1);
   let healthy: number;
   let injured: number;
   let totalPop: number;
@@ -103,6 +112,7 @@ export async function GET() {
     concealedBuildings: JSON.parse(cityRow.concealedBuildings ?? "[]") as string[],
     stormActive,
     stormMessage: cityRow.stormMessage ?? "",
+    nightMode: cityRow.nightMode === 1,
   };
 
   return NextResponse.json({

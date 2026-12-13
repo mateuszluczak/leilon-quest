@@ -1,15 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { buildings, citizens } from "@/lib/schema";
 import { canWork } from "@/lib/names";
 import { BUILDING_BLUEPRINTS, type Level } from "@/lib/game-data";
 import { emitCityUpdate } from "@/lib/sse";
-import { isPlayerAuthenticated } from "@/lib/auth";
+import { isDmAuthenticated, isPlayerAuthenticated } from "@/lib/auth";
+import { isCityLocked, CITY_LOCKED_MESSAGE } from "@/lib/lock";
 
 export async function PATCH(req: NextRequest) {
   if (!await isPlayerAuthenticated()) {
     return NextResponse.json({ error: "Unauthorised" }, { status: 401 });
+  }
+  if (isCityLocked() && !(await isDmAuthenticated())) {
+    return NextResponse.json({ error: CITY_LOCKED_MESSAGE }, { status: 423 });
   }
 
   const body = (await req.json()) as {
@@ -35,6 +39,16 @@ export async function PATCH(req: NextRequest) {
     const assigned = db.select().from(citizens)
       .where(and(eq(citizens.buildingId, buildingId), eq(citizens.status, "healthy"), eq(citizens.role, "citizen")))
       .all();
+
+    if (buildingId === "builders_guild" && target < assigned.length) {
+      const construction = db.select().from(buildings).where(isNotNull(buildings.upgradeEndDate)).get();
+      if (construction) {
+        return NextResponse.json(
+          { error: `Builders are locked while ${construction.name} is under construction.` },
+          { status: 409 }
+        );
+      }
+    }
 
     if (target < assigned.length) {
       const toUnassign = assigned.slice(target);

@@ -25,5 +25,5 @@ ENV DATABASE_URL=/data/leilon.db
 
 EXPOSE 3000
 
-# On every start: run migrations (idempotent), then serve
-CMD ["sh", "-c", "npx tsx scripts/migrate.ts && node_modules/.bin/next start"]
+# On every start: run migrations + data remediation (both idempotent), then serve
+CMD ["sh", "-c", "npx tsx scripts/migrate.ts && npx tsx scripts/fix-legacy-upgrades.ts && node_modules/.bin/next start"]

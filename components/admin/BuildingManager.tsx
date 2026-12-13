@@ -121,6 +121,65 @@ function PalisadeCard({
           />
         )}
       </div>
+
+      <PalisadePositionEditor
+        mapX={city.palisadeMapX}
+        mapY={city.palisadeMapY}
+        onAction={onAction}
+      />
+    </div>
+  );
+}
+
+function PalisadePositionEditor({
+  mapX,
+  mapY,
+  onAction,
+}: {
+  mapX: number;
+  mapY: number;
+  onAction: (url: string, body: object) => Promise<void>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [x, setX] = useState(mapX);
+  const [y, setY] = useState(mapY);
+  const [saving, setSaving] = useState(false);
+
+  async function save() {
+    setSaving(true);
+    await onAction("/api/admin/buildings", {
+      buildingId: "palisade",
+      action: "reposition",
+      mapX: x,
+      mapY: y,
+    });
+    setSaving(false);
+  }
+
+  return (
+    <div className="mt-3 border-t border-stone-800/60 pt-3">
+      <button
+        onClick={() => setOpen((o) => !o)}
+        className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-widest text-stone-600 hover:text-stone-400 transition"
+      >
+        <span>{open ? "▾" : "▸"}</span> Map Position
+      </button>
+
+      {open && (
+        <div className="mt-2 space-y-2">
+          <div className="flex gap-2 items-end flex-wrap">
+            <NumInput label="X px" value={x} min={0} max={99999} onChange={setX} />
+            <NumInput label="Y px" value={y} min={0} max={99999} onChange={setY} />
+            <button
+              onClick={save}
+              disabled={saving}
+              className="rounded bg-amber-700 px-3 py-1.5 text-xs font-semibold text-amber-100 hover:bg-amber-600 transition disabled:opacity-40"
+            >
+              {saving ? "…" : "Save"}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

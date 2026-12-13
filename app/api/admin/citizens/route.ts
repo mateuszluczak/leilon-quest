@@ -28,6 +28,7 @@ export async function POST(req: NextRequest) {
     gender?: string;
     age?: number;
     role?: string;
+    draft?: boolean;
   };
 
   let firstName: string;
@@ -36,6 +37,7 @@ export async function POST(req: NextRequest) {
   let gender: string;
   let age: number;
   let role: "citizen" | "homemaker";
+  const draft = body.draft ? 1 : 0;
 
   if (body.random) {
     const r = rollRace();
@@ -68,17 +70,21 @@ export async function POST(req: NextRequest) {
     spouseId:   null,
     npcId:      null,
     notes:      null,
+    draft,
   }).returning().get();
 
-  syncPopulation();
+  // Draft citizens shouldn't move the public population counter; only sync when published.
+  if (!draft) syncPopulation();
 
   const cityRow = db.select().from(city).where(eq(city.id, 1)).get()!;
-  db.insert(townRecords).values({
-    gameDate: cityRow.currentDate,
-    realTs: new Date().toISOString(),
-    type: "population",
-    description: `${firstName} ${lastName} (${race}, ${gender}, age ${age}, ${role}) arrived in Leilon.`,
-  }).run();
+  if (!draft) {
+    db.insert(townRecords).values({
+      gameDate: cityRow.currentDate,
+      realTs: new Date().toISOString(),
+      type: "population",
+      description: `${firstName} ${lastName} (${race}, ${gender}, age ${age}, ${role}) arrived in Leilon.`,
+    }).run();
+  }
 
   emitCityUpdate();
 

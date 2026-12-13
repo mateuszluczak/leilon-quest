@@ -141,6 +141,41 @@
       "when": 1940000000000,
       "tag": "0019_catch_up",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1950000000000,
+      "tag": "0020_music_track",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1960000000000,
+      "tag": "0021_night_mode",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "6",
+      "when": 1970000000000,
+      "tag": "0022_drafts",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "6",
+      "when": 1980000000000,
+      "tag": "0023_palisade_position",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1990000000000,
+      "tag": "0024_locked",
+      "breakpoints": true
     }
   ]
 }

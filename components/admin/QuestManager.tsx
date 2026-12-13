@@ -32,6 +32,7 @@ export default function QuestManager({ cityDate }: QuestManagerProps) {
   const [newDescription, setNewDescription] = useState("");
   const [newDate, setNewDate] = useState(cityDate);
   const [newExpiry, setNewExpiry] = useState("");
+  const [newDraft, setNewDraft] = useState(false);
   const [adding, setAdding] = useState(false);
 
   // Edit state
@@ -64,6 +65,7 @@ export default function QuestManager({ cityDate }: QuestManagerProps) {
         description: newDescription,
         dateAdded: newDate || undefined,
         expiresAfterDays: newExpiry ? parseInt(newExpiry) : null,
+        draft: newDraft,
       }),
     });
     if (res.ok) {
@@ -71,9 +73,19 @@ export default function QuestManager({ cityDate }: QuestManagerProps) {
       setNewDescription("");
       setNewDate(cityDate);
       setNewExpiry("");
+      setNewDraft(false);
       await fetchQuests();
     }
     setAdding(false);
+  }
+
+  async function setQuestDraft(id: number, draft: boolean) {
+    await fetch(`/api/admin/quests/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ draft }),
+    });
+    await fetchQuests();
   }
 
   async function updateStatus(id: number, status: string) {
@@ -152,13 +164,24 @@ export default function QuestManager({ cityDate }: QuestManagerProps) {
               />
             </div>
           </div>
-          <button
-            type="submit"
-            disabled={adding || !newTitle.trim()}
-            className="rounded-lg bg-amber-700 px-4 py-2 text-sm font-semibold text-amber-100 transition hover:bg-amber-600 disabled:opacity-40"
-          >
-            {adding ? "Adding…" : "Add Quest"}
-          </button>
+          <div className="flex items-center gap-3">
+            <button
+              type="submit"
+              disabled={adding || !newTitle.trim()}
+              className="rounded-lg bg-amber-700 px-4 py-2 text-sm font-semibold text-amber-100 transition hover:bg-amber-600 disabled:opacity-40"
+            >
+              {adding ? "Adding…" : newDraft ? "Save Draft" : "Add Quest"}
+            </button>
+            <label className="flex items-center gap-1.5 cursor-pointer text-xs text-stone-400 hover:text-stone-200 select-none">
+              <input
+                type="checkbox"
+                checked={newDraft}
+                onChange={(e) => setNewDraft(e.target.checked)}
+                className="accent-amber-600"
+              />
+              Save as draft
+            </label>
+          </div>
         </form>
       </div>
 
@@ -230,6 +253,14 @@ export default function QuestManager({ cityDate }: QuestManagerProps) {
                         <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${STATUS_STYLE[q.status]}`}>
                           {STATUS_LABEL[q.status]}
                         </span>
+                        {q.draft === 1 && (
+                          <span
+                            className="rounded border border-dashed border-stone-500 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-stone-400"
+                            title="Hidden from players until published"
+                          >
+                            Draft
+                          </span>
+                        )}
                       </div>
                       {q.description && (
                         <p className="mt-1 text-xs text-stone-400">{q.description}</p>
@@ -262,7 +293,7 @@ export default function QuestManager({ cityDate }: QuestManagerProps) {
                   </div>
 
                   {/* Status buttons */}
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     {q.status !== "active" && (
                       <StatusBtn label="Mark Active" onClick={() => updateStatus(q.id, "active")} />
                     )}
@@ -272,6 +303,11 @@ export default function QuestManager({ cityDate }: QuestManagerProps) {
                     {q.status !== "failed" && (
                       <StatusBtn label="Fail" onClick={() => updateStatus(q.id, "failed")} danger />
                     )}
+                    <StatusBtn
+                      label={q.draft ? "Publish" : "Move to Drafts"}
+                      onClick={() => setQuestDraft(q.id, !q.draft)}
+                      green={!!q.draft}
+                    />
                   </div>
                 </>
               )}

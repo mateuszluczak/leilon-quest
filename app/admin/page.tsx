@@ -99,6 +99,7 @@ export default async function AdminPage() {
       concealedBuildings: JSON.parse(cityRow.concealedBuildings ?? "[]") as string[],
       stormActive,
       stormMessage: cityRow.stormMessage ?? "",
+      nightMode: cityRow.nightMode === 1,
     },
   };
 

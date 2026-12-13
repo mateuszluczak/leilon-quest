@@ -16,6 +16,11 @@ export const city = sqliteTable("city", {
   concealedBuildings: text("concealed_buildings").notNull().default("[]"), // JSON array of building IDs shown as "???"
   stormActive: integer("storm_active").notNull().default(0),             // 1 = storm event active
   stormMessage: text("storm_message").notNull().default(""),             // DM-editable message shown to players
+  musicTrack: text("music_track"),                                       // filename served at /api/music/<name>; null = no music
+  nightMode: integer("night_mode").notNull().default(0),                 // 1 = dark veil over the map
+  palisadeMapX: integer("palisade_map_x").notNull().default(2048),       // map-canvas pixel coords for the palisade nameplate
+  palisadeMapY: integer("palisade_map_y").notNull().default(300),
+  locked: integer("locked").notNull().default(0),                        // 1 = freeze player-facing mutations (allocations, stash, market)
 });
 
 export const buildings = sqliteTable("buildings", {
@@ -50,7 +55,7 @@ export const npcs = sqliteTable("npcs", {
   name: text("name").notNull(),
   role: text("role").notNull(),
   description: text("description").notNull(),
-  portrait: text("portrait"), // filename in /public/sprites/npcs/ e.g. "gandalf.png"
+  portrait: text("portrait"), // filename served at /api/portraits/<name> e.g. "gandalf.png"
   deceased: integer("deceased").notNull().default(0), // 0 = alive, 1 = deceased
   deceasedDate: text("deceased_date"), // in-game date of death
 });
@@ -62,6 +67,7 @@ export const quests = sqliteTable("quests", {
   status: text("status").notNull().default("active"), // active | completed | failed
   dateAdded: text("date_added").notNull(), // in-game date
   expiresAfterDays: integer("expires_after_days"), // optional: days from dateAdded until quest expires
+  draft: integer("draft").notNull().default(0), // 1 = hidden from players until published
 });
 
 export const townRecords = sqliteTable("town_records", {
@@ -94,12 +100,13 @@ export const citizens = sqliteTable("citizens", {
   npcId: integer("npc_id"),                            // legacy: links to old npcs table
   notes: text("notes"),
   // Notable citizen fields (populated when role = "notable")
-  portrait: text("portrait"),        // filename in /public/sprites/npcs/
+  portrait: text("portrait"),        // filename served at /api/portraits/<name>
   description: text("description"),  // narrative flavour text
   npcRole: text("npc_role"),         // character title/role (e.g. "Innkeeper")
   deceasedDate: text("deceased_date"), // in-game date of death
   concealed: integer("concealed").notNull().default(0), // 1 = hide all details except role/location
   away: integer("away").notNull().default(0),           // 1 = absent from city; not counted for work or housing
+  draft: integer("draft").notNull().default(0),         // 1 = hidden from players until published
 });
 
 export type City = typeof city.$inferSelect;

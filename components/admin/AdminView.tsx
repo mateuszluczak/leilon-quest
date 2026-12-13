@@ -96,6 +96,38 @@ export default function AdminView({ initial }: AdminViewProps) {
           {busy && (
             <span className="text-xs text-stone-500 italic">Saving…</span>
           )}
+          <button
+            type="button"
+            onClick={async () => {
+              const next = !snapshot.city.locked;
+              setBusy(true);
+              try {
+                const res = await fetch("/api/admin/settings", {
+                  method: "PATCH",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ locked: next }),
+                });
+                if (res.ok) {
+                  await refresh();
+                  notify("success", next ? "City locked." : "City unlocked.");
+                } else {
+                  notify("error", "Failed to update lock.");
+                }
+              } catch {
+                notify("error", "Network error.");
+              } finally {
+                setBusy(false);
+              }
+            }}
+            title={snapshot.city.locked ? "Unlock the city — players can edit again" : "Lock the city — freeze player allocations, stash, market"}
+            className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+              snapshot.city.locked
+                ? "border-red-700/60 bg-red-950/60 text-red-300 hover:bg-red-950/80"
+                : "border-stone-700 text-stone-400 hover:border-amber-600/60 hover:text-amber-400"
+            }`}
+          >
+            {snapshot.city.locked ? "🔒 Locked" : "🔓 Unlocked"}
+          </button>
           <a
             href="/"
             target="_blank"

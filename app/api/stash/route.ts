@@ -3,8 +3,14 @@ import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { city, townRecords } from "@/lib/schema";
 import { emitCityUpdate } from "@/lib/sse";
+import { isDmAuthenticated } from "@/lib/auth";
+import { isCityLocked, CITY_LOCKED_MESSAGE } from "@/lib/lock";
 
 export async function POST(req: NextRequest) {
+  if (isCityLocked() && !(await isDmAuthenticated())) {
+    return NextResponse.json({ error: CITY_LOCKED_MESSAGE }, { status: 423 });
+  }
+
   const { amount, from, note } = (await req.json()) as {
     amount: number;
     from?: string;

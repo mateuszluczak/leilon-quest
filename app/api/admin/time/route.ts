@@ -3,7 +3,7 @@ import { and, eq, isNotNull, lte, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { buildings, citizens, city, population, townRecords } from "@/lib/schema";
 import { calculateAccrual, computeEffectiveMorale } from "@/lib/resources";
-import { BUILDING_BLUEPRINTS, type Level } from "@/lib/game-data";
+import { BUILDING_BLUEPRINTS, LEVEL_LABEL, NEXT_LEVEL, type Level } from "@/lib/game-data";
 import { formatHarptosDate } from "@/lib/harptos";
 import { emitCityUpdate } from "@/lib/sse";
 
@@ -91,8 +91,23 @@ export async function POST(req: NextRequest) {
     .all();
 
   for (const b of completed) {
+    const currentLevel = b.level as Level;
+    const nextLevel = NEXT_LEVEL[currentLevel];
+    const newStats = nextLevel ? BUILDING_BLUEPRINTS[b.id]?.[nextLevel] : null;
+
     db.update(buildings)
-      .set({ upgradeEndDate: null, upgradePrevLevel: null, upgradeBuildersCount: null })
+      .set({
+        // Apply the level bump now — benefits unlock only at completion.
+        ...(nextLevel ? { level: nextLevel } : {}),
+        ...(newStats ? {
+          goldPerDay: newStats.goldPerDay,
+          matsPerDay: newStats.matsPerDay,
+          foodPerDay: newStats.foodPerDay,
+        } : {}),
+        upgradeEndDate: null,
+        upgradePrevLevel: null,
+        upgradeBuildersCount: null,
+      })
       .where(eq(buildings.id, b.id))
       .run();
     db.insert(townRecords)
@@ -100,7 +115,9 @@ export async function POST(req: NextRequest) {
         gameDate: newDate,
         realTs: new Date().toISOString(),
         type: "upgrade",
-        description: `${b.name} construction complete.`,
+        description: nextLevel
+          ? `${b.name} construction complete — now ${LEVEL_LABEL[nextLevel]}.`
+          : `${b.name} construction complete.`,
       })
       .run();
   }

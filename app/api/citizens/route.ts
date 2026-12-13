@@ -2,10 +2,13 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { buildings, citizens } from "@/lib/schema";
 import { canWork, citizenTypeLabel } from "@/lib/names";
+import { isDmAuthenticated } from "@/lib/auth";
 import type { CitizenWithDetails } from "@/lib/types";
 
 export async function GET() {
-  const allCitizens = db.select().from(citizens).all();
+  const isDm = await isDmAuthenticated();
+  const rawCitizens = db.select().from(citizens).all();
+  const allCitizens = isDm ? rawCitizens : rawCitizens.filter((c) => c.draft !== 1);
   const allBuildings = db.select().from(buildings).all();
 
   const buildingMap = new Map(allBuildings.map((b) => [b.id, b.name]));

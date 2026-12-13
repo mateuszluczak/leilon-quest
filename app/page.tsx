@@ -33,7 +33,12 @@ export default async function PlayerPage() {
   const hiddenBuildings = JSON.parse(cityRow.hiddenBuildings ?? "[]") as string[];
   const activeBuildings = allBuildings.filter((b) => !hiddenBuildings.includes(b.id));
   const allQuests = db.select().from(quests).all();
-  const allLivingCitizens = db.select().from(citizens).where(ne(citizens.status, "dead")).all();
+  const allLivingCitizens = db
+    .select()
+    .from(citizens)
+    .where(ne(citizens.status, "dead"))
+    .all()
+    .filter((c) => c.draft !== 1);
 
   const livingNotables = allLivingCitizens.filter((c) => c.role === "notable");
   const notablesByBuilding = new Map<string, { id: number; name: string; npcRole: string | null; description: string | null; portrait: string | null; concealed: number }[]>();
@@ -110,6 +115,7 @@ export default async function PlayerPage() {
       concealedBuildings: JSON.parse(cityRow.concealedBuildings ?? "[]") as string[],
       stormActive,
       stormMessage: cityRow.stormMessage ?? "",
+      nightMode: cityRow.nightMode === 1,
     },
   };
 

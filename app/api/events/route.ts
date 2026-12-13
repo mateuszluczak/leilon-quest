@@ -7,16 +7,23 @@ export async function GET() {
     start(controller) {
       const encoder = new TextEncoder();
 
-      const send = () => {
+      const sendCity = () => {
         try {
           controller.enqueue(encoder.encode("event: city-update\ndata: {}\n\n"));
         } catch {
-          // Controller already closed — remove the dead listener
-          sseEmitter.off("city-update", send);
+          sseEmitter.off("city-update", sendCity);
+        }
+      };
+      const sendPortrait = () => {
+        try {
+          controller.enqueue(encoder.encode("event: portrait-update\ndata: {}\n\n"));
+        } catch {
+          sseEmitter.off("portrait-update", sendPortrait);
         }
       };
 
-      sseEmitter.on("city-update", send);
+      sseEmitter.on("city-update", sendCity);
+      sseEmitter.on("portrait-update", sendPortrait);
 
       // Send a heartbeat comment every 30s to keep the connection alive
       const heartbeat = setInterval(() => {
@@ -28,7 +35,8 @@ export async function GET() {
       }, 30_000);
 
       return () => {
-        sseEmitter.off("city-update", send);
+        sseEmitter.off("city-update", sendCity);
+        sseEmitter.off("portrait-update", sendPortrait);
         clearInterval(heartbeat);
       };
     },

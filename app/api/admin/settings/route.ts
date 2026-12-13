@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { city } from "@/lib/schema";
+import { emitCityUpdate } from "@/lib/sse";
+import { sanitizeMusicFilename } from "@/lib/music";
 
 export async function GET() {
   const row = db.select({
@@ -10,6 +12,9 @@ export async function GET() {
     concealedBuildings: city.concealedBuildings,
     stormActive:        city.stormActive,
     stormMessage:       city.stormMessage,
+    musicTrack:         city.musicTrack,
+    nightMode:          city.nightMode,
+    locked:             city.locked,
   }).from(city).where(eq(city.id, 1)).get();
 
   return NextResponse.json({
@@ -18,6 +23,9 @@ export async function GET() {
     concealedBuildings: JSON.parse(row?.concealedBuildings ?? "[]") as string[],
     stormActive:        (row?.stormActive ?? 0) === 1,
     stormMessage:       row?.stormMessage ?? "",
+    musicTrack:         row?.musicTrack ?? null,
+    nightMode:          (row?.nightMode ?? 0) === 1,
+    locked:             (row?.locked ?? 0) === 1,
   });
 }
 
@@ -28,6 +36,9 @@ export async function PATCH(req: NextRequest) {
     concealedBuildings?: string[];
     stormActive?:        boolean;
     stormMessage?:       string;
+    musicTrack?:         string | null;
+    nightMode?:          boolean;
+    locked?:             boolean;
   };
 
   const update: Record<string, unknown> = {};
@@ -47,6 +58,23 @@ export async function PATCH(req: NextRequest) {
   if (body.stormMessage !== undefined) {
     update.stormMessage = body.stormMessage;
   }
+  if (body.nightMode !== undefined) {
+    update.nightMode = body.nightMode ? 1 : 0;
+  }
+  if (body.locked !== undefined) {
+    update.locked = body.locked ? 1 : 0;
+  }
+  if (body.musicTrack !== undefined) {
+    if (body.musicTrack === null || body.musicTrack === "") {
+      update.musicTrack = null;
+    } else {
+      const safe = sanitizeMusicFilename(body.musicTrack);
+      if (!safe) {
+        return NextResponse.json({ error: "Invalid music track filename." }, { status: 400 });
+      }
+      update.musicTrack = safe;
+    }
+  }
   if (Object.keys(update).length === 0) {
     return NextResponse.json({ error: "Nothing to update." }, { status: 400 });
   }
@@ -54,5 +82,6 @@ export async function PATCH(req: NextRequest) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   db.update(city).set(update as any).where(eq(city.id, 1)).run();
 
+  emitCityUpdate();
   return NextResponse.json({ ok: true });
 }

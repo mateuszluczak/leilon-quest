@@ -2,7 +2,8 @@
 
 import { useRef, useState, useCallback, useEffect } from "react";
 import type { BuildingWithNpcs } from "@/lib/types";
-import BuildingSpot from "./BuildingSpot";
+import BuildingSpot, { BuildingNameplate } from "./BuildingSpot";
+import PalisadeNameplate from "./PalisadeNameplate";
 
 // Canonical map canvas dimensions — all coordinates and sizes are in these pixels
 const MAP_W = 4096;
@@ -14,12 +15,6 @@ const STORM_SPRITE = "/sprites/storm.png";
 const STORM_W = 1665; // px in map-canvas coordinates
 const STORM_H = 972;  // px in map-canvas coordinates
 // ──────────────────────────────────────────────────────────────────────────
-
-const PALISADE_LABEL: Record<number, string> = {
-  0: "Palisade: Ruined",
-  1: "Palisade: Level 1",
-  2: "Palisade: Level 2",
-};
 
 const MAX_SCALE = 4;
 
@@ -45,23 +40,31 @@ function clampOffset(
 interface CityMapProps {
   buildings: BuildingWithNpcs[];
   palisadeLevel: number;
+  palisadeMapX: number;
+  palisadeMapY: number;
   selectedBuildingId: string | null;
   onBuildingClick: (building: BuildingWithNpcs, rect: DOMRect) => void;
+  onPalisadeClick?: (rect: DOMRect) => void;
   hiddenBuildings?: string[];
   concealedBuildings?: string[];
   stormActive?: boolean;
   stormMessage?: string;
+  nightMode?: boolean;
 }
 
 export default function CityMap({
   buildings,
   palisadeLevel,
+  palisadeMapX,
+  palisadeMapY,
   selectedBuildingId,
   onBuildingClick,
+  onPalisadeClick,
   hiddenBuildings = [],
   concealedBuildings = [],
   stormActive = false,
   stormMessage = "",
+  nightMode = false,
 }: CityMapProps) {
   const [stormModalOpen, setStormModalOpen] = useState(false);
   const [bgError, setBgError] = useState(false);
@@ -273,6 +276,7 @@ export default function CityMap({
           />
         )}
 
+        {/* Building sprites — sit BELOW the night veil so they're dimmed at night */}
         {buildings
           .filter((b) => !hiddenBuildings.includes(b.id))
           .map((building) => (
@@ -281,7 +285,6 @@ export default function CityMap({
               building={building}
               onClick={onBuildingClick}
               isSelected={selectedBuildingId === building.id}
-              mapScale={scale}
               concealed={concealedBuildings.includes(building.id)}
             />
           ))}
@@ -290,9 +293,33 @@ export default function CityMap({
           <StormSprite mapScale={scale} onOpen={() => setStormModalOpen(true)} />
         )}
 
-        <div className="absolute bottom-3 right-3 rounded border border-stone-700/50 bg-stone-950/70 px-2 py-1 text-[10px] text-stone-400 pointer-events-none">
-          {PALISADE_LABEL[palisadeLevel]}
-        </div>
+        {/* Night veil — covers background and sprites; name plates render above it */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 transition-opacity duration-1000 ease-in-out"
+          style={{ background: "rgba(5, 15, 55, 0.60)", opacity: nightMode ? 1 : 0 }}
+        />
+
+        {/* Building name plates — above the veil so they stay readable at night */}
+        {buildings
+          .filter((b) => !hiddenBuildings.includes(b.id))
+          .map((building) => (
+            <BuildingNameplate
+              key={building.id}
+              building={building}
+              mapScale={scale}
+              concealed={concealedBuildings.includes(building.id)}
+            />
+          ))}
+
+        {/* Palisade nameplate — same scaled-world layer as other building labels */}
+        <PalisadeNameplate
+          level={palisadeLevel}
+          mapX={palisadeMapX}
+          mapY={palisadeMapY}
+          mapScale={scale}
+          onClick={(rect) => onPalisadeClick?.(rect)}
+        />
       </div>
 
       {/* ── Storm modal — outside the scaled world so fixed positioning works correctly ── */}
@@ -301,7 +328,7 @@ export default function CityMap({
       )}
 
       {/* ── Zoom controls (fixed over the map, outside the scaled world) ── */}
-      <div className="absolute bottom-4 left-4 z-10 flex flex-col gap-1">
+      <div className="absolute bottom-4 left-4 z-20 flex flex-col gap-1">
         <button
           onClick={() => onZoomButton(1)}
           onMouseDown={(e) => e.stopPropagation()}

@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { useCityUpdate, usePortraitUrl } from "@/lib/sseClient";
+import { useIsMobile } from "@/lib/useMediaQuery";
 import type { CitizenWithDetails } from "@/lib/types";
 import { citizenTypeLabel } from "@/lib/names";
 
@@ -252,6 +254,7 @@ function StatusBadge({ status, away }: { status: string; away?: number }) {
 
 function CitizenPortrait({ citizen, size = 44, concealed = false }: { citizen: CitizenWithDetails; size?: number; concealed?: boolean }) {
   const [err, setErr] = useState(false);
+  const portraitUrl = usePortraitUrl(citizen.portrait);
   const initials = concealed ? "??" : `${citizen.firstName[0]}${citizen.lastName[0]}`.toUpperCase();
   const fontSize = size <= 32 ? "10px" : "12px";
 
@@ -270,7 +273,7 @@ function CitizenPortrait({ citizen, size = 44, concealed = false }: { citizen: C
   }
   return (
     <img
-      src={`/sprites/npcs/${citizen.portrait}`}
+      src={portraitUrl!}
       alt={`${citizen.firstName} ${citizen.lastName}`}
       onError={() => setErr(true)}
       style={{
@@ -320,7 +323,7 @@ function SortHeader({
   );
 }
 
-function CitizenRow({ citizen, index }: { citizen: CitizenWithDetails; index: number }) {
+function CitizenRow({ citizen, index, compact = false }: { citizen: CitizenWithDetails; index: number; compact?: boolean }) {
   const isConcealed = citizen.concealed === 1;
   const isAway      = citizen.away === 1;
   const isNotable   = citizen.role === "notable";
@@ -353,6 +356,54 @@ function CitizenRow({ citizen, index }: { citizen: CitizenWithDetails; index: nu
 
   const assignment = getAssignment(citizen);
   const portraitSize = 36;
+
+  if (compact) {
+    // Mobile layout: portrait + stacked text. Name on top (truncates),
+    // then race/age, then a row of chips (type · status · location).
+    return (
+      <div
+        style={{
+          display: "flex",
+          alignItems: "flex-start",
+          gap: "10px",
+          padding: "8px 12px",
+          background: rowBg,
+          borderBottom: `1px solid ${BORDER}`,
+        }}
+      >
+        <CitizenPortrait citizen={citizen} size={portraitSize} concealed={isConcealed} />
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <div style={{
+            fontWeight: 700,
+            fontSize: 14,
+            color: nameColor,
+            lineHeight: 1.25,
+            whiteSpace: "nowrap",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+          }}>
+            {isConcealed ? "???" : `${citizen.firstName} ${citizen.lastName}`}
+            {isNotable && !isConcealed && (
+              <span style={{ marginLeft: 6, fontSize: 9, color: GOLD, verticalAlign: "middle", opacity: 0.8 }}>✦</span>
+            )}
+          </div>
+          <div style={{ fontSize: 11, color: INK_MUTED, marginTop: 1, lineHeight: 1.1 }}>
+            {isConcealed ? "??? · ?? yrs" : `${citizen.race} · ${citizen.age} yrs`}
+            {!isConcealed && citizen.spouseName && (
+              <span style={{ marginLeft: 8, opacity: 0.7 }}>♥ {citizen.spouseName}</span>
+            )}
+          </div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 5, alignItems: "center" }}>
+            <TypeBadge label={typeLabel} />
+            <StatusBadge status={citizen.status} away={citizen.away} />
+            <span style={{ fontSize: 10, color: INK_MUTED, fontStyle: "italic" }}>
+              {assignment}
+            </span>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -421,6 +472,7 @@ function CitizenRow({ citizen, index }: { citizen: CitizenWithDetails; index: nu
 /* ─── Main overlay ───────────────────────────────────────────────── */
 
 export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
+  const isMobile = useIsMobile();
   const [citizens, setCitizens] = useState<CitizenWithDetails[]>([]);
   const [stats, setStats] = useState<CitizenStats | null>(null);
   const [loading, setLoading] = useState(true);
@@ -430,15 +482,19 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
   const [sortDir, setSortDir] = useState<SortDir>("asc");
 
   /* Fetch */
-  useEffect(() => {
-    fetch("/api/citizens")
-      .then((r) => r.json())
-      .then((d: { citizens: CitizenWithDetails[]; stats: CitizenStats }) => {
-        setCitizens(d.citizens);
-        setStats(d.stats);
-        setLoading(false);
-      });
+  const load = useCallback(async () => {
+    try {
+      const r = await fetch("/api/citizens");
+      const d = (await r.json()) as { citizens: CitizenWithDetails[]; stats: CitizenStats };
+      setCitizens(d.citizens);
+      setStats(d.stats);
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => { load(); }, [load]);
+  useCityUpdate(load);
 
   /* Escape key */
   useEffect(() => {
@@ -476,12 +532,13 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
       <div
         className="relative flex flex-col"
         style={{
-          width: "min(960px, 96vw)",
-          maxHeight: "88vh",
+          width: isMobile ? "100vw" : "min(960px, 96vw)",
+          height: isMobile ? "100vh" : undefined,
+          maxHeight: isMobile ? "100vh" : "88vh",
           background: PARCHMENT,
-          border: "1px solid rgba(139,106,48,0.45)",
-          boxShadow: "0 24px 80px rgba(0,0,0,0.8), 0 0 0 4px rgba(139,106,48,0.10), inset 0 1px 0 rgba(255,255,255,0.5)",
-          borderRadius: "3px",
+          border: isMobile ? "none" : "1px solid rgba(139,106,48,0.45)",
+          boxShadow: isMobile ? "none" : "0 24px 80px rgba(0,0,0,0.8), 0 0 0 4px rgba(139,106,48,0.10), inset 0 1px 0 rgba(255,255,255,0.5)",
+          borderRadius: isMobile ? 0 : "3px",
         }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -509,17 +566,19 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
         </button>
 
         {/* ── Header ── */}
-        <div style={{ padding: "22px 32px 0", flexShrink: 0 }}>
-          {/* Top ornament rule */}
-          <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "10px" }}>
-            <div style={{ flex: 1, height: "1px", background: `linear-gradient(90deg, transparent, ${GOLD}80)` }} />
-            <span style={{ color: GOLD, fontSize: "10px", letterSpacing: "0.25em", opacity: 0.7 }}>✦ ✦ ✦</span>
-            <div style={{ flex: 1, height: "1px", background: `linear-gradient(90deg, ${GOLD}80, transparent)` }} />
-          </div>
+        <div style={{ padding: isMobile ? "14px 14px 0" : "22px 32px 0", flexShrink: 0 }}>
+          {/* Top ornament rule — desktop only */}
+          {!isMobile && (
+            <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "10px" }}>
+              <div style={{ flex: 1, height: "1px", background: `linear-gradient(90deg, transparent, ${GOLD}80)` }} />
+              <span style={{ color: GOLD, fontSize: "10px", letterSpacing: "0.25em", opacity: 0.7 }}>✦ ✦ ✦</span>
+              <div style={{ flex: 1, height: "1px", background: `linear-gradient(90deg, ${GOLD}80, transparent)` }} />
+            </div>
+          )}
 
           <h1 style={{
             fontFamily: "var(--font-cinzel), serif",
-            fontSize: "clamp(18px, 3.5vw, 26px)",
+            fontSize: isMobile ? 16 : "clamp(18px, 3.5vw, 26px)",
             color: INK,
             letterSpacing: "0.08em",
             lineHeight: 1.1,
@@ -531,34 +590,40 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
 
           <p style={{
             fontFamily: "var(--font-cinzel), serif",
-            fontSize: "10px",
+            fontSize: isMobile ? 9 : 10,
             color: INK_MUTED,
             letterSpacing: "0.12em",
             textAlign: "center",
             fontStyle: "italic",
-            margin: "0 0 12px",
+            margin: isMobile ? "0 0 8px" : "0 0 12px",
           }}>
             {stats ? `${stats.total} souls recorded` : "Consulting the ledger…"}
-            {" · "}
-            Register of Named Persons
+            {!isMobile && " · Register of Named Persons"}
           </p>
 
-          {/* Bottom ornament rule */}
-          <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "12px" }}>
-            <div style={{ flex: 1, height: "1px", background: `${GOLD}40` }} />
-            <div style={{ height: "4px", width: "4px", borderRadius: "50%", background: GOLD, opacity: 0.6 }} />
-            <div style={{ flex: 1, height: "1px", background: `${GOLD}40` }} />
-          </div>
+          {/* Bottom ornament rule — desktop only */}
+          {!isMobile && (
+            <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "12px" }}>
+              <div style={{ flex: 1, height: "1px", background: `${GOLD}40` }} />
+              <div style={{ height: "4px", width: "4px", borderRadius: "50%", background: GOLD, opacity: 0.6 }} />
+              <div style={{ flex: 1, height: "1px", background: `${GOLD}40` }} />
+            </div>
+          )}
 
           {/* Stats row */}
           {stats && (
-            <div style={{
-              display: "flex",
-              flexWrap: "wrap",
-              gap: "6px",
-              justifyContent: "center",
-              marginBottom: "14px",
-            }}>
+            <div
+              style={{
+                display: "flex",
+                gap: "6px",
+                marginBottom: isMobile ? 8 : 14,
+                flexWrap: isMobile ? "nowrap" : "wrap",
+                justifyContent: isMobile ? "flex-start" : "center",
+                overflowX: isMobile ? "auto" : "visible",
+                marginInline: isMobile ? -14 : 0,
+                paddingInline: isMobile ? 14 : 0,
+              }}
+            >
               <StatPill label="Living"   value={stats.total}    active={filter === "all"}      onClick={() => setFilter("all")}      />
               <StatPill label="Healthy"  value={stats.healthy}  color="#3a7a3a" />
               <StatPill label="Injured"  value={stats.injured}  color="#8b3020" active={filter === "injured"}   onClick={() => setFilter("injured")}  />
@@ -575,12 +640,20 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
 
         {/* ── Filters + Search ── */}
         <div style={{
-          padding: "0 32px 10px",
+          padding: isMobile ? "0 14px 8px" : "0 32px 10px",
           borderBottom: `1px solid ${BORDER}`,
           flexShrink: 0,
         }}>
           {/* Filter chips */}
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "5px", marginBottom: "10px" }}>
+          <div style={{
+            display: "flex",
+            gap: 5,
+            marginBottom: isMobile ? 8 : 10,
+            flexWrap: isMobile ? "nowrap" : "wrap",
+            overflowX: isMobile ? "auto" : "visible",
+            marginInline: isMobile ? -14 : 0,
+            paddingInline: isMobile ? 14 : 0,
+          }}>
             {FILTERS.map((f) => (
               <FilterChip
                 key={f.key}
@@ -628,8 +701,8 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
           </div>
         </div>
 
-        {/* ── Column headers ── */}
-        {!loading && visible.length > 0 && (
+        {/* ── Column headers (desktop only) ── */}
+        {!isMobile && !loading && visible.length > 0 && (
           <div style={{
             display: "grid",
             gridTemplateColumns: COLS,
@@ -677,7 +750,7 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
           {!loading && visible.length > 0 && (
             <div>
               {visible.map((c, i) => (
-                <CitizenRow key={c.id} citizen={c} index={i} />
+                <CitizenRow key={c.id} citizen={c} index={i} compact={isMobile} />
               ))}
             </div>
           )}

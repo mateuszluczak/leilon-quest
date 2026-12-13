@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useCityUpdate, usePortraitUrl } from "@/lib/sseClient";
+import { useIsMobile } from "@/lib/useMediaQuery";
 import type { BuildingWithNpcs } from "@/lib/types";
 import type { Quest, TownRecord } from "@/lib/schema";
 import { BUILDING_BLUEPRINTS, MARKET_RATES, NEXT_LEVEL, builderDiscount, computeUpgradeCost, computeUpgradeDays, type Level } from "@/lib/game-data";
@@ -24,6 +26,8 @@ const LEVEL_BADGE_COLOR: Record<string, string> = {
 
 const MODAL_W = 340;
 const MODAL_GAP = 12; // gap between building and modal
+
+const CITY_LOCK_REASON = "The city is locked. The DM has paused player-side changes.";
 
 // Parchment palette
 const P = {
@@ -69,8 +73,13 @@ interface BuildingModalProps {
   buildersCount?: number;
   freeWorkers?: number;
   cityDate?: string;
+  /** Name of a building currently under construction, if any. */
+  constructionName?: string | null;
+  /** When true, player mutations (workers, stash, market) are frozen by the DM. */
+  locked?: boolean;
   onClose: () => void;
-  anchorRect: DOMRect;
+  /** Required for anchored desktop positioning; omitted on mobile where the modal is full-screen. */
+  anchorRect?: DOMRect | null;
   concealed?: boolean;
 }
 
@@ -80,20 +89,24 @@ export default function BuildingModal({
   buildersCount = 0,
   freeWorkers = 0,
   cityDate = "",
+  constructionName = null,
+  locked = false,
   onClose,
   anchorRect,
   concealed = false,
 }: BuildingModalProps) {
+  const isMobile = useIsMobile();
   const panelRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
 
-  // Measure the panel after first render and compute final position
+  // Measure the panel after first render and compute final position (desktop only)
   useEffect(() => {
+    if (isMobile || !anchorRect) return;
     if (panelRef.current) {
       const h = panelRef.current.offsetHeight;
       setPos(calcPosition(anchorRect, h));
     }
-  }, [anchorRect, building.id]);
+  }, [anchorRect, building.id, isMobile]);
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -110,18 +123,19 @@ export default function BuildingModal({
   const isBarracks       = building.id === "barracks";
   const isMarket         = building.id === "market";
 
-  // Before measurement: render off-screen to measure height
-  const style: React.CSSProperties = pos
+  // Mobile = full-screen overlay; desktop = anchored popover.
+  const style: React.CSSProperties = isMobile
+    ? { position: "fixed", inset: 0, width: "100vw", zIndex: 50 }
+    : pos
     ? { position: "fixed", top: pos.top, left: pos.left, width: MODAL_W, zIndex: 50 }
     : { position: "fixed", top: -9999, left: -9999, width: MODAL_W, zIndex: 50, visibility: "hidden" };
 
   return (
     <>
-      {/* Subtle backdrop — clicking outside closes */}
-      <div
-        className="fixed inset-0 z-40"
-        onClick={onClose}
-      />
+      {/* Subtle backdrop — clicking outside closes (desktop only; mobile uses the close button) */}
+      {!isMobile && (
+        <div className="fixed inset-0 z-40" onClick={onClose} />
+      )}
 
       <div
         ref={panelRef}
@@ -129,12 +143,13 @@ export default function BuildingModal({
         aria-modal="true"
         style={{
           ...style,
-          maxHeight: "72vh",
+          maxHeight: isMobile ? "100vh" : "72vh",
+          height: isMobile ? "100vh" : undefined,
           display: "flex",
           flexDirection: "column",
-          borderRadius: "3px",
-          boxShadow: "0 8px 40px rgba(0,0,0,0.75), 0 2px 12px rgba(0,0,0,0.5)",
-          border: `1px solid ${P.goldDark}`,
+          borderRadius: isMobile ? 0 : "3px",
+          boxShadow: isMobile ? "none" : "0 8px 40px rgba(0,0,0,0.75), 0 2px 12px rgba(0,0,0,0.5)",
+          border: isMobile ? "none" : `1px solid ${P.goldDark}`,
           overflow: "hidden",
         }}
       >
@@ -187,18 +202,25 @@ export default function BuildingModal({
 
         {/* Body */}
         {isFishery ? (
-          <FisheryPanel building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} />
+          <FisheryPanel building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} locked={locked} />
         ) : isTemple ? (
-          <TemplePanel building={building} population={population} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} />
+          <TemplePanel building={building} population={population} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} locked={locked} />
         ) : isGraveyard ? (
-          <GraveyardPanel building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} />
+          <GraveyardPanel building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} locked={locked} />
         ) : isBarracks ? (
-          <BarracksPanel building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} />
+          <BarracksPanel building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} locked={locked} />
         ) : isMarket ? (
-          <MarketPanel building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} />
+          <MarketPanel building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} locked={locked} />
         ) : (
           <div style={{ flex: 1, overflowY: "auto", padding: "14px", background: P.bg }}>
-            <DefaultContent building={building} buildersCount={isBuildersGuild ? 0 : buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} />
+            <DefaultContent
+              building={building}
+              buildersCount={isBuildersGuild ? 0 : buildersCount}
+              freeWorkers={freeWorkers}
+              cityDate={cityDate}
+              workerLockReason={locked ? CITY_LOCK_REASON : null}
+              workerDecreaseLockReason={isBuildersGuild && constructionName ? `Builders are locked while ${constructionName} is under construction.` : null}
+            />
           </div>
         )}
       </div>
@@ -207,7 +229,7 @@ export default function BuildingModal({
 }
 
 /* ─── Default content ────────────────────────────────────────── */
-function DefaultContent({ building, buildersCount = 0, freeWorkers = 0, cityDate = "" }: { building: BuildingWithNpcs; buildersCount?: number; freeWorkers?: number; cityDate?: string }) {
+function DefaultContent({ building, buildersCount = 0, freeWorkers = 0, cityDate = "", workerLockReason = null, workerDecreaseLockReason = null }: { building: BuildingWithNpcs; buildersCount?: number; freeWorkers?: number; cityDate?: string; workerLockReason?: string | null; workerDecreaseLockReason?: string | null }) {
   const bp = BUILDING_BLUEPRINTS[building.id];
   const stats = bp?.[building.level as Level];
   const isWorkerBuilding = (stats?.workersMax ?? 0) > 0;
@@ -294,7 +316,13 @@ function DefaultContent({ building, buildersCount = 0, freeWorkers = 0, cityDate
             )}
             {/* Worker section */}
             {isWorkerBuilding && stats && (
-              <WorkerSection building={building} stats={stats} freeWorkers={freeWorkers} />
+              <WorkerSection
+                building={building}
+                stats={stats}
+                freeWorkers={freeWorkers}
+                decreaseLockReason={workerDecreaseLockReason}
+                lockReason={workerLockReason}
+              />
             )}
           </Section>
         </div>
@@ -414,10 +442,16 @@ function WorkerSection({
   building,
   stats,
   freeWorkers = 0,
+  decreaseLockReason = null,
+  lockReason = null,
 }: {
   building: BuildingWithNpcs;
   stats: import("@/lib/game-data").LevelStats;
   freeWorkers?: number;
+  /** Blocks the minus button only (e.g. builders pinned during construction). */
+  decreaseLockReason?: string | null;
+  /** Blocks both buttons (e.g. DM-imposed city lock). */
+  lockReason?: string | null;
 }) {
   const workerLabel = building.id === "barracks" ? "Guards" : "Workers";
   const [workers, setWorkers] = useState(building.workers);
@@ -459,12 +493,13 @@ function WorkerSection({
         <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
           <button
             onClick={() => setW(workers - 1)}
-            disabled={workers === 0 || saving}
+            disabled={workers === 0 || saving || !!decreaseLockReason || !!lockReason}
+            title={lockReason ?? decreaseLockReason ?? undefined}
             style={{
               width: "20px", height: "20px", borderRadius: "3px",
               border: `1px solid ${P.border}`, background: "rgba(200,168,75,0.08)",
-              color: P.ink, cursor: workers === 0 ? "default" : "pointer",
-              opacity: workers === 0 ? 0.3 : 1, fontSize: "13px", lineHeight: 1,
+              color: P.ink, cursor: (workers === 0 || decreaseLockReason || lockReason) ? "default" : "pointer",
+              opacity: (workers === 0 || decreaseLockReason || lockReason) ? 0.3 : 1, fontSize: "13px", lineHeight: 1,
               display: "flex", alignItems: "center", justifyContent: "center",
             }}
           >−</button>
@@ -473,12 +508,13 @@ function WorkerSection({
           </span>
           <button
             onClick={() => setW(workers + 1)}
-            disabled={workers >= stats.workersMax || freeWorkers <= 0 || saving}
+            disabled={workers >= stats.workersMax || freeWorkers <= 0 || saving || !!lockReason}
+            title={lockReason ?? undefined}
             style={{
               width: "20px", height: "20px", borderRadius: "3px",
               border: `1px solid ${P.border}`, background: "rgba(200,168,75,0.08)",
-              color: P.ink, cursor: (workers >= stats.workersMax || freeWorkers <= 0) ? "default" : "pointer",
-              opacity: (workers >= stats.workersMax || freeWorkers <= 0) ? 0.3 : 1, fontSize: "13px", lineHeight: 1,
+              color: P.ink, cursor: (workers >= stats.workersMax || freeWorkers <= 0 || lockReason) ? "default" : "pointer",
+              opacity: (workers >= stats.workersMax || freeWorkers <= 0 || lockReason) ? 0.3 : 1, fontSize: "13px", lineHeight: 1,
               display: "flex", alignItems: "center", justifyContent: "center",
             }}
           >+</button>
@@ -536,16 +572,16 @@ const FISHERY_TABS: { id: FisheryTab; label: string }[] = [
   { id: "stash",    label: "Stash"    },
 ];
 
-function FisheryPanel({ building, buildersCount = 0, freeWorkers = 0, cityDate = "" }: { building: BuildingWithNpcs; buildersCount?: number; freeWorkers?: number; cityDate?: string }) {
+function FisheryPanel({ building, buildersCount = 0, freeWorkers = 0, cityDate = "", locked = false }: { building: BuildingWithNpcs; buildersCount?: number; freeWorkers?: number; cityDate?: string; locked?: boolean }) {
   const [tab, setTab] = useState<FisheryTab>("overview");
 
   return (
     <>
       <TabBar tabs={FISHERY_TABS} active={tab} onSelect={(id) => setTab(id as FisheryTab)} />
       <div style={{ flex: 1, overflowY: "auto", padding: "14px", background: P.bg }}>
-        {tab === "overview" && <DefaultContent building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} />}
+        {tab === "overview" && <DefaultContent building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} workerLockReason={locked ? CITY_LOCK_REASON : null} />}
         {tab === "quests"   && <QuestBoard />}
-        {tab === "stash"    && <StashForm />}
+        {tab === "stash"    && <StashForm locked={locked} />}
       </div>
     </>
   );
@@ -565,12 +601,14 @@ function TemplePanel({
   buildersCount = 0,
   freeWorkers = 0,
   cityDate = "",
+  locked = false,
 }: {
   building: BuildingWithNpcs;
   population?: { healthy: number; injured: number };
   buildersCount?: number;
   freeWorkers?: number;
   cityDate?: string;
+  locked?: boolean;
 }) {
   const [tab, setTab] = useState<TempleTab>("overview");
 
@@ -578,7 +616,7 @@ function TemplePanel({
     <>
       <TabBar tabs={TEMPLE_TABS} active={tab} onSelect={(id) => setTab(id as TempleTab)} />
       <div style={{ flex: 1, overflowY: "auto", padding: "14px", background: P.bg }}>
-        {tab === "overview"  && <DefaultContent building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} />}
+        {tab === "overview"  && <DefaultContent building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} workerLockReason={locked ? CITY_LOCK_REASON : null} />}
         {tab === "infirmary" && <Infirmary population={population} buildingLevel={building.level} />}
       </div>
     </>
@@ -606,22 +644,23 @@ const GRAVEYARD_TABS = [
   { id: "graves",   label: "Graves"   },
 ];
 
-function GraveyardPanel({ building, buildersCount = 0, freeWorkers = 0, cityDate = "" }: { building: BuildingWithNpcs; buildersCount?: number; freeWorkers?: number; cityDate?: string }) {
+function GraveyardPanel({ building, buildersCount = 0, freeWorkers = 0, cityDate = "", locked = false }: { building: BuildingWithNpcs; buildersCount?: number; freeWorkers?: number; cityDate?: string; locked?: boolean }) {
   const [tab, setTab] = useState<GraveyardTab>("overview");
   const [data, setData] = useState<GraveyardData | null>(null);
 
-  useEffect(() => {
-    fetch("/api/graveyard")
-      .then((r) => r.json())
-      .then(setData);
+  const load = useCallback(() => {
+    fetch("/api/graveyard").then((r) => r.json()).then(setData);
   }, []);
+
+  useEffect(() => { load(); }, [load]);
+  useCityUpdate(load);
 
   return (
     <>
       <TabBar tabs={GRAVEYARD_TABS} active={tab} onSelect={(id) => setTab(id as GraveyardTab)} />
       <div style={{ flex: 1, overflowY: "auto", padding: "14px", background: P.bg }}>
         {tab === "overview" && (
-          <DefaultContent building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} />
+          <DefaultContent building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} workerLockReason={locked ? CITY_LOCK_REASON : null} />
         )}
         {tab === "graves" && (
           <div style={{ color: P.ink }}>
@@ -680,6 +719,7 @@ function GraveyardPanel({ building, buildersCount = 0, freeWorkers = 0, cityDate
 
 function GraveNpcCard({ npc }: { npc: DeceasedNpc }) {
   const [err, setErr] = useState(false);
+  const portraitUrl = usePortraitUrl(npc.portrait);
   const initials = npc.name.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
 
   return (
@@ -701,7 +741,7 @@ function GraveNpcCard({ npc }: { npc: DeceasedNpc }) {
         </div>
       ) : (
         <img
-          src={`/sprites/npcs/${npc.portrait}`}
+          src={portraitUrl!}
           alt={npc.name}
           onError={() => setErr(true)}
           style={{ width: "38px", height: "38px", flexShrink: 0, borderRadius: "50%", border: `1px solid rgba(107,69,53,0.4)`, objectFit: "cover", filter: "grayscale(60%)" }}
@@ -776,15 +816,15 @@ const MARKET_TABS: { id: MarketTab; label: string }[] = [
   { id: "trade",    label: "Trade"    },
 ];
 
-function MarketPanel({ building, buildersCount = 0, freeWorkers = 0, cityDate = "" }: { building: BuildingWithNpcs; buildersCount?: number; freeWorkers?: number; cityDate?: string }) {
+function MarketPanel({ building, buildersCount = 0, freeWorkers = 0, cityDate = "", locked = false }: { building: BuildingWithNpcs; buildersCount?: number; freeWorkers?: number; cityDate?: string; locked?: boolean }) {
   const [tab, setTab] = useState<MarketTab>("overview");
 
   return (
     <>
       <TabBar tabs={MARKET_TABS} active={tab} onSelect={(id) => setTab(id as MarketTab)} />
       <div style={{ flex: 1, overflowY: "auto", padding: "14px", background: P.bg }}>
-        {tab === "overview" && <DefaultContent building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} />}
-        {tab === "trade"    && <MarketTrading building={building} />}
+        {tab === "overview" && <DefaultContent building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} workerLockReason={locked ? CITY_LOCK_REASON : null} />}
+        {tab === "trade"    && <MarketTrading building={building} locked={locked} />}
       </div>
     </>
   );
@@ -799,7 +839,7 @@ const RATE_LABEL: Record<number, string> = {
   1:   "1 gold per unit — fair trade",
 };
 
-function MarketTrading({ building }: { building: BuildingWithNpcs }) {
+function MarketTrading({ building, locked = false }: { building: BuildingWithNpcs; locked?: boolean }) {
   const [resources, setResources] = useState<{ gold: number; materials: number; food: number } | null>(null);
   const [action, setAction]       = useState<TradeAction>("buy");
   const [resource, setResource]   = useState<TradeResource>("materials");
@@ -817,6 +857,7 @@ function MarketTrading({ building }: { building: BuildingWithNpcs }) {
   }, []);
 
   useEffect(() => { fetchResources(); }, [fetchResources]);
+  useCityUpdate(fetchResources);
 
   if (!rate || level === "ruined") {
     return (
@@ -1001,17 +1042,24 @@ function MarketTrading({ building }: { building: BuildingWithNpcs }) {
           )}
         </div>
 
+        {locked && (
+          <div style={{ borderRadius: "3px", border: "1px solid #8b302060", background: "rgba(139,48,32,0.10)", padding: "8px 10px", marginBottom: "10px" }}>
+            <p style={{ fontSize: "12px", color: "#8b3020", margin: 0 }}>🔒 {CITY_LOCK_REASON}</p>
+          </div>
+        )}
+
         {/* Execute */}
         <button
           onClick={handleTrade}
-          disabled={!canAfford || status === "busy" || (action === "sell" && (goldYield ?? 0) <= 0)}
+          disabled={!canAfford || status === "busy" || (action === "sell" && (goldYield ?? 0) <= 0) || locked}
+          title={locked ? CITY_LOCK_REASON : undefined}
           style={{
             width: "100%",
             background: "linear-gradient(180deg, #3d2010 0%, #2a1508 100%)",
             color: "#d4b460", border: `1px solid ${P.goldDark}`,
             fontFamily: "var(--font-cinzel), serif", fontSize: "12px", fontWeight: 600,
-            padding: "7px 14px", borderRadius: "3px", cursor: "pointer",
-            opacity: (!canAfford || status === "busy" || (action === "sell" && (goldYield ?? 0) <= 0)) ? 0.4 : 1,
+            padding: "7px 14px", borderRadius: "3px", cursor: locked ? "not-allowed" : "pointer",
+            opacity: (!canAfford || status === "busy" || (action === "sell" && (goldYield ?? 0) <= 0) || locked) ? 0.4 : 1,
           }}
         >
           {status === "busy"
@@ -1046,14 +1094,14 @@ const BARRACKS_TABS: { id: BarracksTab; label: string }[] = [
   { id: "safety",   label: "Town Safety" },
 ];
 
-function BarracksPanel({ building, buildersCount = 0, freeWorkers = 0, cityDate = "" }: { building: BuildingWithNpcs; buildersCount?: number; freeWorkers?: number; cityDate?: string }) {
+function BarracksPanel({ building, buildersCount = 0, freeWorkers = 0, cityDate = "", locked = false }: { building: BuildingWithNpcs; buildersCount?: number; freeWorkers?: number; cityDate?: string; locked?: boolean }) {
   const [tab, setTab] = useState<BarracksTab>("overview");
 
   return (
     <>
       <TabBar tabs={BARRACKS_TABS} active={tab} onSelect={(id) => setTab(id as BarracksTab)} />
       <div style={{ flex: 1, overflowY: "auto", padding: "14px", background: P.bg }}>
-        {tab === "overview" && <DefaultContent building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} />}
+        {tab === "overview" && <DefaultContent building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} workerLockReason={locked ? CITY_LOCK_REASON : null} />}
         {tab === "safety"   && <TownSafety building={building} />}
       </div>
     </>
@@ -1294,11 +1342,18 @@ function QuestBoard() {
   const [quests, setQuests] = useState<Quest[]>([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    fetch("/api/quests")
-      .then((r) => r.json())
-      .then((d) => { setQuests(d.quests); setLoading(false); });
+  const load = useCallback(async () => {
+    try {
+      const r = await fetch("/api/quests");
+      const d = await r.json();
+      setQuests(d.quests);
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => { load(); }, [load]);
+  useCityUpdate(load);
 
   if (loading) return <p style={{ fontSize: "13px", fontStyle: "italic", color: P.inkFaded }}>Loading quests…</p>;
 
@@ -1356,7 +1411,7 @@ function QuestGroup({ title, quests, emptyText, dimmed }: {
 }
 
 /* ─── Stash form ─────────────────────────────────────────────── */
-function StashForm() {
+function StashForm({ locked = false }: { locked?: boolean }) {
   const [amount, setAmount] = useState(0);
   const [from, setFrom] = useState("");
   const [note, setNote] = useState("");
@@ -1385,6 +1440,11 @@ function StashForm() {
       <p style={{ fontSize: "13px", fontStyle: "italic", color: P.inkFaded, marginBottom: "12px" }}>
         Donate gold to the city treasury.
       </p>
+      {locked && (
+        <div style={{ borderRadius: "3px", border: "1px solid #8b302060", background: "rgba(139,48,32,0.10)", padding: "8px 10px", marginBottom: "10px" }}>
+          <p style={{ fontSize: "12px", color: "#8b3020", margin: 0 }}>🔒 {CITY_LOCK_REASON}</p>
+        </div>
+      )}
       {status === "done" && (
         <div style={{ borderRadius: "3px", border: "1px solid #3a6a3a60", background: "rgba(50,100,50,0.08)", padding: "8px 10px", marginBottom: "10px" }}>
           <p style={{ fontSize: "12px", color: "#3a6a3a", margin: 0 }}>Donation recorded. Thank you, citizen!</p>
@@ -1412,13 +1472,14 @@ function StashForm() {
         </div>
         <input type="text" placeholder="Your name (optional)" value={from} onChange={(e) => setFrom(e.target.value)} style={inputStyle} />
         <input type="text" placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} style={inputStyle} />
-        <button type="submit" disabled={amount <= 0 || status === "submitting"}
+        <button type="submit" disabled={amount <= 0 || status === "submitting" || locked}
+          title={locked ? CITY_LOCK_REASON : undefined}
           style={{
             background: "linear-gradient(180deg, #3d2010 0%, #2a1508 100%)",
             color: "#d4b460", border: `1px solid ${P.goldDark}`,
             fontFamily: "var(--font-cinzel), serif", fontSize: "12px", fontWeight: 600,
-            padding: "7px 14px", borderRadius: "3px", cursor: "pointer",
-            opacity: amount <= 0 || status === "submitting" ? 0.4 : 1,
+            padding: "7px 14px", borderRadius: "3px", cursor: locked ? "not-allowed" : "pointer",
+            opacity: amount <= 0 || status === "submitting" || locked ? 0.4 : 1,
           }}>
           {status === "submitting" ? "Donating…" : `Donate ${amount} Gold`}
         </button>
@@ -1437,11 +1498,18 @@ function PublicRecords() {
   const [records, setRecords] = useState<TownRecord[]>([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    fetch("/api/records")
-      .then((r) => r.json())
-      .then((d) => { setRecords(d.records); setLoading(false); });
+  const load = useCallback(async () => {
+    try {
+      const r = await fetch("/api/records");
+      const d = await r.json();
+      setRecords(d.records);
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => { load(); }, [load]);
+  useCityUpdate(load);
 
   if (loading) return <p style={{ fontSize: "13px", fontStyle: "italic", color: P.inkFaded }}>Loading records…</p>;
   if (records.length === 0) return <p style={{ fontSize: "13px", fontStyle: "italic", color: P.inkFaded }}>No records yet.</p>;
@@ -1465,9 +1533,10 @@ function PublicRecords() {
 /* ─── NPC card ───────────────────────────────────────────────── */
 function NpcPortrait({ npc, concealed }: { npc: { name: string; portrait: string | null }; concealed?: boolean }) {
   const [err, setErr] = useState(false);
+  const portraitUrl = usePortraitUrl(npc.portrait);
   if (npc.portrait && !err) {
     return (
-      <img src={`/sprites/npcs/${npc.portrait}`} alt={concealed ? "???" : npc.name} onError={() => setErr(true)}
+      <img src={portraitUrl!} alt={concealed ? "???" : npc.name} onError={() => setErr(true)}
         style={{ width: "40px", height: "40px", flexShrink: 0, borderRadius: "50%", border: `1px solid ${P.goldDark}`, objectFit: "cover" }} />
     );
   }

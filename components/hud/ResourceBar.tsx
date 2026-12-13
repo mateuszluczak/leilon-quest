@@ -35,12 +35,7 @@ export default function ResourceBar({ city, dailyRates, housing, population, sto
           delta={dailyRates.gold}
           label="Gold"
           color="#c8a84b"
-          tooltip={
-            <TooltipPanel title="Gold" desc="Town treasury. Funds construction and upgrades.">
-              <TooltipRow label="Daily income" value={dailyRates.gold} signed color={dailyRates.gold >= 0 ? "#6ab46a" : "#c05050"} />
-              {dailyRates.wages > 0 && <TooltipRow label="Worker wages" value={-dailyRates.wages} signed color="#c05050" />}
-            </TooltipPanel>
-          }
+          tooltip={<GoldTooltip rates={dailyRates} />}
         />
         <Stat
           icon={<Hammer size={16} />}
@@ -48,11 +43,7 @@ export default function ResourceBar({ city, dailyRates, housing, population, sto
           delta={dailyRates.materials}
           label="Materials"
           color="#7ab4c8"
-          tooltip={
-            <TooltipPanel title="Materials" desc="Building supplies for construction and repairs.">
-              <TooltipRow label="Daily production" value={dailyRates.materials} signed color={dailyRates.materials >= 0 ? "#6ab46a" : "#c05050"} />
-            </TooltipPanel>
-          }
+          tooltip={<MaterialsTooltip rates={dailyRates} />}
         />
         <Stat
           icon={<Wheat size={16} />}
@@ -60,14 +51,7 @@ export default function ResourceBar({ city, dailyRates, housing, population, sto
           delta={dailyRates.food}
           label="Food"
           color="#c07a3a"
-          tooltip={
-            <TooltipPanel title="Food" desc={`1 food feeds ${FOOD_PER_POPULATION} citizens per day.`}>
-              <TooltipRow label="Population" value={city.population} color="rgba(200,180,140,0.8)" />
-              <TooltipRow label="Consumed" value={-dailyRates.foodConsumption} signed color="#c05050" />
-              <TooltipRow label="Produced" value={dailyRates.food + dailyRates.foodConsumption} signed color="#6ab46a" />
-              <TooltipRow label="Net per day" value={dailyRates.food} signed color={dailyRates.food >= 0 ? "#6ab46a" : "#c05050"} />
-            </TooltipPanel>
-          }
+          tooltip={<FoodTooltip rates={dailyRates} population={city.population} />}
         />
       </div>
 
@@ -119,6 +103,112 @@ export default function ResourceBar({ city, dailyRates, housing, population, sto
       </div>
     </div>
   );
+}
+
+/* ── Resource tooltips ──────────────────────────────────────────── */
+
+const GREEN = "#6ab46a";
+const RED = "#c05050";
+const MUTED = "rgba(200,180,140,0.55)";
+
+function moralePctText(rates: DailyRates) {
+  const m = rates.effectiveMorale;
+  return m === 0 ? "0%" : m > 0 ? `+${m}%` : `${m}%`;
+}
+
+function moraleColor(rates: DailyRates) {
+  return rates.effectiveMorale > 0 ? GREEN : rates.effectiveMorale < 0 ? RED : MUTED;
+}
+
+function GoldTooltip({ rates }: { rates: DailyRates }) {
+  const grossBuildings = rates.goldFromBuildings;
+  const moraleDelta = grossBuildings * (rates.moraleMultiplier - 1);
+  const afterMorale = grossBuildings * rates.moraleMultiplier;
+  const hasMorale = Math.abs(moraleDelta) > 0.05;
+  return (
+    <TooltipPanel title="Gold" desc="Town treasury. Funds construction and upgrades.">
+      <TooltipRow label="From buildings" value={grossBuildings} signed color={grossBuildings >= 0 ? GREEN : RED} />
+      {hasMorale && (
+        <TooltipRowStr label={`Morale × ${moralePctText(rates)}`} value={signed(moraleDelta)} color={moraleColor(rates)} />
+      )}
+      {hasMorale && (
+        <TooltipRow label="After morale" value={afterMorale} signed color={afterMorale >= 0 ? GREEN : RED} />
+      )}
+      {rates.wages > 0 && <TooltipRow label="Worker wages" value={-rates.wages} signed color={RED} />}
+      <Divider />
+      <TooltipRow label="Net per day" value={rates.gold} signed color={rates.gold >= 0 ? GREEN : RED} />
+    </TooltipPanel>
+  );
+}
+
+function MaterialsTooltip({ rates }: { rates: DailyRates }) {
+  const grossPre = rates.materialsFromBuildings + rates.materialsFromWorkers;
+  const moraleDelta = grossPre * (rates.moraleMultiplier - 1);
+  const hasMorale = Math.abs(moraleDelta) > 0.05;
+  return (
+    <TooltipPanel title="Materials" desc="Building supplies for construction and repairs.">
+      {rates.materialsFromBuildings !== 0 && (
+        <TooltipRow
+          label="From buildings"
+          value={rates.materialsFromBuildings}
+          signed
+          color={rates.materialsFromBuildings >= 0 ? GREEN : RED}
+        />
+      )}
+      {rates.materialsFromWorkers !== 0 && (
+        <TooltipRow label="From workers" value={rates.materialsFromWorkers} signed color={GREEN} />
+      )}
+      {hasMorale && (
+        <TooltipRowStr label={`Morale × ${moralePctText(rates)}`} value={signed(moraleDelta)} color={moraleColor(rates)} />
+      )}
+      <Divider />
+      <TooltipRow label="Net per day" value={rates.materials} signed color={rates.materials >= 0 ? GREEN : RED} />
+    </TooltipPanel>
+  );
+}
+
+function FoodTooltip({ rates, population }: { rates: DailyRates; population: number }) {
+  const grossPre = rates.foodFromBuildings + rates.foodFromWorkers;
+  const moraleDelta = grossPre * (rates.moraleMultiplier - 1);
+  const hasMorale = Math.abs(moraleDelta) > 0.05;
+  return (
+    <TooltipPanel
+      title="Food"
+      desc={`1 food feeds ${FOOD_PER_POPULATION} citizens per day.`}
+    >
+      {rates.foodFromBuildings !== 0 && (
+        <TooltipRow
+          label="From buildings"
+          value={rates.foodFromBuildings}
+          signed
+          color={rates.foodFromBuildings >= 0 ? GREEN : RED}
+        />
+      )}
+      {rates.foodFromWorkers !== 0 && (
+        <TooltipRow
+          label="From workers"
+          value={rates.foodFromWorkers}
+          signed
+          color={rates.foodFromWorkers >= 0 ? GREEN : RED}
+        />
+      )}
+      {hasMorale && (
+        <TooltipRowStr label={`Morale × ${moralePctText(rates)}`} value={signed(moraleDelta)} color={moraleColor(rates)} />
+      )}
+      <TooltipRowStr label={`Eaten (${population} pop)`} value={`−${rates.foodConsumption}`} color={RED} />
+      <Divider />
+      <TooltipRow label="Net per day" value={rates.food} signed color={rates.food >= 0 ? GREEN : RED} />
+    </TooltipPanel>
+  );
+}
+
+function signed(v: number): string {
+  const r = Math.round(v * 10) / 10;
+  return r > 0 ? `+${r}` : `${r}`;
+}
+
+function Divider() {
+  return <div style={{ borderTop: "1px solid rgba(200,168,75,0.18)", margin: "2px 0" }} />;
 }
 
 /* ── Tooltip primitives ──────────────────────────────────────────── */
@@ -302,6 +392,9 @@ function MoraleStat({ baseMorale, effectiveMorale, graveyardFull, noHousing, bui
 
 function PopStat({ value, working, freePopulation, injured }: { value: number; working: number; freePopulation: number; injured: number }) {
   const badgeColor = freePopulation > 0 ? "#6ab46a" : "#c05050";
+  // Everyone who isn't an assigned worker, idle workable adult, or injured —
+  // i.e. children, elders, homemakers and citizens marked away.
+  const offDuty = Math.max(0, value - working - freePopulation - injured);
 
   return (
     <Tooltip content={
@@ -309,6 +402,7 @@ function PopStat({ value, working, freePopulation, injured }: { value: number; w
         <TooltipRow label="Working"  value={working}      color="#c8a84b" />
         <TooltipRow label="Free"     value={freePopulation} color={badgeColor} />
         {injured > 0 && <TooltipRow label="Injured" value={injured} color="#c05050" />}
+        {offDuty > 0 && <TooltipRow label="Off-duty" value={offDuty} color="rgba(200,180,140,0.55)" />}
       </TooltipPanel>
     }>
       <div style={{ display: "flex", alignItems: "center", gap: "5px", cursor: "default" }}>

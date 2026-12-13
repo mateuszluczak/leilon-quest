@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { usePortraitUrl } from "@/lib/sseClient";
 import { canWork, citizenTypeLabel, rollRace, rollGender, rollAge, rollRole, pickFirstName, pickLastName } from "@/lib/names";
 import { BUILDING_BLUEPRINTS, type Level } from "@/lib/game-data";
 import type { BuildingWithNpcs } from "@/lib/types";
@@ -27,6 +28,7 @@ interface CitizenRow {
   deceasedDate: string | null;
   concealed: number;
   away: number;
+  draft: number;
 }
 
 interface CitizenStats {
@@ -132,6 +134,7 @@ const BLANK_FORM: AddFormState = { firstName: "", lastName: "", race: "human", g
 
 function AddCitizenForm({ onAdded }: { onAdded: () => void }) {
   const [form, setForm] = useState<AddFormState>(BLANK_FORM);
+  const [draft, setDraft] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -164,6 +167,7 @@ function AddCitizenForm({ onAdded }: { onAdded: () => void }) {
           gender: form.gender,
           age:    parseInt(form.age) || 20,
           role:   form.role,
+          draft,
         }),
       });
       const data = await res.json();
@@ -221,12 +225,21 @@ function AddCitizenForm({ onAdded }: { onAdded: () => void }) {
           <option value="citizen">Citizen</option>
           <option value="notable">Notable</option>
         </select>
+        <label className="flex items-center gap-1.5 cursor-pointer text-xs text-stone-400 hover:text-stone-200 select-none">
+          <input
+            type="checkbox"
+            checked={draft}
+            onChange={(e) => setDraft(e.target.checked)}
+            className="accent-amber-600"
+          />
+          Save as draft
+        </label>
         <button
           type="submit"
           disabled={busy}
           className="rounded-lg bg-amber-700 px-4 py-1.5 text-xs font-semibold text-amber-100 transition hover:bg-amber-600 disabled:opacity-40"
         >
-          {busy ? "Adding…" : "Add Citizen"}
+          {busy ? "Adding…" : draft ? "Save Draft" : "Add Citizen"}
         </button>
       </div>
       {error && <p className="text-xs text-red-400">{error}</p>}
@@ -415,6 +428,7 @@ function CitizenRowCard({
   const [pendingAction, setPendingAction] = useState<"decease" | "banish" | "delete" | null>(null);
   const [portraitErr, setPortraitErr] = useState(false);
   const [advMenuOpen, setAdvMenuOpen] = useState(false);
+  const portraitUrl = usePortraitUrl(citizen.portrait);
 
   const isDead = citizen.status === "dead";
   const typeLabel =
@@ -480,16 +494,25 @@ function CitizenRowCard({
     (b) => b.level !== "ruined" && b.id !== citizen.buildingId
   );
 
+  // Builders are pinned to the guild while any building is under construction.
+  const constructionName = allBuildings.find((b) => b.upgradeEndDate)?.name ?? null;
+  const builderLocked = citizen.buildingId === "builders_guild" && !!constructionName;
+  const lockReason = builderLocked
+    ? `Locked while ${constructionName} is under construction`
+    : undefined;
+
   const fieldCls = "rounded border border-stone-700/60 bg-stone-800/80 px-2 py-1 text-xs text-stone-100 focus:border-amber-600/60 focus:outline-none";
 
   function AdvMenuItem({
-    label, onClick, color,
-  }: { label: string; onClick: () => void; color?: string }) {
+    label, onClick, color, disabled, title,
+  }: { label: string; onClick: () => void; color?: string; disabled?: boolean; title?: string }) {
     return (
       <button
         type="button"
+        disabled={disabled}
+        title={title}
         onClick={() => { setAdvMenuOpen(false); onClick(); }}
-        className={`w-full text-left px-3 py-1.5 text-xs transition hover:bg-stone-800 ${color ?? "text-stone-300"}`}
+        className={`w-full text-left px-3 py-1.5 text-xs transition hover:bg-stone-800 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent ${color ?? "text-stone-300"}`}
       >
         {label}
       </button>
@@ -505,9 +528,9 @@ function CitizenRowCard({
         {/* Name with portrait / initials */}
         <div className="min-w-0 flex items-start gap-2">
           <div className="shrink-0 mt-0.5">
-            {isNotable && citizen.portrait && !portraitErr ? (
+            {isNotable && portraitUrl && !portraitErr ? (
               <img
-                src={`/sprites/npcs/${citizen.portrait}`}
+                src={portraitUrl}
                 alt={`${citizen.firstName} ${citizen.lastName}`}
                 onError={() => setPortraitErr(true)}
                 className="size-8 rounded-full object-cover border border-purple-800/50"
@@ -544,7 +567,7 @@ function CitizenRowCard({
         </div>
 
         {/* Type badge */}
-        <div>
+        <div className="flex flex-wrap items-center gap-1">
           <span className={`inline-block rounded px-2 py-0.5 text-xs font-semibold ${
             citizen.role === "notable"
               ? "bg-purple-900/50 text-purple-300"
@@ -556,6 +579,14 @@ function CitizenRowCard({
           }`}>
             {typeLabel}
           </span>
+          {citizen.draft === 1 && (
+            <span
+              className="inline-block rounded border border-dashed border-stone-500 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-stone-400"
+              title="Hidden from players until published"
+            >
+              Draft
+            </span>
+          )}
         </div>
 
         {/* Status badge */}
@@ -636,7 +667,9 @@ function CitizenRowCard({
               {(canWorkNow || isNotable) && citizen.buildingId && (
                 <button
                   onClick={() => act({ action: "unassign" })}
-                  className="rounded border border-stone-700 px-2 py-1 text-xs text-stone-400 transition hover:border-stone-500 hover:text-stone-200"
+                  disabled={builderLocked}
+                  title={lockReason}
+                  className="rounded border border-stone-700 px-2 py-1 text-xs text-stone-400 transition hover:border-stone-500 hover:text-stone-200 disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   Unassign
                 </button>
@@ -682,6 +715,12 @@ function CitizenRowCard({
                     <div className="fixed inset-0 z-10" onClick={() => setAdvMenuOpen(false)} />
                     <div className="absolute right-0 top-full mt-1 z-20 w-48 rounded-xl border border-stone-700/60 bg-stone-900 shadow-xl overflow-hidden py-1">
                       <AdvMenuItem
+                        label={citizen.draft ? "Publish" : "Move to Drafts"}
+                        onClick={() => act({ action: "set_draft", draft: !citizen.draft })}
+                        color={citizen.draft ? "text-emerald-400" : "text-stone-300"}
+                      />
+                      <div className="my-1 border-t border-stone-800" />
+                      <AdvMenuItem
                         label={isNotable ? "Demote Notable" : "Make Notable"}
                         onClick={() => act({ action: "set_notable" })}
                         color={isNotable ? "text-purple-400" : "text-stone-300"}
@@ -695,6 +734,8 @@ function CitizenRowCard({
                         label={citizen.away ? "Mark Present" : "Mark Away"}
                         onClick={() => act({ action: "toggle_away" })}
                         color={citizen.away ? "text-sky-400" : "text-stone-300"}
+                        disabled={builderLocked && !citizen.away}
+                        title={builderLocked && !citizen.away ? lockReason : undefined}
                       />
                       {citizen.status === "injured" && (
                         <AdvMenuItem
@@ -816,9 +857,11 @@ function CitizenRowCard({
               <input className={`${fieldCls} w-40`} placeholder="Title / role (e.g. Innkeeper)"
                 value={editForm.npcRole}
                 onChange={(e) => setEditForm((f) => ({ ...f, npcRole: e.target.value }))} />
-              <input className={`${fieldCls} w-44`} placeholder="Portrait filename (e.g. elara.png)"
+              <PortraitField
                 value={editForm.portrait}
-                onChange={(e) => setEditForm((f) => ({ ...f, portrait: e.target.value }))} />
+                onChange={(v) => setEditForm((f) => ({ ...f, portrait: v }))}
+                fieldCls={fieldCls}
+              />
               <textarea
                 className={`${fieldCls} w-full resize-none`}
                 placeholder="Description (flavour text)"
@@ -840,6 +883,86 @@ function CitizenRowCard({
           {citizen.notes}
         </p>
       )}
+    </div>
+  );
+}
+
+// ── Portrait field with inline upload ──────────────────────────────
+
+function PortraitField({
+  value,
+  onChange,
+  fieldCls,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  fieldCls: string;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [previewErr, setPreviewErr] = useState(false);
+  const previewUrl = usePortraitUrl(value || null);
+
+  async function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setError(null);
+    setBusy(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      if (value.trim()) fd.append("filename", value.trim());
+      const res = await fetch("/api/admin/portraits", { method: "POST", body: fd });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data.error ?? "Upload failed.");
+        return;
+      }
+      onChange(data.filename);
+      setPreviewErr(false);
+    } catch {
+      setError("Upload failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex items-center gap-2">
+      {previewUrl && !previewErr ? (
+        <img
+          src={previewUrl}
+          alt=""
+          onError={() => setPreviewErr(true)}
+          className="size-7 rounded-full object-cover border border-purple-800/50"
+        />
+      ) : (
+        <div className="size-7 rounded-full border border-stone-700/60 bg-stone-800/60" />
+      )}
+      <input
+        className={`${fieldCls} w-44`}
+        placeholder="Portrait filename (e.g. elara.png)"
+        value={value}
+        onChange={(e) => { onChange(e.target.value); setPreviewErr(false); }}
+      />
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+        className="hidden"
+        onChange={handleFile}
+      />
+      <button
+        type="button"
+        onClick={() => inputRef.current?.click()}
+        disabled={busy}
+        className="rounded border border-stone-700 px-2 py-1 text-xs text-stone-300 transition hover:border-amber-600/60 hover:text-amber-400 disabled:opacity-40"
+      >
+        {busy ? "Uploading…" : "Upload"}
+      </button>
+      {error && <span className="text-[11px] text-red-400">{error}</span>}
     </div>
   );
 }

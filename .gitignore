@@ -41,6 +41,9 @@ yarn-error.log*
 *.db-shm
 *.db-wal
 
+# Locally-uploaded admin assets (production stores these on the Railway /data volume)
+/public/music/
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts

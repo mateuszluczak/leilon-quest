@@ -1,10 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, isNotNull, ne } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { buildings, citizens, city, population, townRecords } from "@/lib/schema";
 import { BUILDING_BLUEPRINTS, type Level } from "@/lib/game-data";
 import { canWork } from "@/lib/names";
 import { emitCityUpdate } from "@/lib/sse";
+
+/**
+ * Returns the building currently under construction, if any. Used to lock the
+ * builders_guild crew in place while an upgrade is in progress.
+ */
+function buildingUnderConstruction() {
+  return db.select().from(buildings).where(isNotNull(buildings.upgradeEndDate)).get() ?? null;
+}
 
 // Re-counts healthy, non-away workers for a building and syncs buildings.workers / notableWorkers
 function syncWorkers(buildingId: string) {
@@ -54,7 +62,7 @@ export async function PATCH(
   }
 
   const body = await req.json() as {
-    action: "assign" | "unassign" | "set_status" | "banish" | "decease" | "treat" | "edit" | "set_notable" | "toggle_concealed" | "toggle_away";
+    action: "assign" | "unassign" | "set_status" | "banish" | "decease" | "treat" | "edit" | "set_notable" | "toggle_concealed" | "toggle_away" | "set_draft";
     buildingId?: string;
     status?: string;
     firstName?: string;
@@ -66,6 +74,7 @@ export async function PATCH(
     npcRole?: string | null;
     description?: string | null;
     portrait?: string | null;
+    draft?: boolean;
   };
 
   // edit is allowed on deceased citizens; all other actions require the citizen to be alive
@@ -80,6 +89,16 @@ export async function PATCH(
     const { buildingId } = body;
     if (!buildingId) {
       return NextResponse.json({ error: "buildingId required" }, { status: 400 });
+    }
+
+    if (citizen.buildingId === "builders_guild" && buildingId !== "builders_guild") {
+      const construction = buildingUnderConstruction();
+      if (construction) {
+        return NextResponse.json(
+          { error: `Builders are locked while ${construction.name} is under construction.` },
+          { status: 409 }
+        );
+      }
     }
 
     const isNotable = citizen.role === "notable";
@@ -130,6 +149,15 @@ export async function PATCH(
 
   // ── unassign ──────────────────────────────────────────────────
   if (body.action === "unassign") {
+    if (citizen.buildingId === "builders_guild") {
+      const construction = buildingUnderConstruction();
+      if (construction) {
+        return NextResponse.json(
+          { error: `Builders are locked while ${construction.name} is under construction.` },
+          { status: 409 }
+        );
+      }
+    }
     const oldBuildingId = citizen.buildingId;
     db.update(citizens).set({ buildingId: null }).where(eq(citizens.id, citizenId)).run();
     if (oldBuildingId) syncWorkers(oldBuildingId);
@@ -257,9 +285,38 @@ export async function PATCH(
     return NextResponse.json({ ok: true });
   }
 
+  // ── set_draft ─────────────────────────────────────────────────
+  if (body.action === "set_draft") {
+    const newDraft = body.draft ? 1 : 0;
+    if (newDraft === citizen.draft) {
+      return NextResponse.json({ ok: true });
+    }
+    db.update(citizens).set({ draft: newDraft }).where(eq(citizens.id, citizenId)).run();
+    syncPopulation();
+    if (newDraft === 0) {
+      db.insert(townRecords).values({
+        gameDate: cityRow.currentDate,
+        realTs: new Date().toISOString(),
+        type: "population",
+        description: `${citizen.firstName} ${citizen.lastName} arrived in Leilon.`,
+      }).run();
+    }
+    emitCityUpdate();
+    return NextResponse.json({ ok: true });
+  }
+
   // ── toggle_away ───────────────────────────────────────────────
   if (body.action === "toggle_away") {
     const newAway = citizen.away ? 0 : 1;
+    if (newAway === 1 && citizen.buildingId === "builders_guild") {
+      const construction = buildingUnderConstruction();
+      if (construction) {
+        return NextResponse.json(
+          { error: `Builders are locked while ${construction.name} is under construction.` },
+          { status: 409 }
+        );
+      }
+    }
     db.update(citizens).set({ away: newAway }).where(eq(citizens.id, citizenId)).run();
     // Re-sync worker count for their current building
     if (citizen.buildingId) syncWorkers(citizen.buildingId);

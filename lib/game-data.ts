@@ -76,10 +76,10 @@ export const BUILDING_BLUEPRINTS: Record<string, Record<Level, LevelStats>> = {
     level_3: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 7, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, moraleBonus: 20, upgradeCost: null,                           upgradeDays: 0 },
   },
   tower_of_talivar: {
-    ruined:  { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 160, materials: 90  }, upgradeDays: 5 },
-    level_1: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 320, materials: 180 }, upgradeDays: 5 },
-    level_2: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 640, materials: 360 }, upgradeDays: 6 },
-    level_3: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: null,                           upgradeDays: 0 },
+    ruined:  { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 320,  materials: 180 }, upgradeDays: 5 },
+    level_1: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 640,  materials: 360 }, upgradeDays: 5 },
+    level_2: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 1280, materials: 720 }, upgradeDays: 6 },
+    level_3: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: null,                            upgradeDays: 0 },
   },
   smithy: {
     ruined:  { goldPerDay: 0, matsPerDay: 0,  foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 60,  materials: 75  }, upgradeDays: 3 },
@@ -191,7 +191,7 @@ export const PALISADE_UPGRADE_COST: Record<
   number,
   { gold: number; materials: number } | null
 > = {
-  0: { gold: 80, materials: 120 },
-  1: { gold: 160, materials: 240 },
+  0: { gold: 160, materials: 480 },
+  1: { gold: 320, materials: 960 },
   2: null,
 };

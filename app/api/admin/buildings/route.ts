@@ -53,6 +53,16 @@ export async function PATCH(req: NextRequest) {
       .where(and(eq(citizens.buildingId, buildingId), eq(citizens.status, "healthy"), eq(citizens.role, "citizen")))
       .all();
 
+    if (buildingId === "builders_guild" && target < assigned.length) {
+      const construction = db.select().from(buildings).where(isNotNull(buildings.upgradeEndDate)).get();
+      if (construction) {
+        return NextResponse.json(
+          { error: `Builders are locked while ${construction.name} is under construction. Cancel the upgrade or wait for completion.` },
+          { status: 409 }
+        );
+      }
+    }
+
     if (target < assigned.length) {
       // Unassign excess citizens (remove their building assignment)
       const toUnassign = assigned.slice(target);
@@ -119,6 +129,17 @@ export async function PATCH(req: NextRequest) {
 
   if (action === "reposition") {
     const { mapX, mapY, spriteSize, spriteHeight } = body;
+    if (buildingId === "palisade") {
+      db.update(city)
+        .set({
+          ...(mapX !== undefined ? { palisadeMapX: Math.max(0, Math.round(mapX)) } : {}),
+          ...(mapY !== undefined ? { palisadeMapY: Math.max(0, Math.round(mapY)) } : {}),
+        })
+        .where(eq(city.id, 1))
+        .run();
+      emitCityUpdate();
+      return NextResponse.json({ ok: true });
+    }
     db.update(buildings)
       .set({
         ...(mapX        !== undefined ? { mapX:        Math.max(0, Math.round(mapX)) } : {}),
@@ -154,17 +175,12 @@ export async function PATCH(req: NextRequest) {
   const currentLevel = building.level as Level;
 
   if (action === "cancel_upgrade") {
-    if (!building.upgradeEndDate || !building.upgradePrevLevel) {
+    if (!building.upgradeEndDate) {
       return NextResponse.json({ error: "No active construction to cancel." }, { status: 400 });
     }
-    const prevLevel = building.upgradePrevLevel as Level;
-    const prevStats = blueprint[prevLevel];
+    // Level/production didn't advance at start, so cancel just clears the markers.
     db.update(buildings)
       .set({
-        level: prevLevel,
-        goldPerDay: prevStats.goldPerDay,
-        matsPerDay: prevStats.matsPerDay,
-        foodPerDay: prevStats.foodPerDay,
         upgradeEndDate: null,
         upgradePrevLevel: null,
         upgradeBuildersCount: null,
@@ -176,7 +192,7 @@ export async function PATCH(req: NextRequest) {
         gameDate: cityRow.currentDate,
         realTs: new Date().toISOString(),
         type: "upgrade",
-        description: `${building.name} construction cancelled. Resources lost. Reverted to ${LEVEL_LABEL[prevLevel]}.`,
+        description: `${building.name} construction cancelled. Resources lost.`,
       })
       .run();
     emitCityUpdate();
@@ -236,7 +252,6 @@ export async function PATCH(req: NextRequest) {
     }
 
     const endDate = addDays(cityRow.currentDate, daysNeeded);
-    const newStats = blueprint[nextLevel];
 
     // Deduct resources immediately
     db.update(city)
@@ -247,13 +262,11 @@ export async function PATCH(req: NextRequest) {
       .where(eq(city.id, 1))
       .run();
 
-    // Start construction: update level + production stats but mark as under construction
+    // Start construction: building stays at its current level/production until the
+    // upgrade completes (handled in /api/admin/time). upgradePrevLevel is kept for
+    // bookkeeping and to make cancel logic explicit.
     db.update(buildings)
       .set({
-        level: nextLevel,
-        goldPerDay: newStats.goldPerDay,
-        matsPerDay: newStats.matsPerDay,
-        foodPerDay: newStats.foodPerDay,
         upgradePrevLevel: currentLevel,
         upgradeEndDate: endDate,
         upgradeBuildersCount: buildersCount,
@@ -261,13 +274,13 @@ export async function PATCH(req: NextRequest) {
       .where(eq(buildings.id, buildingId))
       .run();
 
-    const levelLabel = { level_1: "Level I", level_2: "Level II", level_3: "Level III" }[nextLevel as string] ?? nextLevel;
+    const levelLabel = LEVEL_LABEL[nextLevel] ?? nextLevel;
     db.insert(townRecords)
       .values({
         gameDate: cityRow.currentDate,
         realTs: new Date().toISOString(),
         type: "upgrade",
-        description: `${building.name} construction begun (→ ${levelLabel}). Cost: ${cost.gold} gold, ${cost.materials} materials. Due: ${formatHarptosDate(endDate)}.`,
+        description: `${building.name} construction begun toward ${levelLabel}. Cost: ${cost.gold} gold, ${cost.materials} materials. Due: ${formatHarptosDate(endDate)}.`,
       })
       .run();
   } else {

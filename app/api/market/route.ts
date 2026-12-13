@@ -4,8 +4,14 @@ import { db } from "@/lib/db";
 import { buildings, city, townRecords } from "@/lib/schema";
 import { MARKET_RATES, type Level } from "@/lib/game-data";
 import { emitCityUpdate } from "@/lib/sse";
+import { isDmAuthenticated } from "@/lib/auth";
+import { isCityLocked, CITY_LOCKED_MESSAGE } from "@/lib/lock";
 
 export async function POST(req: NextRequest) {
+  if (isCityLocked() && !(await isDmAuthenticated())) {
+    return NextResponse.json({ error: CITY_LOCKED_MESSAGE }, { status: 423 });
+  }
+
   const body = (await req.json()) as {
     action: "buy" | "sell";
     resource: "materials" | "food";

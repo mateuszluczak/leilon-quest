@@ -5,13 +5,21 @@ import type { BuildingWithNpcs } from "@/lib/types";
 
 const LEVEL_ORDER = ["ruined", "level_1", "level_2", "level_3"] as const;
 
-/** Returns all sprite URLs to try for a building, highest level first. */
-function spriteFallbacks(id: string, level: string): string[] {
+/**
+ * Returns all sprite URLs to try for a building, highest level first. When
+ * `underConstruction` is true, the optional `<id>-building.png` scaffold sprite
+ * is tried first; if it's missing the regular level sprites are used as
+ * fallbacks via the `onError` chain.
+ */
+function spriteFallbacks(id: string, level: string, underConstruction = false): string[] {
   const idx = LEVEL_ORDER.indexOf(level as typeof LEVEL_ORDER[number]);
   if (idx < 0) return [];
-  return LEVEL_ORDER.slice(0, idx + 1)
+  const levelSprites = LEVEL_ORDER.slice(0, idx + 1)
     .reverse()
     .map((l) => `/sprites/buildings/${id}-${l}.png`);
+  return underConstruction
+    ? [`/sprites/buildings/${id}-building.png`, ...levelSprites]
+    : levelSprites;
 }
 
 const LEVEL_BADGE: Record<string, string> = {
@@ -57,7 +65,6 @@ interface BuildingSpotProps {
   building: BuildingWithNpcs;
   onClick: (building: BuildingWithNpcs, rect: DOMRect) => void;
   isSelected: boolean;
-  mapScale: number;
   concealed?: boolean;
 }
 
@@ -65,7 +72,6 @@ export default function BuildingSpot({
   building,
   onClick,
   isSelected,
-  mapScale,
   concealed = false,
 }: BuildingSpotProps) {
   const [showPlaceholder, setShowPlaceholder] = useState(false);
@@ -73,15 +79,17 @@ export default function BuildingSpot({
   const fallbacksRef = useRef<string[]>([]);
   const fallbackIdxRef = useRef(0);
 
-  // Recompute fallback list whenever building changes and reset state
+  const underConstruction = !!building.upgradeEndDate;
+
+  // Recompute fallback list whenever building changes (level, construction state) and reset state
   useEffect(() => {
-    fallbacksRef.current = spriteFallbacks(building.id, building.level);
+    fallbacksRef.current = spriteFallbacks(building.id, building.level, underConstruction);
     fallbackIdxRef.current = 0;
     setShowPlaceholder(false);
     if (imgRef.current) {
       imgRef.current.src = fallbacksRef.current[0] ?? "";
     }
-  }, [building.id, building.level]);
+  }, [building.id, building.level, underConstruction]);
 
   function handleImgError() {
     const next = fallbackIdxRef.current + 1;
@@ -95,7 +103,7 @@ export default function BuildingSpot({
     }
   }
 
-  const initialSrc = spriteFallbacks(building.id, building.level)[0] ?? "";
+  const initialSrc = spriteFallbacks(building.id, building.level, underConstruction)[0] ?? "";
 
   const spriteH = building.spriteHeight || building.spriteSize;
 
@@ -148,10 +156,37 @@ export default function BuildingSpot({
           />
         )}
       </div>
+    </button>
+  );
+}
 
-      {/* Name plate — sits at 85% of sprite height, counter-scaled to stay constant size */}
+/**
+ * Name plate rendered as a separate layer so it can sit above the night veil
+ * while the sprite stays beneath it. Positioning mirrors BuildingSpot so the
+ * label appears at the same on-screen spot.
+ */
+export function BuildingNameplate({
+  building,
+  mapScale,
+  concealed = false,
+}: {
+  building: BuildingWithNpcs;
+  mapScale: number;
+  concealed?: boolean;
+}) {
+  const spriteH = building.spriteHeight || building.spriteSize;
+  return (
+    <div
+      className="absolute pointer-events-none"
+      style={{
+        left:   `${(building.mapX / MAP_W) * 100}%`,
+        top:    `${(building.mapY / MAP_H) * 100}%`,
+        width:  building.spriteSize,
+        height: spriteH,
+      }}
+    >
       <div
-        className="absolute flex flex-col items-center px-1.5 py-0.5 pointer-events-none"
+        className="absolute flex flex-col items-center px-1.5 py-0.5"
         style={{
           top: "85%",
           left: "50%",
@@ -180,7 +215,7 @@ export default function BuildingSpot({
           {concealed ? "Level ?" : building.upgradeEndDate ? "⚒ Building…" : LEVEL_BADGE[building.level]}
         </span>
       </div>
-    </button>
+    </div>
   );
 }
 

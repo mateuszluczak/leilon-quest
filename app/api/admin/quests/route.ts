@@ -2,13 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { city, quests, townRecords } from "@/lib/schema";
+import { emitCityUpdate } from "@/lib/sse";
 
 export async function POST(req: NextRequest) {
-  const { title, description, dateAdded, expiresAfterDays } = (await req.json()) as {
+  const { title, description, dateAdded, expiresAfterDays, draft } = (await req.json()) as {
     title: string;
     description: string;
     dateAdded?: string;
     expiresAfterDays?: number | null;
+    draft?: boolean;
   };
 
   if (!title?.trim()) {
@@ -20,6 +22,8 @@ export async function POST(req: NextRequest) {
     ? dateAdded
     : cityRow.currentDate;
 
+  const draftFlag = draft ? 1 : 0;
+
   const inserted = db
     .insert(quests)
     .values({
@@ -28,18 +32,22 @@ export async function POST(req: NextRequest) {
       status: "active",
       dateAdded: resolvedDate,
       expiresAfterDays: expiresAfterDays ?? null,
+      draft: draftFlag,
     })
     .returning()
     .get();
 
-  db.insert(townRecords)
-    .values({
-      gameDate: cityRow.currentDate,
-      realTs: new Date().toISOString(),
-      type: "quest",
-      description: `Quest added: "${title.trim()}".`,
-    })
-    .run();
+  if (!draftFlag) {
+    db.insert(townRecords)
+      .values({
+        gameDate: cityRow.currentDate,
+        realTs: new Date().toISOString(),
+        type: "quest",
+        description: `Quest added: "${title.trim()}".`,
+      })
+      .run();
+  }
 
+  emitCityUpdate();
   return NextResponse.json({ quest: inserted });
 }

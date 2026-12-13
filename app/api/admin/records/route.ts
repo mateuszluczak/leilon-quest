@@ -7,7 +7,7 @@ export async function GET() {
   const records = db
     .select()
     .from(townRecords)
-    .orderBy(desc(townRecords.id))
+    .orderBy(desc(townRecords.gameDate), desc(townRecords.id))
     .limit(200)
     .all();
 

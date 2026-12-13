@@ -68,6 +68,15 @@ export interface DailyRates {
   freePopulation: number; // workable citizens not assigned to any building
   effectiveMorale: number;// effective morale (-100 to 100) after penalties, used as production modifier
   buildingMoraleBonus: number; // morale bonus from temple/tavern (for display)
+
+  // Per-resource breakdown — pre-morale gross figures so the UI can show
+  // "Buildings + Workers, then morale modifier, then wages/consumption = net".
+  goldFromBuildings: number;
+  materialsFromBuildings: number;
+  materialsFromWorkers: number;
+  foodFromBuildings: number;
+  foodFromWorkers: number;
+  moraleMultiplier: number; // (100 + effectiveMorale) / 100
 }
 
 /**
@@ -90,12 +99,16 @@ export function calculateDailyRates(
   injured: number = 0,
   effectiveMorale: number = 0,
 ): DailyRates {
-  let gold = 0;
-  let materials = 0;
-  let food = 0;
   let wages = 0;
   let totalWorkers = 0;
   let buildingMoraleBonus = 0;
+
+  // Pre-morale gross totals — bookkeeping for the breakdown.
+  let goldFromBuildings = 0;
+  let materialsFromBuildings = 0;
+  let materialsFromWorkers = 0;
+  let foodFromBuildings = 0;
+  let foodFromWorkers = 0;
 
   const moraleMultiplier = (100 + effectiveMorale) / 100;
 
@@ -106,9 +119,9 @@ export function calculateDailyRates(
     if (!bp) continue;
     const stats = bp[b.level as Level];
 
-    gold += b.goldPerDay * moraleMultiplier;
-    materials += b.matsPerDay * moraleMultiplier;
-    food += b.foodPerDay * moraleMultiplier;
+    goldFromBuildings += b.goldPerDay;
+    materialsFromBuildings += b.matsPerDay;
+    foodFromBuildings += b.foodPerDay;
     buildingMoraleBonus += stats?.moraleBonus ?? 0;
 
     // Worker production and wages (DB overrides take precedence over blueprint defaults)
@@ -118,16 +131,23 @@ export function calculateDailyRates(
       const wagePerWorker = b.wagePerWorker ?? stats.wagePerWorker;
       const matsPerWorker = b.matsPerWorker ?? stats.matsPerWorker;
       const foodPerWorker = b.foodPerWorker ?? stats.foodPerWorker;
-      gold -= b.workers * wagePerWorker; // notables work for free
-      wages += b.workers * wagePerWorker;
-      materials += totalAssigned * matsPerWorker * moraleMultiplier;
-      food += totalAssigned * foodPerWorker * moraleMultiplier;
+      wages += b.workers * wagePerWorker; // notables work for free
+      materialsFromWorkers += totalAssigned * matsPerWorker;
+      foodFromWorkers += totalAssigned * foodPerWorker;
       totalWorkers += totalAssigned;
     }
   }
 
   const foodConsumption = Math.ceil(population / FOOD_PER_POPULATION);
-  food -= foodConsumption;
+
+  // Apply morale only to production. Wages and population consumption are unaffected.
+  const goldGross = goldFromBuildings * moraleMultiplier;
+  const materialsGross = (materialsFromBuildings + materialsFromWorkers) * moraleMultiplier;
+  const foodGross = (foodFromBuildings + foodFromWorkers) * moraleMultiplier;
+
+  const gold = goldGross - wages;
+  const materials = materialsGross;
+  const food = foodGross - foodConsumption;
 
   const freePopulation = Math.max(0, population - injured - totalWorkers - npcCount);
 
@@ -142,6 +162,12 @@ export function calculateDailyRates(
     freePopulation,
     effectiveMorale,
     buildingMoraleBonus,
+    goldFromBuildings: r1(goldFromBuildings),
+    materialsFromBuildings: r1(materialsFromBuildings),
+    materialsFromWorkers: r1(materialsFromWorkers),
+    foodFromBuildings: r1(foodFromBuildings),
+    foodFromWorkers: r1(foodFromWorkers),
+    moraleMultiplier,
   };
 }
 

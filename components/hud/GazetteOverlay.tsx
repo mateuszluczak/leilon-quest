@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { TrendingUp, Coins, Heart, Clock, Users, Scroll, Archive, User, PenLine, List, ChevronUp, ChevronDown, X } from "lucide-react";
+import { useCityUpdate } from "@/lib/sseClient";
+import { useIsMobile } from "@/lib/useMediaQuery";
 import type { TownRecord } from "@/lib/schema";
 import { formatHarptosDate } from "@/lib/harptos";
 
@@ -25,6 +27,7 @@ interface GazetteOverlayProps {
 }
 
 export default function GazetteOverlay({ onClose }: GazetteOverlayProps) {
+  const isMobile = useIsMobile();
   const [records, setRecords] = useState<TownRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState(ALL_FILTER);
@@ -40,11 +43,18 @@ export default function GazetteOverlay({ onClose }: GazetteOverlayProps) {
 
   const COLLAPSE_THRESHOLD = 2;
 
-  useEffect(() => {
-    fetch("/api/records")
-      .then((r) => r.json())
-      .then((d) => { setRecords(d.records); setLoading(false); });
+  const load = useCallback(async () => {
+    try {
+      const r = await fetch("/api/records");
+      const d = await r.json();
+      setRecords(d.records);
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => { load(); }, [load]);
+  useCityUpdate(load);
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
@@ -70,12 +80,13 @@ export default function GazetteOverlay({ onClose }: GazetteOverlayProps) {
       <div
         className="relative flex flex-col"
         style={{
-          width: "min(820px, 96vw)",
-          maxHeight: "88vh",
+          width: isMobile ? "100vw" : "min(820px, 96vw)",
+          height: isMobile ? "100vh" : undefined,
+          maxHeight: isMobile ? "100vh" : "88vh",
           background: "radial-gradient(ellipse at 50% 0%, #faf2d4 0%, #f2e2a8 40%, #e8d490 100%)",
-          border: "1px solid rgba(139,106,48,0.45)",
-          boxShadow: "0 24px 80px rgba(0,0,0,0.8), 0 0 0 4px rgba(139,106,48,0.10), inset 0 1px 0 rgba(255,255,255,0.5)",
-          borderRadius: "3px",
+          border: isMobile ? "none" : "1px solid rgba(139,106,48,0.45)",
+          boxShadow: isMobile ? "none" : "0 24px 80px rgba(0,0,0,0.8), 0 0 0 4px rgba(139,106,48,0.10), inset 0 1px 0 rgba(255,255,255,0.5)",
+          borderRadius: isMobile ? 0 : "3px",
           overflow: "hidden",
         }}
         onClick={(e) => e.stopPropagation()}

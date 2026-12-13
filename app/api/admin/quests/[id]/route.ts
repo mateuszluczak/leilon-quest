@@ -2,18 +2,20 @@ import { NextRequest, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { city, quests, townRecords } from "@/lib/schema";
+import { emitCityUpdate } from "@/lib/sse";
 
 export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const { status, title, description, dateAdded, expiresAfterDays } = (await req.json()) as {
+  const { status, title, description, dateAdded, expiresAfterDays, draft } = (await req.json()) as {
     status?: string;
     title?: string;
     description?: string;
     dateAdded?: string;
     expiresAfterDays?: number | null;
+    draft?: boolean;
   };
 
   const quest = db.select().from(quests).where(eq(quests.id, Number(id))).get();
@@ -29,10 +31,12 @@ export async function PATCH(
   }
 
   const validDate = dateAdded && /^\d{4}-\d{2}-\d{2}$/.test(dateAdded);
-  const hasChanges = title?.trim() || description !== undefined || status !== undefined || validDate || expiresAfterDays !== undefined;
+  const hasChanges = title?.trim() || description !== undefined || status !== undefined || validDate || expiresAfterDays !== undefined || draft !== undefined;
   if (!hasChanges) {
     return NextResponse.json({ error: "Nothing to update." }, { status: 400 });
   }
+
+  const newDraft = draft === undefined ? undefined : (draft ? 1 : 0);
 
   db.update(quests)
     .set({
@@ -41,6 +45,7 @@ export async function PATCH(
       ...(status !== undefined ? { status } : {}),
       ...(validDate ? { dateAdded: dateAdded! } : {}),
       ...(expiresAfterDays !== undefined ? { expiresAfterDays: expiresAfterDays ?? null } : {}),
+      ...(newDraft !== undefined ? { draft: newDraft } : {}),
     })
     .where(eq(quests.id, Number(id)))
     .run();
@@ -56,7 +61,19 @@ export async function PATCH(
       })
       .run();
   }
+  // Publish event (draft 1 → 0)
+  if (newDraft === 0 && quest.draft === 1) {
+    db.insert(townRecords)
+      .values({
+        gameDate: cityRow.currentDate,
+        realTs: new Date().toISOString(),
+        type: "quest",
+        description: `Quest added: "${title?.trim() ?? quest.title}".`,
+      })
+      .run();
+  }
 
+  emitCityUpdate();
   return NextResponse.json({ ok: true });
 }
 
@@ -74,14 +91,18 @@ export async function DELETE(
   db.delete(quests).where(eq(quests.id, Number(id))).run();
 
   const cityRow = db.select().from(city).where(eq(city.id, 1)).get()!;
-  db.insert(townRecords)
-    .values({
-      gameDate: cityRow.currentDate,
-      realTs: new Date().toISOString(),
-      type: "quest",
-      description: `Quest "${quest.title}" deleted.`,
-    })
-    .run();
+  // Only mention deletion in the town log if it was visible to players.
+  if (!quest.draft) {
+    db.insert(townRecords)
+      .values({
+        gameDate: cityRow.currentDate,
+        realTs: new Date().toISOString(),
+        type: "quest",
+        description: `Quest "${quest.title}" deleted.`,
+      })
+      .run();
+  }
 
+  emitCityUpdate();
   return NextResponse.json({ ok: true });
 }

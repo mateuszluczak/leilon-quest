@@ -25,6 +25,7 @@ export type MapSettings = {
   concealedBuildings: string[];
   stormActive: boolean;
   stormMessage: string;
+  nightMode: boolean;
 };
 
 export type CitySnapshot = {

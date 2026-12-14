@@ -25,6 +25,10 @@ npm run db:studio  # opens Drizzle Studio in the browser
 
 ---
 
+## Campaign MCP
+
+The optional [Leilon MCP server and campaign guide](docs/campaign-mcp.md) covers citizen lookup, creation, and player-visible memories. The endpoint remains disabled without a dedicated `LEILON_MCP_TOKEN`.
+
 ## Production Deployment (Railway)
 
 The app is hosted on [Railway](https://railway.app) with a persistent volume at `/data/leilon.db`.

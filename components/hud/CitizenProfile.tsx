@@ -5,6 +5,7 @@ import { Axe, Fish, Hammer, Shield, Heart, Users } from "lucide-react";
 import { usePortraitUrl } from "@/lib/sseClient";
 import { canWork } from "@/lib/names";
 import CivicModal from "./CivicModal";
+import CitizenMemories from "./CitizenMemories";
 import CitizenStatusBadge from "./CitizenStatusBadge";
 import CitizenTradeRadar from "./CitizenTradeRadar";
 import { citizenRoleLabel, TRADE_DECAY_INTERVAL, TRADES, tradeForBuilding, tradeLevel, nextTradeLevel } from "@/lib/trades";
@@ -80,16 +81,19 @@ export default function CitizenProfile({ citizen, assignment, onRefresh, profess
           </div>
         </div>
       </section>}
-      {!concealed && <section className="citizen-profile-section">
-        <div className="citizen-profile-section-title"><h3>Family & connections</h3></div>
-        {citizen.relatives.length === 0 && <p className="citizen-profile-connections">No family relationships recorded.</p>}
-        <ul className="citizen-profile-relatives">{citizen.relatives.map((relative) => <li key={`${relative.relationship}-${relative.id}`}>
-          {relative.relationship === "spouse" ? <Heart size={15} /> : <Users size={15} />}
-          <span className="citizen-family-role">{relative.label}</span>
-          <button type="button" onClick={() => onViewCitizen(relative.id)} aria-label={`View profile of ${relative.name}`}>{relative.name}</button>
-          {relative.deceased && <span className="citizen-family-deceased">Deceased</span>}
-        </li>)}</ul>
-      </section>}
+      {!concealed && <div className="citizen-profile-personal">
+        <section className="citizen-profile-section">
+          <div className="citizen-profile-section-title"><h3>Family & connections</h3></div>
+          {citizen.relatives.length === 0 && <p className="citizen-profile-connections">No family relationships recorded.</p>}
+          <ul className="citizen-profile-relatives">{citizen.relatives.map((relative) => <li key={`${relative.relationship}-${relative.id}`}>
+            {relative.relationship === "spouse" ? <Heart size={15} /> : <Users size={15} />}
+            <span className="citizen-family-role">{relative.label}</span>
+            <button type="button" onClick={() => onViewCitizen(relative.id)} aria-label={`View profile of ${relative.name}`}>{relative.name}</button>
+            {relative.deceased && <span className="citizen-family-deceased">Deceased</span>}
+          </li>)}</ul>
+        </section>
+        <CitizenMemories key={citizen.id} citizenId={citizen.id} />
+      </div>}
       {concealed && <section className="citizen-profile-section"><p>This citizen’s identity has not been revealed.</p></section>}
       {isDm && citizen.notes && <section className="citizen-profile-section"><h3>DM notes</h3><p>{citizen.notes}</p></section>}
       </div>

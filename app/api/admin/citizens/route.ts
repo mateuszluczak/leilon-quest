@@ -1,23 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { eq, ne } from "drizzle-orm";
-import { db } from "@/lib/db";
-import { citizens, city, population, townRecords } from "@/lib/schema";
+import { createCitizen } from "@/lib/create-citizen";
 import {
   rollRace, rollGender, rollAge, rollRole,
   pickFirstName, pickLastName,
 } from "@/lib/names";
-import { emitCityUpdate } from "@/lib/sse";
-
-function syncPopulation() {
-  const alive = db.select().from(citizens).where(ne(citizens.status, "dead")).all();
-  const healthy = alive.filter((c) => c.status === "healthy").length;
-  const injured = alive.filter((c) => c.status === "injured").length;
-  db.insert(population)
-    .values({ id: 1, healthy, injured })
-    .onConflictDoUpdate({ target: population.id, set: { healthy, injured } })
-    .run();
-  db.update(city).set({ population: alive.length }).where(eq(city.id, 1)).run();
-}
 
 export async function POST(req: NextRequest) {
   const body = await req.json() as {
@@ -58,35 +44,6 @@ export async function POST(req: NextRequest) {
     role   = body.role === "homemaker" ? "homemaker" : "citizen";
   }
 
-  const inserted = db.insert(citizens).values({
-    firstName,
-    lastName,
-    race,
-    gender,
-    age,
-    status: "healthy",
-    role,
-    buildingId: null,
-    spouseId:   null,
-    npcId:      null,
-    notes:      null,
-    draft,
-  }).returning().get();
-
-  // Draft citizens shouldn't move the public population counter; only sync when published.
-  if (!draft) syncPopulation();
-
-  const cityRow = db.select().from(city).where(eq(city.id, 1)).get()!;
-  if (!draft) {
-    db.insert(townRecords).values({
-      gameDate: cityRow.currentDate,
-      realTs: new Date().toISOString(),
-      type: "population",
-      description: `${firstName} ${lastName} (${race}, ${gender}, age ${age}, ${role}) arrived in Leilon.`,
-    }).run();
-  }
-
-  emitCityUpdate();
-
+  const inserted = createCitizen({ firstName, lastName, race, gender, age, role, draft });
   return NextResponse.json({ ok: true, citizen: inserted });
 }

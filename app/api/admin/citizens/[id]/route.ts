@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { and, eq, isNotNull, ne, or } from "drizzle-orm";
+import { and, eq, isNotNull, or } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { buildings, citizens, citizenParents, citizenSiblings, city, population, townRecords } from "@/lib/schema";
+import { buildings, citizens, citizenParents, citizenSiblings, city, townRecords } from "@/lib/schema";
 import { BUILDING_BLUEPRINTS, type Level } from "@/lib/game-data";
 import { canWork } from "@/lib/names";
+import { syncPopulation } from "@/lib/create-citizen";
 import { emitCityUpdate } from "@/lib/sse";
 
 /**
@@ -30,20 +31,6 @@ function syncWorkers(buildingId: string) {
   const count         = assigned.filter(canWork).length;
   const notableCount  = assigned.filter((c) => c.role === "notable" && c.draft !== 1).length;
   db.update(buildings).set({ workers: count, notableWorkers: notableCount }).where(eq(buildings.id, buildingId)).run();
-}
-
-// Keeps population row and city.population in sync with citizens table
-function syncPopulation() {
-  const alive = db.select().from(citizens).where(ne(citizens.status, "dead")).all();
-  const healthy = alive.filter((c) => c.status === "healthy").length;
-  const injured = alive.filter((c) => c.status === "injured").length;
-  const total = alive.length;
-  db
-    .insert(population)
-    .values({ id: 1, healthy, injured })
-    .onConflictDoUpdate({ target: population.id, set: { healthy, injured } })
-    .run();
-  db.update(city).set({ population: total }).where(eq(city.id, 1)).run();
 }
 
 export async function PATCH(

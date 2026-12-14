@@ -11,7 +11,7 @@ let database, dm = true, events = 0;
 Module._load = function (id, parent, main) {
   if (id === '@/lib/auth') return { isDmAuthenticated: async () => dm, isPlayerAuthenticated: async () => true };
   if (id === '@/lib/db') return { db: database };
-  if (id === '@/lib/sseClient') return { usePortraitUrl: () => null };
+  if (id === '@/lib/sseClient') return { usePortraitUrl: () => null, useCityUpdate: () => {} };
   if (id === '@/lib/sse') return { emitCityUpdate: () => events++ };
   if (id.startsWith('@/')) id = path.join(root, id.slice(2));
   return originalLoad.call(this, id, parent, main);
@@ -313,6 +313,8 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
     const render=(changes)=>renderToStaticMarkup(React.createElement(Profile,{citizen:{...base,...changes},isDm:true,professionsEnabled:true,constructionName:null,workplaceAvailable:true,onClose:()=>{},onViewCitizen:()=>{}}));
     for (const changes of [{age:0},{age:13},{age:65},{race:'elf',age:750},{status:'injured'},{status:'dead'},{away:1},{role:'notable'}]) {
       const output=render(changes);assert(output.includes('civic-modal citizen-profile-modal'));assert(output.includes('Family &amp; connections'));
+      assert(output.includes('citizen-profile-personal'));
+      assert(output.includes('<h3>Memories</h3>'));
       assert(!output.includes('Trades &amp; experience'));assert(!output.includes('Trade proficiency radar'));assert(!output.includes('days of experience'));
     }
     for(const changes of [{age:14},{age:64},{race:'elf',age:200}]) assert(render(changes).includes('Trades &amp; experience'));
@@ -535,6 +537,84 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
     assert.equal(state.citizens.find(c=>c.id===7).buildingId,null);
     assert.equal(state.citizens.find(c=>c.id===7).away,0);
   });
-  console.log(`Passed ${checks} trade, skill decay, guard duty, family, admin permission, profile, economy, and resource history checks.`);
+  reset();
+  for (const statement of fs.readFileSync(path.join(root, 'drizzle/migrations/0029_citizen_memories.sql'), 'utf8').split('--> statement-breakpoint')) sql.exec(statement);
+  const mcp = require('../app/api/mcp/route.ts');
+  const publicMemories = require('../app/api/citizens/[id]/memories/route.ts');
+  const adminMemories = require('../app/api/admin/citizens/[id]/memories/route.ts');
+  const { Client } = require('@modelcontextprotocol/sdk/client/index.js');
+  const { StreamableHTTPClientTransport } = require('@modelcontextprotocol/sdk/client/streamableHttp.js');
+  const endpoint = new URL('http://localhost/api/mcp');
+  const token = require('node:crypto').randomBytes(32).toString('hex');
+  const auth = { Authorization: 'Bearer ' + token };
+  delete process.env.LEILON_MCP_TOKEN;
+  assert.equal((await mcp.POST(new Request(endpoint))).status, 503);
+  process.env.LEILON_MCP_TOKEN = token;
+  assert.equal((await mcp.POST(new Request(endpoint))).status, 401);
+  assert.equal((await mcp.POST(new Request(endpoint, {headers:{ ...auth, Origin:'https://example.com' }}))).status, 403);
+  const client = new Client({ name: 'campaign-test', version: '1' });
+  await client.connect(new StreamableHTTPClientTransport(endpoint, {
+    requestInit: { headers: auth },
+    fetch: async (url, init) => init.method === 'POST' ? mcp.POST(new Request(url, init)) : new Response(null, {status:405}),
+  }));
+  assert.equal((await client.listTools()).tools.length, 5);
+  async function call(name, args, fails = false) {
+    const res = await client.callTool({ name, arguments: args });
+    assert.equal(!!res.isError, fails, JSON.stringify(res.content));
+    checks++;
+    return res.structuredContent;
+  }
+  await call('list_citizens', {limit:51}, true);
+  const guards = await call('list_citizens', { query:'guard barracks', draft:false });
+  assert.equal(guards.items[0].id,10);
+  assert.equal((await call('list_citizens', {limit:1})).nextOffset, 1);
+  const guard = await call('get_citizen', {citizenId:10});
+  assert.equal(guard.occupation,'Guard');
+  assert(!('notes' in guard));
+  assert.deepEqual((await call('get_citizen',{citizenId:5})).trades,[]);
+  const person = { firstName:'Ada', lastName:'Rowan', race:'elf', gender:'female', age:35 };
+  const initialCount = snapshot().city.population;
+  const draft = await call('create_citizen', person);
+  assert.equal(draft.draft,true);
+  assert.equal(snapshot().city.population,initialCount);
+  assert.equal(database.select().from(townRecords).all().length,0);
+  await call('create_citizen', person,true);
+  await call('create_citizen', {...person, age:-1},true);
+  const bard = await call('create_citizen',{...person,firstName:'Ina',role:'notable',npcRole:'Bard',publish:true});
+  assert.equal(bard.occupation,'Bard');
+  assert.equal(snapshot().city.population,10);
+  assert.equal(database.select().from(townRecords).all().length,1);
+  const input = {citizenId:bard.id,content:'The bells rang at dawn.'};
+  const {memory} = await call('set_citizen_memory',input);
+  assert.equal(memory.gameDate,'1492-01-01');
+  assert.equal((await call('set_citizen_memory',input)).memory.id,memory.id);
+  const edit = {memoryId:memory.id,revision:1};
+  await call('set_citizen_memory',{...input,edit,citizenId:draft.id},true);
+  await call('set_citizen_memory',{...input,content:' '},true);
+  await call('set_citizen_memory',{...input,gameDate:'1492-02-31'},true);
+  await call('set_citizen_memory',{...input,citizenId:99999},true);
+  await call('set_citizen_memory',{...input,edit,content:'A single bell rang.'});
+  await call('set_citizen_memory',{...input,edit},true);
+  const history = await call('list_citizen_memories',{citizenId:bard.id});
+  assert.equal(history.total,1);
+  assert.equal(history.items[0].revision,2);
+  assert.equal((await call('get_citizen',{citizenId:bard.id})).recentMemories[0].content,'A single bell rang.');
+  await client.close();
+  delete process.env.LEILON_MCP_TOKEN;
+  const context = id => ({params: Promise.resolve({id:String(id)})});
+  dm = false;
+  assert.equal((await publicMemories.GET(null,context(draft.id))).status,404);
+  assert.equal((await (await publicMemories.GET(null,context(bard.id))).json())[0].content,'A single bell rang.');
+  assert.equal((await adminMemories.POST(request('/',input),context(bard.id))).status,401);
+  database.update(citizens).set({concealed:1}).where(eq(citizens.id,bard.id)).run();
+  assert.equal((await publicMemories.GET(null,context(bard.id))).status,404);
+  dm = true;
+  const deleteReq = new Request(endpoint,{method:'DELETE',body:JSON.stringify({...edit,revision:2})});
+  assert.equal((await adminMemories.DELETE(deleteReq,context(bard.id))).status,204);
+  assert.deepEqual(await (await publicMemories.GET(null,context(bard.id))).json(),[]);
+  await expectStatus(await adminMemories.POST(request('/',{content:'Hidden until published.'}),context(draft.id)),200);
+  database.delete(citizens).where(eq(citizens.id,draft.id)).run();
+  assert.equal(database.select().from(schema.citizenMemories).all().length,0);
+  console.log(`Passed ${checks} trade, skill decay, guard duty, family, admin permission, profile, economy, resource history and MCP checks.`);
   sql.close();
 })().catch(error=>{console.error(error);process.exitCode=1;});

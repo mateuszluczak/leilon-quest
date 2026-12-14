@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import CitizenMemoriesEditor from "./CitizenMemoriesEditor";
 import CitizenRelationshipsEditor from "./CitizenRelationshipsEditor";
 import CitizenExperienceEditor from "./CitizenExperienceEditor";
 import type { Experience } from "@/lib/trades";
@@ -432,6 +433,7 @@ function CitizenRowCard({
   const [assignTarget, setAssignTarget] = useState<string>("");
   const [editing, setEditing] = useState(false);
   const [editingExperience, setEditingExperience] = useState(false);
+  const [editingMemories, setEditingMemories] = useState(false);
   const [editingFamily, setEditingFamily] = useState(false);
   const [editForm, setEditForm] = useState({
     firstName:   citizen.firstName,
@@ -828,6 +830,8 @@ function CitizenRowCard({
       <div className="mt-3 border-t border-stone-800 pt-2">
         {!isNotable && <button type="button" className="mr-4 text-xs text-amber-500 hover:text-amber-300" onClick={() => setEditingExperience((prev) => !prev)}>{editingExperience ? "Hide experience" : "Trades & experience"}</button>}
         <button type="button" className="text-xs text-amber-500 hover:text-amber-300" onClick={() => setEditingFamily((previous) => !previous)}>{editingFamily ? "Hide relationships" : "Family relationships"}</button>
+        <button type="button" className="ml-4 text-xs text-amber-500 hover:text-amber-300" onClick={() => setEditingMemories(!editingMemories)}>{editingMemories ? "Hide memories" : "Memories"}</button>
+        {editingMemories && <CitizenMemoriesEditor citizenId={citizen.id} />}
         {editingFamily && <CitizenRelationshipsEditor citizenId={citizen.id} onSaved={onRefresh} onCancel={() => setEditingFamily(false)} />}
         {!isNotable && editingExperience && <CitizenExperienceEditor citizen={citizen} onSaved={onRefresh} onCancel={() => setEditingExperience(false)} />}
       </div>

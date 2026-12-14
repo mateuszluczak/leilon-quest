@@ -119,6 +119,15 @@ export const citizens = sqliteTable("citizens", {
   draft: integer("draft").notNull().default(0),         // 1 = hidden from players until published
 });
 
+export const citizenMemories = sqliteTable("citizen_memories", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  citizenId: integer("citizen_id").notNull().references(() => citizens.id, { onDelete: "cascade" }),
+  gameDate: text("game_date").notNull(),
+  content: text("content").notNull(),
+  revision: integer("revision").notNull().default(1),
+}, (t) => [index("citizen_memories_by_date").on(t.citizenId, t.gameDate, t.id)]);
+export type CitizenMemory = typeof citizenMemories.$inferSelect;
+
 // Parentage is independent of marriage (including adoptive and blended families).
 export const citizenParents = sqliteTable("citizen_parents", {
   parentId: integer("parent_id").notNull().references(() => citizens.id, { onDelete: "cascade" }),

@@ -53,7 +53,7 @@ export async function GET() {
   const hidden = JSON.parse(cityRow?.hiddenBuildings ?? "[]") as string[];
   const concealed = JSON.parse(cityRow?.concealedBuildings ?? "[]") as string[];
   const assignment: CitizenAssignmentOptions = {
-    locked: cityRow?.locked === 1 && !isDm,
+    locked: cityRow?.locked === 1,
     constructionName: allBuildings.find((b) => b.upgradeEndDate)?.name ?? null,
     locations: allBuildings
       .filter((b) => !hidden.includes(b.id) && !concealed.includes(b.id) && b.level !== "ruined")
@@ -96,7 +96,7 @@ export async function PATCH(req: NextRequest) {
     const reject = (error: string, status = 400) => ({ error, status });
     const cityRow = tx.select().from(city).where(eq(city.id, 1)).get();
     if (!cityRow) return reject("City not initialised", 409);
-    if (cityRow.locked === 1 && !isDm) return reject(CITY_LOCKED_MESSAGE, 423);
+    if (cityRow.locked === 1) return reject(CITY_LOCKED_MESSAGE, 423);
     const citizen = tx.select().from(citizens).where(eq(citizens.id, citizenId)).get();
     if (!citizen || (!isDm && citizen.draft === 1)) return reject("Citizen not found", 404);
     if (!canWork(citizen)) return reject("Only healthy, present citizens of working age can be assigned.");

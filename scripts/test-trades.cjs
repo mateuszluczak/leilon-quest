@@ -40,6 +40,7 @@ const { BUILDING_BLUEPRINTS } = require('../lib/game-data.ts');
 const timeRoute = require('../app/api/admin/time/route.ts');
 const recordsRoute = require('../app/api/records/route.ts');
 const familyRoute = require('../app/api/admin/citizens/[id]/relationships/route.ts');
+const workplaceRoute = require('../app/api/citizens/route.ts');
 const citizenRoute = require('../app/api/admin/citizens/[id]/route.ts');
 const {relativesFor} = require('../lib/relationships.ts');
 const experienceRoute = require('../app/api/admin/citizens/[id]/experience/route.ts');
@@ -90,6 +91,23 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
     assert.equal(legacy.prepare('SELECT count(*) as n FROM citizen_parents').get().n,0);
     legacy.close();
   });
+  // The game view respects the city lock even with an active DM session.
+  reset();
+  const changeWorkplace = buildingId => workplaceRoute.PATCH(request('/api/citizens', { citizenId: 1, buildingId }));
+  await expectStatus(await settingsRoute.PATCH(request('/api/admin/settings', { locked: true })), 200);
+  const lockedSnapshot = snapshot();
+  for (dm of [false, true]) {
+    assert.equal((await (await workplaceRoute.GET()).json()).assignment.locked, true);
+    await expectStatus(await changeWorkplace('lumberyard'), 423);
+    await expectStatus(await changeWorkplace(null), 423);
+    assert.deepEqual(snapshot(), lockedSnapshot);
+  }
+  await expectStatus(await settingsRoute.PATCH(request('/api/admin/settings', { locked: false })), 200);
+  dm = false;
+  assert.equal((await (await workplaceRoute.GET()).json()).assignment.locked, false);
+  await expectStatus(await changeWorkplace(null), 200);
+  await expectStatus(await changeWorkplace('fishery'), 200);
+
   reset();
   test('tier thresholds',()=>{ for(const [days,eff] of [[0,.9],[4,.9],[5,1],[14,1],[15,1.05],[29,1.05],[30,1.1],[59,1.1],[60,1.15],[10000,1.15]]) assert.equal(tradeLevel(days).efficiency,eff); });
   test('disabled leaves output unchanged',()=>{

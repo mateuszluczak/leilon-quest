@@ -362,7 +362,7 @@ function BuildingCard({
 
       {/* Worker assignment for worker-based buildings */}
       {bp[currentLevel].workersMax > 0 && (
-        <WorkerEditor building={building} stats={bp[currentLevel]} onAction={onAction} />
+        <WorkerEditor key={building.workers} building={building} stats={bp[currentLevel]} onAction={onAction} />
       )}
 
       <ResourceEditor building={building} onAction={onAction} />

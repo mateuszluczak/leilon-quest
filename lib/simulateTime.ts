@@ -4,7 +4,7 @@ import { addDays } from "./harptos";
 import { calculateDailyRates, computeEffectiveMorale, daysBetween } from "./resources";
 import { advancePracticeDay, withWorkforce } from "./trades";
 
-export function simulateTime(initial: { city: City; buildings: Building[]; citizens: Citizen[]; fallbackPopulation?: { healthy: number; injured: number } }, toDate: string) {
+export function simulateTime(initial: { city: City; buildings: Building[]; citizens: Citizen[]; fallbackPopulation?: { healthy: number; injured: number } }, toDate: string, firstDayProduction = 100) {
   const city = { ...initial.city };
   const buildings = initial.buildings.map((b) => ({ ...b }));
   const citizens = initial.citizens.map((c) => ({ ...c }));
@@ -14,7 +14,7 @@ export function simulateTime(initial: { city: City; buildings: Building[]; citiz
   const completed: { id: string; name: string; date: string; level: string }[] = [];
   const starting = { gold: city.gold, materials: city.materials, food: city.food };
 
-  function rates() {
+  function rates(productionPercent = 100) {
     const living = citizens.filter((c) => c.status !== "dead" && c.draft !== 1);
     const total = living.length || (initial.fallbackPopulation?.healthy ?? 0) + (initial.fallbackPopulation?.injured ?? 0);
     const injured = living.length ? living.filter((c) => c.status === "injured").length : initial.fallbackPopulation?.injured ?? 0;
@@ -26,9 +26,9 @@ export function simulateTime(initial: { city: City; buildings: Building[]; citiz
     const morale = computeEffectiveMorale(city.morale, graves > 0 && dead >= graves, present > housing, {
       buildings: active, injuredCount: injured, gold: city.gold, food: city.food, stormActive: city.stormActive === 1,
     });
-    return calculateDailyRates(active, total, 0, injured, morale);
+    return calculateDailyRates(active, total, 0, injured, morale, productionPercent);
   }
-  const initialRates = rates();
+  const initialRates = rates(firstDayProduction);
   const round = (n: number) => Math.round(n * 10000) / 10000;
   for (let day = 0; day < days; day++) {
     const date = addDays(initial.city.currentDate, day);

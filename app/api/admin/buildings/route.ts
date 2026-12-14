@@ -51,8 +51,8 @@ export async function PATCH(req: NextRequest) {
 
     // Current healthy citizen-workers assigned to this building
     const assigned = db.select().from(citizens)
-      .where(and(eq(citizens.buildingId, buildingId), eq(citizens.status, "healthy"), eq(citizens.role, "citizen")))
-      .all();
+      .where(eq(citizens.buildingId, buildingId))
+      .all().filter(canWork);
 
     if (buildingId === "builders_guild" && target < assigned.length) {
       const construction = db.select().from(buildings).where(isNotNull(buildings.upgradeEndDate)).get();
@@ -85,8 +85,8 @@ export async function PATCH(req: NextRequest) {
 
     // Sync buildings.workers to actual citizen count
     const actual = db.select().from(citizens)
-      .where(and(eq(citizens.buildingId, buildingId), eq(citizens.status, "healthy"), eq(citizens.role, "citizen")))
-      .all().length;
+      .where(eq(citizens.buildingId, buildingId))
+      .all().filter(canWork).length;
     db.update(buildings).set({ workers: actual }).where(eq(buildings.id, buildingId)).run();
 
     emitCityUpdate();

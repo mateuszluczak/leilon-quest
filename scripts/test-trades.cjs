@@ -412,6 +412,86 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
   const publicEconomy=await(await economyRoute.GET()).json();
   assert.equal(publicEconomy.stock.gold,1000);assert(!JSON.stringify(publicEconomy).includes('playerPassword'));assert(!JSON.stringify(publicEconomy).includes('Test 8'));checks++;
   assert(events>0);
+  reset();
+  database.update(city).set({professionsEnabled:1,stormActive:1}).run();
+  test('partial production scales gross output after morale, not wages or food consumption',()=>{
+    const initial=snapshot();
+    const full=simulateTime(initial,'1492-01-02');
+    const quarter=simulateTime(initial,'1492-01-02',25);
+    const none=simulateTime(initial,'1492-01-02',0);
+    assert.deepEqual(full,simulateTime(initial,'1492-01-02',100));
+    assert.equal(none.gold,-full.rates.wages);
+    assert.equal(none.food,-full.rates.foodConsumption);
+    assert.equal(none.materials,0);
+    for(const key of ['gold','materials','food']) {
+      assert(Math.abs(quarter[key]-(none[key]+(full[key]-none[key])/4))<0.00011);
+    }
+    const multi=simulateTime(initial,'1492-01-05',25);
+    const split=simulateTime(quarter,'1492-01-05');
+    assert.deepEqual(multi.city,split.city);
+    assert.deepEqual(multi.citizens,split.citizens);
+  });
+  test('short days preserve negative building rates even when offset by another building',()=>{
+    const buildings=[{...snapshot().buildings[0],id:'pinchwit_farm',workers:0,notableWorkers:0,foodPerDay:-2},
+      {...snapshot().buildings[0],workers:0,notableWorkers:0,foodPerDay:8}];
+    assert.equal(calculateDailyRates(buildings,0,0,0,-20,0).food,-1.6);
+    assert.equal(calculateDailyRates(buildings,0,0,0,-20,25).food,0);
+    assert.equal(calculateDailyRates(buildings,0,0,0,-20,100).food,4.8);
+  });
+  const partialBody={newDate:'1492-01-03',firstDayProduction:25};
+  for(const firstDayProduction of [-1,101,0.5,null,'50']) {
+    await expectStatus(await timeRoute.POST(request('/api/admin/time',{...partialBody,firstDayProduction})),400);
+  }
+  await expectStatus(await timeRoute.GET(new NextRequest('http://localhost/api/admin/time?newDate=1492-01-03&firstDayProduction=abc')),400);
+  const partialPreview=await (await timeRoute.GET(new NextRequest('http://localhost/api/admin/time?newDate=1492-01-03&firstDayProduction=25'))).json();
+  const partialSaved=await (await timeRoute.POST(request('/api/admin/time',partialBody))).json();
+  test('partial preview, saved balances and Gazette history agree',()=>{
+    const record=database.select().from(townRecords).where(eq(townRecords.type,'time_advance')).get();
+    assert.match(record.description,/25%/);
+    const change=resourceChange(record);
+    for(const key of ['gold','materials','food']) {
+      assert.equal(partialSaved[key],partialPreview[key]);
+      assert.equal(change.delta[key],partialSaved[key]);
+      assert.equal(snapshot().city[key],1000+partialSaved[key]);
+    }
+  });
+
+  reset();
+  const markAway=id=>citizenRoute.PATCH(request('/api/admin/citizens/'+id,{action:'toggle_away'}),{params:Promise.resolve({id:String(id)})});
+  await expectStatus(await markAway(4),200);
+  await expectStatus(await markAway(1),200);
+  test('away regular and notable workers produce nothing even with stale stored counts',()=>{
+    const state=snapshot();
+    const fish=state.buildings.find(b=>b.id==='fishery');
+    assert.equal(fish.workers,0); assert.equal(fish.notableWorkers,0);
+    for(const enabled of [true,false]){
+      const [row]=withWorkforce([{...fish,workers:5,notableWorkers:2}],state.citizens,enabled);
+      assert.equal(row.workers,0);assert.equal(row.notableWorkers,0);
+      assert.equal(calculateDailyRates([row],0).food,0);
+    }
+  });
+  await expectStatus(await markAway(1),200);
+  assert.equal(snapshot().citizens.find(c=>c.id===1).buildingId,'fishery');
+  for(let id=11;id<=14;id++)database.insert(citizens).values({id,firstName:'Worker',lastName:String(id),age:25}).run();
+  const playerBuildings=require('../app/api/buildings/route.ts');
+  const adminBuildings=require('../app/api/admin/buildings/route.ts');
+  const crewRequest=workers=>request('/api/buildings',{buildingId:'fishery',action:'set_workers',workers});
+  await expectStatus(await playerBuildings.PATCH(crewRequest(4)),200);
+  assert.equal(snapshot().buildings.find(b=>b.id==='fishery').workers,4);
+  await expectStatus(await adminBuildings.PATCH(crewRequest(3)),200);
+  assert.equal(snapshot().buildings.find(b=>b.id==='fishery').workers,3);
+  assert.equal(snapshot().citizens.find(c=>c.id===7).buildingId,'fishery');
+  await expectStatus(await adminBuildings.PATCH(crewRequest(4)),200);
+  await expectStatus(await citizenRoute.PATCH(request('/api/admin/citizens/14',{action:'assign',buildingId:'fishery'}),{params:Promise.resolve({id:'14'})}),200);
+  await expectStatus(await markAway(7),200);
+  await expectStatus(await markAway(4),200);
+  test('a returning worker never displaces a replacement; notables work separately',()=>{
+    const state=snapshot();
+    const fish=state.buildings.find(b=>b.id==='fishery');
+    assert.equal(fish.workers,5);assert.equal(fish.notableWorkers,1);
+    assert.equal(state.citizens.find(c=>c.id===7).buildingId,null);
+    assert.equal(state.citizens.find(c=>c.id===7).away,0);
+  });
   console.log(`Passed ${checks} trade, skill decay, guard duty, family, admin permission, profile, economy, and resource history checks.`);
   sql.close();
 })().catch(error=>{console.error(error);process.exitCode=1;});

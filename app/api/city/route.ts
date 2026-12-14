@@ -32,7 +32,7 @@ export async function GET() {
 
   const notablesByBuilding = new Map<string, NotableCitizen[]>();
   for (const c of livingNotables) {
-    if (!c.buildingId) continue;
+    if (!c.buildingId || c.away) continue;
     if (!notablesByBuilding.has(c.buildingId)) notablesByBuilding.set(c.buildingId, []);
     notablesByBuilding.get(c.buildingId)!.push({
       id: c.id,

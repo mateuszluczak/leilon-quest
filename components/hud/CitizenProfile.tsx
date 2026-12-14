@@ -51,7 +51,7 @@ export default function CitizenProfile({ citizen, assignment, onRefresh, profess
       <div className="citizen-profile-content">
       <div className="citizen-profile-facts">
         <CitizenStatusBadge status={citizen.status} away={citizen.away} />
-        <span>{citizen.buildingName ? `At ${citizen.buildingName}` : "Unassigned"}</span>
+        <span>{citizen.away ? "Out of town" : citizen.buildingName ? `At ${citizen.buildingName}` : "Unassigned"}</span>
       </div>
       {work.error && !work.editingId && <p role="alert" className="citizen-profile-section">{work.error}</p>}
       {work.notice && <p role="status" className="sr-only">{work.notice}</p>}

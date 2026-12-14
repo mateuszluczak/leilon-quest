@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useCallback, useEffect } from "react";
+import { useRef, useState, useCallback, useEffect, useLayoutEffect } from "react";
 import CivicModal from "@/components/hud/CivicModal";
 import type { BuildingWithNpcs } from "@/lib/types";
 import BuildingSpot, { BuildingNameplate } from "./BuildingSpot";
@@ -79,8 +79,10 @@ export default function CityMap({
   // Keep refs in sync so event-handler closures always see current values
   const scaleRef = useRef(scale);
   const offsetRef = useRef(offset);
-  scaleRef.current = scale;
-  offsetRef.current = offset;
+  useLayoutEffect(() => {
+    scaleRef.current = scale;
+    offsetRef.current = offset;
+  }, [scale, offset]);
 
   /** Minimum scale: map fills the container (no exposed background). */
   const getMinScale = useCallback(() => {
@@ -227,18 +229,34 @@ export default function CityMap({
   }, [getMinScale, zoomAt]);
 
   // ── Fit map to container ─────────────────────────────────────────────────
-  const fitToContainer = useCallback(() => {
-    const c = containerRef.current;
-    if (!c) return;
-    const fitScale = Math.max(c.clientWidth / MAP_W, c.clientHeight / MAP_H);
-    const sx = Math.round((c.clientWidth  - MAP_W * fitScale) / 2);
-    const sy = Math.round((c.clientHeight - MAP_H * fitScale) / 2);
-    setScale(fitScale);
-    setOffset(clampOffset(sx, sy, c.clientWidth, c.clientHeight, MAP_W * fitScale, MAP_H * fitScale));
-  }, []);
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    let previous: { width: number; height: number; fit: number } | undefined;
 
-  // Set correct scale on mount (before image loads) and again when image loads
-  useEffect(() => { fitToContainer(); }, [fitToContainer]);
+    function resize() {
+      if (!container) return;
+      const { clientWidth: width, clientHeight: height } = container;
+      if (!width || !height || (previous?.width === width && previous.height === height)) return;
+
+      // Preserve the zoom relative to the minimum and the point under the viewport centre.
+      const fit = Math.max(width / MAP_W, height / MAP_H);
+      const oldScale = scaleRef.current;
+      const centreX = previous ? (previous.width / 2 - offsetRef.current.x) / oldScale : MAP_W / 2;
+      const centreY = previous ? (previous.height / 2 - offsetRef.current.y) / oldScale : MAP_H / 2;
+      const zoom = previous ? oldScale / previous.fit : 1;
+      const next = Math.max(fit, Math.min(MAX_SCALE, fit * zoom));
+      previous = { width, height, fit };
+      setScale(next);
+      setOffset(clampOffset(width / 2 - centreX * next, height / 2 - centreY * next,
+        width, height, MAP_W * next, MAP_H * next));
+    }
+
+    resize();
+    const observer = new ResizeObserver(resize);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, []);
 
   return (
     <div
@@ -267,7 +285,6 @@ export default function CityMap({
             alt="City of Leilon"
             className="absolute inset-0 h-full w-full"
             draggable={false}
-            onLoad={fitToContainer}
             onError={() => setBgError(true)}
           />
         ) : (

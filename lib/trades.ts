@@ -44,13 +44,13 @@ export type WorkforceBuilding = Building & { effectiveWorkers?: number; tradeEff
 /** Efficiency only changes regular worker output. Notable production and wages keep their base rates. */
 export function withWorkforce<T extends Building>(buildings: T[], citizens: Citizen[], enabled: boolean): (T & { effectiveWorkers: number; tradeEfficiencyEnabled: boolean })[] {
   return buildings.map((building) => {
-    if (!enabled) return { ...building, effectiveWorkers: building.workers, tradeEfficiencyEnabled: false };
+    if (!enabled && !citizens.length) return { ...building, effectiveWorkers: building.workers, tradeEfficiencyEnabled: false };
     const assigned = citizens.filter((c) => c.buildingId === building.id && c.draft !== 1);
     const regular = assigned.filter(canWork);
-    const trade = tradeForBuilding(building.id);
+    const trade = enabled ? tradeForBuilding(building.id) : null;
     return {
       ...building,
-      tradeEfficiencyEnabled: true,
+      tradeEfficiencyEnabled: enabled,
       workers: regular.length,
       notableWorkers: assigned.filter((c) => c.role === "notable" && c.status === "healthy" && !c.away).length,
       effectiveWorkers: regular.reduce((sum, c) => sum + (trade ? tradeLevel(c[trade.field]).efficiency : 1), 0),

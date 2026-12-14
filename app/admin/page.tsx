@@ -28,7 +28,7 @@ export default async function AdminPage() {
   const livingNotables = allLivingCitizens.filter((c) => c.role === "notable");
   const notablesByBuilding = new Map<string, { id: number; name: string; npcRole: string | null; description: string | null; portrait: string | null; concealed: number }[]>();
   for (const c of livingNotables) {
-    if (!c.buildingId) continue;
+    if (!c.buildingId || c.away) continue;
     if (!notablesByBuilding.has(c.buildingId)) notablesByBuilding.set(c.buildingId, []);
     notablesByBuilding.get(c.buildingId)!.push({
       id: c.id,

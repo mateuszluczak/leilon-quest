@@ -71,6 +71,7 @@ type SortDir = "asc" | "desc";
 
 function getAssignment(citizen: CitizenWithDetails): string {
   if (citizen.status === "dead") return citizen.buildingName ? `Buried at ${citizen.buildingName}` : "Buried";
+  if (citizen.away) return "Out of town";
   if (citizen.buildingName) return `At ${citizen.buildingName}`;
   if (citizen.role === "homemaker") return "Home";
   if (citizen.age < 14) return "At play";

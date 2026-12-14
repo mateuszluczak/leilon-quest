@@ -99,6 +99,7 @@ export function calculateDailyRates(
   npcCount: number = 0,
   injured: number = 0,
   effectiveMorale: number = 0,
+  productionPercent = 100,
 ): DailyRates {
   let wages = 0;
   let totalWorkers = 0;
@@ -112,6 +113,10 @@ export function calculateDailyRates(
   let foodFromWorkers = 0;
 
   const moraleMultiplier = (100 + effectiveMorale) / 100;
+  // Scale each positive contribution before summing. Negative building rates are
+  // ongoing costs (e.g. Pinchwit Farm), even when there is no production.
+  const fraction = productionPercent / 100;
+  const output = (rate: number) => rate > 0 ? rate * fraction : rate;
 
   for (const b of buildings) {
     if (b.level === "ruined") continue;
@@ -120,9 +125,9 @@ export function calculateDailyRates(
     if (!bp) continue;
     const stats = bp[b.level as Level];
 
-    goldFromBuildings += b.goldPerDay;
-    materialsFromBuildings += b.matsPerDay;
-    foodFromBuildings += b.foodPerDay;
+    goldFromBuildings += output(b.goldPerDay);
+    materialsFromBuildings += output(b.matsPerDay);
+    foodFromBuildings += output(b.foodPerDay);
     buildingMoraleBonus += stats?.moraleBonus ?? 0;
 
     // Worker production and wages (DB overrides take precedence over blueprint defaults)
@@ -134,15 +139,15 @@ export function calculateDailyRates(
       const foodPerWorker = b.foodPerWorker ?? stats.foodPerWorker;
       wages += b.workers * wagePerWorker; // notables work for free
       const effectiveAssigned = (b.effectiveWorkers ?? b.workers) + notableWorkers;
-      materialsFromWorkers += effectiveAssigned * matsPerWorker;
-      foodFromWorkers += effectiveAssigned * foodPerWorker;
+      materialsFromWorkers += output(effectiveAssigned * matsPerWorker);
+      foodFromWorkers += output(effectiveAssigned * foodPerWorker);
       totalWorkers += totalAssigned;
     }
   }
 
   const foodConsumption = Math.ceil(population / FOOD_PER_POPULATION);
 
-  // Apply morale only to production. Wages and population consumption are unaffected.
+  // Morale affects production. Wages and population consumption are unaffected.
   const goldGross = goldFromBuildings * moraleMultiplier;
   const materialsGross = (materialsFromBuildings + materialsFromWorkers) * moraleMultiplier;
   const foodGross = (foodFromBuildings + foodFromWorkers) * moraleMultiplier;

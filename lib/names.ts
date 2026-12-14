@@ -231,11 +231,12 @@ function elderAge(race: string): number {
 
 // ── canWork helper (shared across client & server) ────────────────
 
-export function canWork(citizen: { status: string; age: number; role: string; race: string; away?: number }): boolean {
+export function canWork(citizen: { status: string; age: number; role: string; race: string; away?: number; draft?: number }): boolean {
   return (
     citizen.role === "citizen" &&
     citizen.status === "healthy" &&
     !citizen.away &&
+    citizen.draft !== 1 &&
     citizen.age >= 14 &&
     citizen.age < elderAge(citizen.race)
   );

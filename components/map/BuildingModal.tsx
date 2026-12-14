@@ -279,6 +279,7 @@ function DefaultContent({ building, buildersCount = 0, freeWorkers = 0, cityDate
             {/* Worker section */}
             {isWorkerBuilding && stats && (
               <WorkerSection
+                key={`${building.id}-${building.workers}`}
                 building={building}
                 stats={stats}
                 freeWorkers={freeWorkers}

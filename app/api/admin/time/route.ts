@@ -14,8 +14,17 @@ function validDate(date: unknown): date is string {
   return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;
 }
 
+function validProduction(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 100;
+}
+
+const invalidProduction = () => NextResponse.json({ error: "Production must be a whole percentage from 0 to 100." }, { status: 400 });
+
 export async function GET(req: NextRequest) {
   if (!await isDmAuthenticated()) return NextResponse.json({ error: "Unauthorised" }, { status: 401 });
+  const raw = req.nextUrl.searchParams.get("firstDayProduction") ?? "100";
+  const firstDayProduction = Number(raw);
+  if (!/^\d+$/.test(raw) || !validProduction(firstDayProduction)) return invalidProduction();
   const newDate = req.nextUrl.searchParams.get("newDate");
   if (!validDate(newDate)) return NextResponse.json({ error: "Invalid date." }, { status: 400 });
   const cityRow = db.select().from(city).where(eq(city.id, 1)).get();
@@ -23,13 +32,14 @@ export async function GET(req: NextRequest) {
   const preview = simulateTime({
     city: cityRow, buildings: db.select().from(buildings).all(), citizens: db.select().from(citizens).all(),
     fallbackPopulation: db.select().from(population).where(eq(population.id, 1)).get(),
-  }, newDate);
-  return NextResponse.json({ newDate, days: preview.days, gold: preview.gold, materials: preview.materials, food: preview.food, rates: preview.rates });
+  }, newDate, firstDayProduction);
+  return NextResponse.json({ newDate, firstDayProduction, days: preview.days, gold: preview.gold, materials: preview.materials, food: preview.food, rates: preview.rates });
 }
 
 export async function POST(req: NextRequest) {
   if (!await isDmAuthenticated()) return NextResponse.json({ error: "Unauthorised" }, { status: 401 });
-  const { newDate, force } = await req.json() as { newDate: unknown; force?: boolean };
+  const { newDate, force, firstDayProduction = 100 } = await req.json() as { newDate: unknown; force?: boolean; firstDayProduction?: unknown };
+  if (!validProduction(firstDayProduction)) return invalidProduction();
   if (!validDate(newDate)) return NextResponse.json({ error: "Invalid date. Use YYYY-MM-DD." }, { status: 400 });
   const result = db.transaction((tx) => {
     const cityRow = tx.select().from(city).where(eq(city.id, 1)).get();
@@ -38,14 +48,16 @@ export async function POST(req: NextRequest) {
     const simulated = simulateTime({
       city: cityRow, buildings: tx.select().from(buildings).all(), citizens: originalCitizens,
       fallbackPopulation: tx.select().from(population).where(eq(population.id, 1)).get(),
-    }, newDate);
+    }, newDate, firstDayProduction);
     tx.update(city).set({
       currentDate: newDate, gold: simulated.city.gold, materials: simulated.city.materials,
       food: simulated.city.food, experienceThroughDate: simulated.city.experienceThroughDate,
     }).where(eq(city.id, 1)).run();
     const fmt = (n: number) => `${n >= 0 ? "+" : ""}${n}`;
     const record = (date: string, type: string, description: string) => tx.insert(townRecords).values({ gameDate: date, realTs: new Date().toISOString(), type, description }).run();
-    record(newDate, "time_advance", `Time advanced ${simulated.days} days to ${formatHarptosDate(newDate)}. Net: ${fmt(simulated.gold)} gold, ${fmt(simulated.materials)} materials, ${fmt(simulated.food)} food.`);
+    const productionNote = simulated.days && firstDayProduction < 100
+      ? ` (production on ${formatHarptosDate(cityRow.currentDate)}: ${firstDayProduction}%)` : "";
+    record(newDate, "time_advance", `Time advanced ${simulated.days} days to ${formatHarptosDate(newDate)}${productionNote}. Net: ${fmt(simulated.gold)} gold, ${fmt(simulated.materials)} materials, ${fmt(simulated.food)} food.`);
     for (const completion of simulated.completed) {
       const building = simulated.buildings.find((b) => b.id === completion.id)!;
       tx.update(buildings).set(building).where(eq(buildings.id, building.id)).run();

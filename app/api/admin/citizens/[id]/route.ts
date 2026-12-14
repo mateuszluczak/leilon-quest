@@ -27,8 +27,8 @@ function syncWorkers(buildingId: string) {
       )
     )
     .all();
-  const count         = assigned.filter((c) => c.role === "citizen").length;
-  const notableCount  = assigned.filter((c) => c.role === "notable").length;
+  const count         = assigned.filter(canWork).length;
+  const notableCount  = assigned.filter((c) => c.role === "notable" && c.draft !== 1).length;
   db.update(buildings).set({ workers: count, notableWorkers: notableCount }).where(eq(buildings.id, buildingId)).run();
 }
 
@@ -127,8 +127,8 @@ export async function PATCH(
       const currentWorkers = db
         .select()
         .from(citizens)
-        .where(and(eq(citizens.buildingId, buildingId), eq(citizens.status, "healthy"), eq(citizens.role, "citizen")))
-        .all().length;
+        .where(eq(citizens.buildingId, buildingId))
+        .all().filter(canWork).length;
       if (currentWorkers >= stats.workersMax) {
         return NextResponse.json(
           { error: `${building.name} is full (${currentWorkers}/${stats.workersMax} workers).` },
@@ -139,10 +139,8 @@ export async function PATCH(
 
     const oldBuildingId = citizen.buildingId;
     db.update(citizens).set({ buildingId }).where(eq(citizens.id, citizenId)).run();
-    if (!isNotable) {
-      if (oldBuildingId && oldBuildingId !== buildingId) syncWorkers(oldBuildingId);
-      syncWorkers(buildingId);
-    }
+    if (oldBuildingId && oldBuildingId !== buildingId) syncWorkers(oldBuildingId);
+    syncWorkers(buildingId);
     emitCityUpdate();
     return NextResponse.json({ ok: true });
   }
@@ -317,7 +315,15 @@ export async function PATCH(
         );
       }
     }
-    db.update(citizens).set({ away: newAway }).where(eq(citizens.id, citizenId)).run();
+    // Away keeps the previous posting but reserves no seat. Never displace a replacement.
+    let buildingId = citizen.buildingId;
+    if (!newAway && buildingId && canWork({ ...citizen, away: 0 })) {
+      const building = db.select().from(buildings).where(eq(buildings.id, buildingId)).get();
+      const capacity = building ? BUILDING_BLUEPRINTS[buildingId]?.[building.level as Level]?.workersMax ?? 0 : 0;
+      const occupied = db.select().from(citizens).where(eq(citizens.buildingId, buildingId)).all().filter(canWork).length;
+      if (occupied >= capacity) buildingId = null;
+    }
+    db.update(citizens).set({ away: newAway, buildingId }).where(eq(citizens.id, citizenId)).run();
     // Re-sync worker count for their current building
     if (citizen.buildingId) syncWorkers(citizen.buildingId);
     emitCityUpdate();

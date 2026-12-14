@@ -48,30 +48,34 @@ export default function TimeManager({ city, buildings, hiddenBuildings = [], inj
   const newDate = harptosToDateStr(effectivePeriod, isFestival ? 1 : pickerDay, pickerYear);
   const isValidAdvance = newDate > city.currentDate;
 
+  const [override, setOverride] = useState({ date: city.currentDate, percent: 100 });
+  const firstDayProduction = override.date === city.currentDate ? override.percent : 100;
   const [previewVersion, setPreviewVersion] = useState(0);
   useCityUpdate(() => setPreviewVersion((version) => version + 1));
-  const [loadedPreview, setLoadedPreview] = useState<{ newDate: string; days: number; gold: number; materials: number; food: number; rates: DailyRates; source: string; version: number } | null>(null);
+  const [loadedPreview, setLoadedPreview] = useState<{ firstDayProduction: number; newDate: string; days: number; gold: number; materials: number; food: number; rates: DailyRates; source: string; version: number } | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const source = JSON.stringify([city, buildings]);
   useEffect(() => {
     if (!isValidAdvance) return;
     const controller = new AbortController();
-    fetch(`/api/admin/time?newDate=${encodeURIComponent(newDate)}`, { signal: controller.signal })
-      .then(async (response) => {
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error ?? "Could not calculate preview.");
-        setLoadedPreview({ ...data, source, version: previewVersion });
-        setPreviewError(null);
-      })
-      .catch((error) => { if (!controller.signal.aborted) setPreviewError(error.message); });
-    return () => controller.abort();
-  }, [newDate, isValidAdvance, source, previewVersion]);
-  const preview = isValidAdvance && loadedPreview?.newDate === newDate && loadedPreview.source === source && loadedPreview.version === previewVersion ? loadedPreview : null;
+    const timer = window.setTimeout(() => {
+      fetch(`/api/admin/time?newDate=${encodeURIComponent(newDate)}&firstDayProduction=${firstDayProduction}`, { signal: controller.signal })
+        .then(async (response) => {
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error ?? "Could not calculate preview.");
+          setLoadedPreview({ ...data, source, version: previewVersion });
+          setPreviewError(null);
+        })
+        .catch((error) => { if (!controller.signal.aborted) setPreviewError(error.message); });
+    }, 150);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [newDate, isValidAdvance, source, previewVersion, firstDayProduction]);
+  const preview = isValidAdvance && loadedPreview?.newDate === newDate && loadedPreview.firstDayProduction === firstDayProduction && loadedPreview.source === source && loadedPreview.version === previewVersion ? loadedPreview : null;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!preview) return;
-    await onAction("/api/admin/time", { newDate });
+    await onAction("/api/admin/time", { newDate, firstDayProduction });
   }
 
   const goldAfter = city.gold + (preview?.gold ?? 0);
@@ -156,6 +160,32 @@ export default function TimeManager({ city, buildings, hiddenBuildings = [], inj
           </p>
         </div>
 
+        <fieldset className="space-y-3 rounded-xl border border-stone-700/60 bg-stone-900/50 p-4">
+          <div className="flex items-center justify-between gap-3">
+            <label htmlFor="day-production" className="text-sm font-semibold text-stone-200">
+              Production on {formatHarptosDate(city.currentDate)}
+            </label>
+            <output htmlFor="day-production" className="text-lg font-bold tabular-nums text-amber-400">{firstDayProduction}%</output>
+          </div>
+          <input type="range" id="day-production" min={0} max={100} step={1} value={firstDayProduction}
+            aria-valuetext={`${firstDayProduction}%`} className="block w-full accent-amber-500"
+            onChange={(e) => setOverride({ date: city.currentDate, percent: Number(e.target.value) })} />
+          <div className="flex gap-2">
+            {[0, 25, 50, 75, 100].map((percent) => (
+              <button type="button" key={percent} aria-pressed={firstDayProduction === percent}
+                onClick={() => setOverride({ date: city.currentDate, percent })}
+                className={`flex-1 rounded border py-2 text-xs font-semibold ${firstDayProduction === percent
+                  ? "border-amber-600 bg-amber-900/40 text-amber-200" : "border-stone-700 text-stone-300 hover:bg-stone-800"}`}>
+                {percent}%
+              </button>
+            ))}
+          </div>
+          <p className="text-xs leading-relaxed text-stone-400">
+            Applies to production on top of morale. Later days use 100%.
+            Building costs, wages, food consumption, training and construction follow the normal schedule.
+          </p>
+        </fieldset>
+
         {isValidAdvance && !preview && <p className="text-xs text-stone-400" role="status">{previewError ?? "Calculating production, construction completions and experience…"}</p>}
         {/* Accrual preview */}
         {preview && (
@@ -207,22 +237,22 @@ export default function TimeManager({ city, buildings, hiddenBuildings = [], inj
             {(() => {
               const r1 = (n: number) => Math.round(n * 10) / 10;
               const grossGold = r1(preview.rates.gold + preview.rates.wages);
-              const foodProduced = r1(preview.rates.food + preview.rates.foodConsumption);
+              const foodBalance = r1(preview.rates.food + preview.rates.foodConsumption);
               return (
                 <div className="border-t border-amber-900/30 pt-2 text-xs text-stone-500 space-y-0.5">
-                  <div className="text-[10px] font-bold uppercase tracking-widest text-stone-600 mb-1">Starting daily rates · may change as trades improve</div>
-                  {grossGold !== 0 && (
+                  <div className="text-[10px] font-bold uppercase tracking-widest text-stone-600 mb-1">First day · {firstDayProduction}% production</div>
+                  {(grossGold !== 0 || preview.rates.wages > 0) && (
                     <div className="flex gap-3">
-                      {grossGold > 0 && <span>Gold income: <span className="text-amber-400/70">+{grossGold}g</span></span>}
+                      {grossGold !== 0 && <span>Gold from buildings: <span className="text-amber-400/70">{grossGold > 0 ? "+" : ""}{grossGold}g</span></span>}
                       {preview.rates.wages > 0 && <span>Wages: <span className="text-red-400/70">−{preview.rates.wages}g</span></span>}
                     </div>
                   )}
                   {preview.rates.materials !== 0 && (
                     <div>Materials: <span className={preview.rates.materials >= 0 ? "text-sky-400/70" : "text-red-400/70"}>{preview.rates.materials >= 0 ? "+" : ""}{preview.rates.materials}m/day</span></div>
                   )}
-                  {preview.rates.foodConsumption > 0 && (
+                  {(foodBalance !== 0 || preview.rates.foodConsumption > 0) && (
                     <div className="flex gap-3">
-                      {foodProduced > 0 && <span>Food production: <span className="text-orange-400/70">+{foodProduced}f</span></span>}
+                      {foodBalance !== 0 && <span>Food from buildings: <span className="text-orange-400/70">{foodBalance > 0 ? "+" : ""}{foodBalance}f</span></span>}
                       <span>Consumed: <span className="text-red-400/70">−{preview.rates.foodConsumption}f</span></span>
                     </div>
                   )}
@@ -243,12 +273,12 @@ export default function TimeManager({ city, buildings, hiddenBuildings = [], inj
 
       {/* Active production summary */}
       <div>
-        <p className="mb-2 text-xs font-bold uppercase tracking-widest text-stone-500">Daily Rates by Building</p>
+        <p className="mb-2 text-xs font-bold uppercase tracking-widest text-stone-500">First day by building · {firstDayProduction}% production</p>
         <div className="space-y-1">
           {activeBuildings
             .filter((b) => b.level !== "ruined" && !b.upgradeEndDate)
             .map((b) => {
-              const buildingRates = calculateDailyRates([b], 0);
+              const buildingRates = calculateDailyRates([b], 0, 0, 0, effectiveMorale, firstDayProduction);
               const netGold = buildingRates.gold;
               const mats = buildingRates.materials;
               const food = buildingRates.food;
@@ -258,8 +288,8 @@ export default function TimeManager({ city, buildings, hiddenBuildings = [], inj
                   <span>{b.name}{b.workers > 0 ? ` (${b.workers}w)` : ""}</span>
                   <span>
                     {netGold !== 0 && <span className={netGold > 0 ? "text-amber-400/70" : "text-red-400/70"}>{netGold > 0 ? "+" : ""}{netGold}g </span>}
-                    {mats > 0 && <span className="text-sky-400/70">+{mats}m </span>}
-                    {food > 0 && <span className="text-orange-400/70">+{food}f </span>}
+                    {mats !== 0 && <span className={mats > 0 ? "text-sky-400/70" : "text-red-400/70"}>{mats > 0 ? "+" : ""}{mats}m </span>}
+                    {food !== 0 && <span className={food > 0 ? "text-orange-400/70" : "text-red-400/70"}>{food > 0 ? "+" : ""}{food}f </span>}
                     <span className="text-stone-600">/ day</span>
                   </span>
                 </div>
@@ -292,7 +322,7 @@ function ResourceRow({
   label: string; current: number; delta: number; after: number;
   currentColor: string; deltaColor: string; afterColor: string;
 }) {
-  const sign = delta >= 0 ? "+" : "";
+  const sign = delta >= 0 ? "+" : "−";
   return (
     <>
       <span className="text-xs text-stone-500 self-center pr-1">{label}</span>

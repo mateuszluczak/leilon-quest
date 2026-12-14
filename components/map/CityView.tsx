@@ -14,6 +14,8 @@ import QuestBoardOverlay from "@/components/hud/QuestBoardOverlay";
 import MobileNavigation, { MobileNavigationProvider, type MobileSection } from "@/components/hud/MobileNavigation";
 import MobileTopBar from "@/components/hud/MobileTopBar";
 import MusicPlayer from "@/components/hud/MusicPlayer";
+import type { PointOfInterest } from "@/lib/points-of-interest";
+import LocationModal from "./LocationModal";
 import CityMap from "./CityMap";
 import BuildingModal from "./BuildingModal";
 import BuildingsList from "./BuildingsList";
@@ -34,6 +36,7 @@ export default function CityView({ initial }: CityViewProps) {
     useState<BuildingWithNpcs | null>(null);
   const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null);
   const [activeSection, setActiveSection] = useState<MobileSection>("city");
+  const [poi, setPoi] = useState<{ point: PointOfInterest; anchor?: DOMRect } | null>(null);
   const [palisadeAnchor, setPalisadeAnchor] = useState<DOMRect | null>(null);
   const [palisadeOpen, setPalisadeOpen] = useState(false);
   const isMobile = useIsMobile();
@@ -92,6 +95,7 @@ export default function CityView({ initial }: CityViewProps) {
     setAnchorRect(null);
     setPalisadeAnchor(null);
     setPalisadeOpen(false);
+    setPoi(null);
     setActiveSection(section);
   }
 
@@ -104,6 +108,7 @@ export default function CityView({ initial }: CityViewProps) {
           <BuildingsList
             snapshot={snapshot}
             onBuildingClick={handleMobileBuildingOpen}
+            onPoiClick={(point) => setPoi({ point })}
             onPalisadeClick={() => setPalisadeOpen(true)}
           />
           {activeSection === "city" && <MobileNavigation />}
@@ -131,8 +136,10 @@ export default function CityView({ initial }: CityViewProps) {
               palisadeLevel={snapshot.city.palisadeLevel}
               palisadeMapX={snapshot.city.palisadeMapX}
               palisadeMapY={snapshot.city.palisadeMapY}
+              selectedPoiId={poi?.point.id ?? null}
               selectedBuildingId={selectedBuilding?.id ?? null}
               onBuildingClick={handleBuildingClick}
+              onPoiClick={(point, anchor) => setPoi({ point, anchor })}
               onPalisadeClick={setPalisadeAnchor}
               hiddenBuildings={mapSettings.hiddenBuildings}
               concealedBuildings={mapSettings.concealedBuildings}
@@ -158,6 +165,11 @@ export default function CityView({ initial }: CityViewProps) {
 
       {activeSection === "quests" && (
         <QuestBoardOverlay cityDate={snapshot.city.currentDate} onClose={() => navigate("city")} />
+      )}
+
+      {poi && (
+        <LocationModal title={poi.point.name} register="Point of interest"
+          description={poi.point.description} anchorRect={poi.anchor} onClose={() => setPoi(null)} />
       )}
 
       {(palisadeAnchor || palisadeOpen) && (

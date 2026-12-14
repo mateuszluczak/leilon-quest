@@ -2,8 +2,9 @@
 
 import header from "@/components/hud/CityHeader.module.css";
 import { useState } from "react";
-import { Building2, ChevronRight, Coins, Hammer, Heart, House, Search, Shield, Users, Wheat, Wrench } from "lucide-react";
+import { Building2, ChevronRight, Coins, Hammer, Heart, House, MapPin, Search, Shield, Users, Wheat, Wrench } from "lucide-react";
 import type { BuildingWithNpcs, CitySnapshot } from "@/lib/types";
+import { POINTS_OF_INTEREST, type PointOfInterest } from "@/lib/points-of-interest";
 import { LEVEL_LABEL, BUILDING_BLUEPRINTS, type Level } from "@/lib/game-data";
 import { calculateDailyRates } from "@/lib/resources";
 import { useMobileNavigation } from "@/components/hud/MobileNavigation";
@@ -13,9 +14,10 @@ const signed = (n: number) => `${n > 0 ? "+" : ""}${fmt(n)}`;
 const filters = ["All", "Production", "Workplaces", "Building", "Ruined"] as const;
 type Filter = typeof filters[number];
 
-export default function BuildingsList({ snapshot, onBuildingClick, onPalisadeClick }: {
+export default function BuildingsList({ snapshot, onBuildingClick, onPoiClick, onPalisadeClick }: {
   snapshot: CitySnapshot;
   onBuildingClick: (building: BuildingWithNpcs) => void;
+  onPoiClick: (point: PointOfInterest) => void;
   onPalisadeClick?: () => void;
 }) {
   const { city, buildings, dailyRates, housing, mapSettings } = snapshot;
@@ -34,6 +36,8 @@ export default function BuildingsList({ snapshot, onBuildingClick, onPalisadeCli
     if (filter === "Workplaces") return (stats?.workersMax ?? 0) > 0;
     return b.goldPerDay > 0 || b.matsPerDay > 0 || b.foodPerDay > 0 || (stats?.matsPerWorker ?? 0) > 0 || (stats?.foodPerWorker ?? 0) > 0;
   });
+  const points = POINTS_OF_INTEREST.filter((point) =>
+    filter === "All" && point.name.toLowerCase().includes(query.trim().toLowerCase()));
   const showPalisade = (filter === "All" || (filter === "Ruined" && city.palisadeLevel === 0)) && "palisade".includes(query.trim().toLowerCase());
   const lowReserves = (["gold", "food"] as const).filter((r) => dailyRates[r] < 0 && city[r] / -dailyRates[r] < 3);
   return <main className="mobile-city-body">
@@ -49,10 +53,10 @@ export default function BuildingsList({ snapshot, onBuildingClick, onPalisadeCli
     {city.locked === 1 && <p className="mobile-city-notice">The DM has paused player-side changes.</p>}
     {mapSettings.stormActive && <p className="mobile-city-notice">Storm active · {mapSettings.stormMessage || "production is affected"}</p>}
     <section className="mobile-buildings-section">
-      <div className="mobile-buildings-title"><h2>Buildings</h2><span>{visible.length + 1} locations</span></div>
-      <label className="mobile-building-search"><Search size={18} /><input type="search" aria-label="Search buildings" placeholder="Find a building…" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
-      <div className="mobile-building-filters" aria-label="Filter buildings">{filters.map((value) => <button type="button" key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>{value}</button>)}</div>
-      <p className="mobile-building-caption">Daily output after wages & morale. Tap a building for details.</p>
+      <div className="mobile-buildings-title"><h2>Locations</h2><span>{visible.length + 1 + POINTS_OF_INTEREST.length} locations</span></div>
+      <label className="mobile-building-search"><Search size={18} /><input type="search" aria-label="Search locations" placeholder="Find a location…" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
+      <div className="mobile-building-filters" aria-label="Filter locations">{filters.map((value) => <button type="button" key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>{value}</button>)}</div>
+      <p className="mobile-building-caption">Daily output after wages & morale. Tap a location for details.</p>
       <div className="mobile-building-list">
         {showPalisade && <button type="button" className="mobile-building-card" onClick={onPalisadeClick}>
           <span className="mobile-building-icon"><Shield size={22} /></span><span className="mobile-building-info"><strong>Palisade</strong><small>{city.palisadeLevel === 0 ? "Ruined" : `Level ${city.palisadeLevel}`} · City defences</small></span><ChevronRight size={18} />
@@ -75,7 +79,14 @@ export default function BuildingsList({ snapshot, onBuildingClick, onPalisadeCli
             </span><ChevronRight size={18} />
           </button>;
         })}
-        {rows.length === 0 && !(showPalisade) && <p className="mobile-city-empty">No matching buildings. Try another filter or name.</p>}
+        {points.map((point) => (
+          <button key={point.id} type="button" className="mobile-building-card mobile-poi" onClick={() => onPoiClick(point)}>
+            <span className="mobile-building-icon"><MapPin size={22} aria-hidden /></span>
+            <span className="mobile-building-info"><strong>{point.name}</strong><small>Point of interest</small></span>
+            <ChevronRight size={18} />
+          </button>
+        ))}
+        {rows.length === 0 && !showPalisade && points.length === 0 && <p className="mobile-city-empty">No matching locations. Try another filter or name.</p>}
       </div>
     </section>
   </main>;

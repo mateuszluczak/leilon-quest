@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, useCallback, useEffect, useLayoutEffect } from "react";
+import { POINTS_OF_INTEREST, type PointOfInterest } from "@/lib/points-of-interest";
 import CivicModal from "@/components/hud/CivicModal";
 import type { BuildingWithNpcs } from "@/lib/types";
 import BuildingSpot, { BuildingNameplate } from "./BuildingSpot";
@@ -43,8 +44,10 @@ interface CityMapProps {
   palisadeLevel: number;
   palisadeMapX: number;
   palisadeMapY: number;
+  selectedPoiId: string | null;
   selectedBuildingId: string | null;
   onBuildingClick: (building: BuildingWithNpcs, rect: DOMRect) => void;
+  onPoiClick: (point: PointOfInterest, anchor: DOMRect) => void;
   onPalisadeClick?: (rect: DOMRect) => void;
   hiddenBuildings?: string[];
   concealedBuildings?: string[];
@@ -58,8 +61,10 @@ export default function CityMap({
   palisadeLevel,
   palisadeMapX,
   palisadeMapY,
+  selectedPoiId,
   selectedBuildingId,
   onBuildingClick,
+  onPoiClick,
   onPalisadeClick,
   hiddenBuildings = [],
   concealedBuildings = [],
@@ -329,6 +334,31 @@ export default function CityMap({
               concealed={concealedBuildings.includes(building.id)}
             />
           ))}
+
+        {POINTS_OF_INTEREST.map((point) => (
+          <button
+            key={point.id}
+            aria-expanded={selectedPoiId === point.id}
+            type="button"
+            aria-haspopup="dialog"
+            onMouseDown={(event) => event.stopPropagation()}
+            onClick={(event) => {
+              event.stopPropagation();
+              onPoiClick(point, event.currentTarget.getBoundingClientRect());
+            }}
+            className="map-poi absolute cursor-pointer rounded-full focus-visible:outline-amber-200"
+            style={{
+              left: point.x - point.width / 2, top: point.y - point.height / 2,
+              width: point.width, height: point.height,
+              boxShadow: selectedPoiId === point.id ? "0 0 0 2px #d4b460, 0 0 14px rgba(212,180,96,0.55)" : undefined,
+            }}
+          >
+            <span className="absolute left-1/2 top-[80%] whitespace-nowrap rounded-sm border border-[#c8a84b]/45 bg-[#0c0700]/85 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-[#d0bc88]"
+              style={{ transform: `translateX(-50%) scale(${1 / scale})`, transformOrigin: "top center", fontFamily: "var(--font-cinzel), Georgia, serif" }}>
+              {point.name}
+            </span>
+          </button>
+        ))}
 
         {/* Palisade nameplate — same scaled-world layer as other building labels */}
         <PalisadeNameplate

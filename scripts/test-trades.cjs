@@ -268,6 +268,31 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
   await expectStatus(await familyRoute.PATCH(request('/api/admin/citizens/2/relationships',{family:{spouseId:null,parentIds:[],childIds:[]},revision:''}),{params:Promise.resolve({id:'2'})}),401);
   const records=await(await recordsRoute.GET()).json();assert(!records.records.some(r=>r.type==='relationships'));checks++;
   const React=require('react');const {renderToStaticMarkup}=require('react-dom/server');
+  test('only the selected building or POI has a gold ring', () => {
+    const CityMap = require('../components/map/CityMap.tsx').default;
+    const building = snapshot().buildings[0];
+    const render = (selectedBuildingId, selectedPoiId) => renderToStaticMarkup(React.createElement(CityMap, {
+      buildings: [building], selectedBuildingId, selectedPoiId, palisadeLevel: 0, palisadeMapX: 0, palisadeMapY: 0,
+    }));
+    const rings = html => (html.match(/box-shadow:0 0 0 2px #d4b460/g) ?? []).length;
+    assert.equal(rings(render(null, null)), 0);
+    assert.equal(rings(render(building.id, null)), 1);
+    assert.equal(rings(render(null, 'idol_island')), 1);
+  });
+  test('Idol Island is a map landmark with a description only', () => {
+    const { POINTS_OF_INTEREST } = require('../lib/points-of-interest.ts');
+    const island = POINTS_OF_INTEREST.find(point => point.id === 'idol_island');
+    const renderMapPart = (name, props) => renderToStaticMarkup(React.createElement(
+      require('../components/map/' + name + '.tsx').default, props));
+    const map = renderMapPart('CityMap', { selectedPoiId: island.id, buildings: [], palisadeLevel: 0, palisadeMapX: 0, palisadeMapY: 0 });
+    assert(map.includes(island.name));
+    assert(map.includes('aria-expanded="true"'));
+    const popup = renderMapPart('LocationModal', { title: island.name, description: island.description, register: 'Point of interest' });
+    assert(popup.includes(island.description));
+    assert(!popup.includes('Upgrade Cost'));
+    assert(renderMapPart('PalisadeModal', { level: 0 }).includes('Upgrade Cost'));
+    assert(!BUILDING_BLUEPRINTS[island.id]);
+  });
   const Profile=require('../components/hud/CitizenProfile.tsx').default;
   const html=renderToStaticMarkup(React.createElement(Profile,{citizen:{...snapshot().citizens.find(c=>c.id===2),buildingName:null,spouseName:null,relatives:[]},isDm:true,professionsEnabled:true,constructionName:null,workplaceAvailable:true,onClose:()=>{},onViewCitizen:()=>{}}));
   assert(!html.includes('Edit experience'));assert(!html.includes('Edit relationships'));assert(!html.includes('<form'));assert(html.includes('Guard duty'));assert(html.includes('Trade proficiency radar'));assert(html.includes('Centre is 90 percent'));checks++;

@@ -390,10 +390,13 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
   }
 
   /* Filtering + sorting */
-  const byFilter  = applyFilter(citizens, filter);
-  const bySearch  = search.trim()
+  const byFilter = applyFilter(citizens, filter);
+  const query = search.trim().toLowerCase();
+  const bySearch = query
     ? byFilter.filter((c) =>
-        `${c.firstName} ${c.lastName}`.toLowerCase().includes(search.trim().toLowerCase())
+        (!c.concealed && `${c.firstName} ${c.lastName}`.toLowerCase().includes(query)) ||
+        getAssignment(c).toLowerCase().includes(query) ||
+        citizenRoleLabel(c).toLowerCase().includes(query)
       )
     : byFilter;
   const visible = sortCitizens(bySearch, sortKey, sortDir, !isMobile);
@@ -403,7 +406,7 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
         <CivicFilters<FilterKey> subject="citizens"
           options={FILTERS.map((option) => ({ ...option, count: stats?.[option.key] }))}
           active={filter} onSelect={setFilter}
-          search={search} onSearch={setSearch} placeholder="Search by name…" />
+          search={search} onSearch={setSearch} placeholder="Search by name, location or role…" />
 
         <div aria-live="polite" style={{ padding: assignment?.locked || notice || error ? "8px 16px" : 0, fontSize: 12, color: INK_MUTED }}>
           {assignment?.locked && <div>The city is locked by the DM.</div>}

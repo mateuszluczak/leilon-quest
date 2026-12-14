@@ -390,7 +390,10 @@ body {
 .mobile-building-caption { font-size:12px; line-height:1.5; color:#a9977d; margin-bottom:12px; }
 .mobile-building-list { display:flex; flex-direction:column; gap:9px; }
 .mobile-building-card { display:flex; align-items:center; gap:12px; width:100%; padding:14px 12px; border:1px solid #c8a84b30; border-radius:5px; background:#c8a84b07; text-align:left; }
-.mobile-building-card:active { background:#c8a84b19; }
+.mobile-building-card:not(.mobile-poi):active { background:#c8a84b19; }
+.map-poi:active, .mobile-poi:active {
+  box-shadow: 0 0 0 2px #d4b460, 0 0 14px rgba(212,180,96,0.55);
+}
 .mobile-building-card>svg { flex-shrink:0; color:#ae9669; }
 .mobile-building-icon { display:flex; align-items:center; justify-content:center; width:38px; height:42px; color:#b9a17a; flex-shrink:0; }
 .mobile-building-info { flex:1; min-width:0; }

@@ -1,3 +1,4 @@
+import { syncPopulation } from "@/lib/create-citizen";
 import { roster } from "@/lib/roster";
 import { NextRequest, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
@@ -6,7 +7,7 @@ import { buildings, citizens, city, population, townRecords } from "@/lib/schema
 import { formatHarptosDate } from "@/lib/harptos";
 import { emitCityUpdate } from "@/lib/sse";
 import { simulateTime } from "@/lib/simulateTime";
-import { trainingStateOf, TRADES, tradeLevel } from "@/lib/trades";
+import { trainingStateOf, TRADES, tradeLevel, withWorkforce } from "@/lib/trades";
 import { isDmAuthenticated } from "@/lib/auth";
 
 function validDate(date: unknown): date is string {
@@ -34,7 +35,7 @@ export async function GET(req: NextRequest) {
     city: cityRow, buildings: db.select().from(buildings).all(), citizens: roster(),
     fallbackPopulation: db.select().from(population).where(eq(population.id, 1)).get(),
   }, newDate, firstDayProduction);
-  return NextResponse.json({ newDate, firstDayProduction, days: preview.days, gold: preview.gold, materials: preview.materials, food: preview.food, rates: preview.rates });
+  return NextResponse.json({ newDate, firstDayProduction, days: preview.days, gold: preview.gold, materials: preview.materials, food: preview.food, rates: preview.rates, accidents: preview.accidents });
 }
 
 export async function POST(req: NextRequest) {
@@ -67,11 +68,22 @@ export async function POST(req: NextRequest) {
     }
     for (const citizen of simulated.citizens) {
       const before = originalCitizens.find((c) => c.id === citizen.id)!;
-      if (citizen.traits === before.traits && citizen.practiceCredits === before.practiceCredits && !TRADES.some((trade) => citizen[trade.field] !== before[trade.field] || citizen[trade.idleField] !== before[trade.idleField])) continue;
-      tx.update(citizens).set({ ...trainingStateOf(citizen), traits: citizen.traits, practiceCredits: citizen.practiceCredits }).where(eq(citizens.id, citizen.id)).run();
+      if (citizen.status === before.status && citizen.traits === before.traits && citizen.practiceCredits === before.practiceCredits && !TRADES.some((trade) => citizen[trade.field] !== before[trade.field] || citizen[trade.idleField] !== before[trade.idleField])) continue;
+      tx.update(citizens).set({ ...trainingStateOf(citizen), status: citizen.status, buildingId: citizen.buildingId, traits: citizen.traits, practiceCredits: citizen.practiceCredits }).where(eq(citizens.id, citizen.id)).run();
       for (const trade of TRADES) {
         const level = tradeLevel(citizen[trade.field]);
         if (level.name !== tradeLevel(before[trade.field]).name) record(newDate, "experience", `${citizen.firstName} ${citizen.lastName} is now ${level.name} in ${trade.name} (${citizen[trade.field]} days).`);
+      }
+    }
+    if (simulated.accidents.length) {
+      syncPopulation(tx);
+      const affected = new Set(simulated.accidents.map(a => a.buildingId));
+      const sites = simulated.buildings.filter(b => affected.has(b.id));
+      for (const { id, workers, notableWorkers } of withWorkforce(sites, simulated.citizens, cityRow.professionsEnabled === 1)) {
+        tx.update(buildings).set({ workers, notableWorkers }).where(eq(buildings.id, id)).run();
+      }
+      for (const accident of simulated.accidents) {
+        if (!accident.concealed) record(accident.date, "population", `${accident.name} was injured in a workplace accident.`);
       }
     }
     return { ok: true, days: simulated.days, gold: simulated.gold, materials: simulated.materials, food: simulated.food };

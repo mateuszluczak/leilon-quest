@@ -52,7 +52,7 @@ export default function TimeManager({ city, buildings, hiddenBuildings = [], inj
   const firstDayProduction = override.date === city.currentDate ? override.percent : 100;
   const [previewVersion, setPreviewVersion] = useState(0);
   useCityUpdate(() => setPreviewVersion((version) => version + 1));
-  const [loadedPreview, setLoadedPreview] = useState<{ firstDayProduction: number; newDate: string; days: number; gold: number; materials: number; food: number; rates: DailyRates; source: string; version: number } | null>(null);
+  const [loadedPreview, setLoadedPreview] = useState<{ firstDayProduction: number; newDate: string; days: number; gold: number; materials: number; food: number; rates: DailyRates; accidents: { date: string; name: string }[]; source: string; version: number } | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const source = JSON.stringify([city, buildings]);
   useEffect(() => {
@@ -193,9 +193,14 @@ export default function TimeManager({ city, buildings, hiddenBuildings = [], inj
             <p className="text-xs font-bold uppercase tracking-widest text-amber-500/70">
               After {preview.days} day{preview.days !== 1 ? "s" : ""}
             </p>
+            {preview.accidents.map((accident, index) => (
+              <p key={index} className="text-sm text-red-300">
+                {formatHarptosDate(accident.date)} · {accident.name} will be injured at work and leave their post.
+              </p>
+            ))}
             {effectiveMorale !== 0 && (
               <p className={`text-xs italic ${effectiveMorale < 0 ? "text-red-400/80" : "text-green-400/80"}`}>
-                {effectiveMorale < 0 ? "⚠" : "✦"} Morale {effectiveMorale > 0 ? "+" : ""}{effectiveMorale}% — all production {effectiveMorale < 0 ? "reduced" : "boosted"}
+                {effectiveMorale < 0 ? "⚠" : "✦"} Morale {effectiveMorale > 0 ? "+" : ""}{effectiveMorale}% — production {effectiveMorale < 0 ? "reduced" : "boosted"}
                 {graveyardFull && " (graveyard full: −40)"}
                 {housing.settlers > 0 && " (no housing: −20)"}
                 {stormActive && " (storm: −20)"}

@@ -44,7 +44,7 @@ export function experienceOf(citizen: Experience): Experience {
 
 export type WorkforceBuilding = Building & {
   effectiveWorkers?: number; effectiveNotables?: number; wageUnits?: number;
-  resilientOutput?: number; tradeEfficiencyEnabled?: boolean;
+  resilientOutput?: number; stubbornOutput?: number; tradeEfficiencyEnabled?: boolean;
 };
 
 export function withWorkforce<T extends Building>(buildings: T[], citizens: Resident[], enabled: boolean, date = "") {
@@ -52,15 +52,17 @@ export function withWorkforce<T extends Building>(buildings: T[], citizens: Resi
     const crew = citizens.filter(c => c.buildingId === building.id && isWorker(c));
     const regular = crew.filter(canWork);
     const capacity = BUILDING_BLUEPRINTS[building.id]?.[building.level as Level]?.workersMax ?? 0;
+    const occupancy = capacity > 0 ? regular.length / capacity : null;
     const trade = enabled ? tradeForBuilding(building.id) : null;
-    let effectiveWorkers = 0, effectiveNotables = 0, resilientOutput = 0;
+    let effectiveWorkers = 0, effectiveNotables = 0, resilientOutput = 0, stubbornOutput = 0;
     for (const c of crew) {
       const notable = c.role === "notable";
       const level = trade && !notable ? tradeLevel(c[trade.field]) : null;
-      const bonus = efficiencyBonus(c, crew, building.id, capacity > 0 && regular.length >= capacity, (level?.days ?? 0) >= 15);
+      const bonus = efficiencyBonus(c, crew, building.id, occupancy, (level?.days ?? 0) >= 15);
       let output = (level?.efficiency ?? 1) * (1 + bonus / 100);
       if (ancestry(c) === "halfling" && date && luckyDay(c.id, date) && ["fishery", "lumberyard"].includes(building.id)) output *= 2;
-      if (ancestry(c) === "tiefling") resilientOutput += output;
+      if (hasTrait(c, "stubborn")) stubbornOutput += output;
+      else if (ancestry(c) === "tiefling") resilientOutput += output;
       if (notable) effectiveNotables += output;
       else effectiveWorkers += output;
     }
@@ -72,7 +74,7 @@ export function withWorkforce<T extends Building>(buildings: T[], citizens: Resi
       effectiveWorkers: legacy ? building.workers : effectiveWorkers,
       effectiveNotables: legacy ? building.notableWorkers : effectiveNotables,
       wageUnits: legacy ? building.workers : regular.reduce((sum,c) => sum + wageFactor(c), 0),
-      resilientOutput,
+      resilientOutput, stubbornOutput,
     };
   });
 }

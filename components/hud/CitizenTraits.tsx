@@ -2,7 +2,7 @@ import {
   Anvil, BookOpen, Brain, ChefHat, Clover, Coins, Compass, Feather, Fish, Flame,
   GraduationCap, HandCoins, Heart, Hourglass, Leaf, LockKeyhole, Moon, Mountain,
   Pickaxe, Puzzle, Shield, Snail, Sun, Trophy, Users, Utensils, Wallet, Wheat,
-  Wind, Zap, type LucideIcon,
+  Anchor, Bandage, HeartPulse, Wind, Zap, type LucideIcon,
 } from "lucide-react";
 import type { CitizenWithDetails } from "@/lib/types";
 import type { Race } from "@/lib/names";
@@ -13,6 +13,7 @@ const racialIcons: Record<Race, LucideIcon> = {
   halfling: Clover, lizardfolk: Fish, tiefling: Flame,
 };
 const traitIcons: Record<TraitId, LucideIcon> = {
+  stubborn: Anchor, clumsy: Bandage, sickly: HeartPulse,
   hardworking: Pickaxe, lazy: Moon, perfectionist: Puzzle, team_player: Users,
   lone_wolf: Mountain, family: Heart, inspiring: Sun, troublemaker: Zap,
   greedy: Coins, frugal: Wallet, mercenary: Shield, mentor: GraduationCap,

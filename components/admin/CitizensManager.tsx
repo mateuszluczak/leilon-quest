@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import CitizenTraitsEditor from "./CitizenTraitsEditor";
-import { ancestry, RACIAL, TRAITS } from "@/lib/traits";
+import { ancestry, RACIAL, TRAITS, recoveryPercent } from "@/lib/traits";
 import type { Citizen } from "@/lib/schema";
 import CitizenMemoriesEditor from "./CitizenMemoriesEditor";
 import CitizenRelationshipsEditor from "./CitizenRelationshipsEditor";
@@ -521,6 +521,7 @@ function CitizenRowCard({
   );
 
   // Builders are pinned to the guild while any building is under construction.
+  const recovery = recoveryPercent(allBuildings.find(b => b.id === "temple")?.level, citizen);
   const constructionName = allBuildings.find((b) => b.upgradeEndDate)?.name ?? null;
   const builderLocked = citizen.buildingId === "builders_guild" && !!constructionName;
   const lockReason = builderLocked
@@ -765,7 +766,9 @@ function CitizenRowCard({
                       />
                       {citizen.status === "injured" && (
                         <AdvMenuItem
-                          label="Treat at Temple"
+                          label={recovery ? `Treat at Temple · ${recovery}% recovery` : "Temple in ruins"}
+                          disabled={!recovery}
+                          title={recovery ? `${100 - recovery}% chance of death` : undefined}
                           onClick={() => act({ action: "treat" })}
                           color="text-amber-400"
                         />

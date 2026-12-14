@@ -1,12 +1,13 @@
 "use client";
 
+import QuestText from "@/components/hud/QuestText";
+import type { LinkedQuest as Quest } from "@/lib/quest-mentions";
 import { useCallback, useEffect, useState } from "react";
 import { ScrollText, CircleCheck, CircleX, Clock, Hourglass, AlarmClock } from "lucide-react";
 import styles from "./CivicEntries.module.css";
 import { useCityUpdate } from "@/lib/sseClient";
 import CivicFilters from "./CivicFilters";
 import CivicModal from "./CivicModal";
-import type { Quest } from "@/lib/schema";
 import { formatHarptosDate } from "@/lib/harptos";
 
 const INK_MUTED = "#6b5035";
@@ -125,8 +126,8 @@ function QuestEntry({ quest, cityDate, tab }: { quest: Quest; cityDate: string; 
       <div className={styles.main}>
         <span className={styles.icon}><StatusIcon size={17} aria-hidden /></span>
         <div>
-          <h3>{quest.title}</h3>
-          {quest.description && <p className={styles.description}>{quest.description}</p>}
+          <h3><QuestText text={quest.title} mentions={quest.mentions?.title} /></h3>
+          {quest.description && <p className={styles.description}><QuestText text={quest.description} mentions={quest.mentions?.description} /></p>}
         </div>
       </div>
       <span className={styles.category}>{label}</span>

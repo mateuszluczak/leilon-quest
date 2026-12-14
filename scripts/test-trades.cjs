@@ -618,6 +618,28 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
   await expectStatus(await adminMemories.POST(request('/',{content:'Hidden until published.'}),context(draft.id)),200);
   database.delete(citizens).where(eq(citizens.id,draft.id)).run();
   assert.equal(database.select().from(schema.citizenMemories).all().length,0);
+  test("deceased citizens share one graveyard label regardless of past assignments", () => {
+    const { citizenLocationLabel } = require("../lib/names.ts");
+    for (const buildingName of ["Graveyard", null, "Fishery"]) {
+      assert.equal(citizenLocationLabel({status:"dead",buildingName,away:1}),"Buried at Graveyard");
+    }
+  });
+  test("quest references prefer full names, skip ambiguity and preserve punctuation", () => {
+    const { linkQuests } = require("../lib/quest-mentions.ts");
+    const residents = [
+      {id:1,firstName:"Torver",lastName:"Emberforge"},
+      {id:2,firstName:"Lia",lastName:"Hill"},
+      {id:3,firstName:"Lia",lastName:"O'Brien"},
+      {id:4,firstName:"Żaneta",lastName:"Kruk",concealed:1},
+      {id:5,firstName:"Ari",lastName:"Stone",draft:1},
+    ];
+    const quest = {title:"Torver’s Anvil",description:"Lia, Lia O’Brien, Torver  Emberforge, Torver! XTorver. Żaneta Kruk, Ari."};
+    const [player] = linkQuests([quest],residents,false);
+    assert.deepEqual(player.mentions.title,[{start:0,end:6,id:1}]);
+    assert.deepEqual(player.mentions.description.map(m=>[m.id,quest.description.slice(m.start,m.end)]),
+      [[3,"Lia O’Brien"],[1,"Torver  Emberforge"],[1,"Torver"]]);
+    assert.deepEqual(linkQuests([quest],residents,true)[0].mentions.description.map(m=>m.id),[3,1,1,4,5]);
+  });
   await require('./test-traits.cjs')({database,reset,snapshot,setDm: value=>{dm=value;},test,request,expectStatus});
   console.log(`Passed ${checks} trait, trade, skill decay, guard duty, family, admin permission, profile, economy, resource history and MCP checks.`);
   sql.close();

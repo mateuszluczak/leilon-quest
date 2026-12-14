@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Coins, Wheat, Axe, Fish, Hammer, Shield, Heart, Users } from "lucide-react";
 import { usePortraitUrl } from "@/lib/sseClient";
-import { canWork } from "@/lib/names";
+import { canWork, citizenLocationLabel } from "@/lib/names";
 import CivicModal from "./CivicModal";
 import CitizenTraits from "./CitizenTraits";
 import { decayInterval } from "@/lib/traits";
@@ -54,7 +54,7 @@ export default function CitizenProfile({ citizen, assignment, onRefresh, profess
       <div className="citizen-profile-content">
       <div className="citizen-profile-facts">
         <CitizenStatusBadge status={citizen.status} away={citizen.away} />
-        <span>{citizen.away ? "Out of town" : citizen.buildingName ? `At ${citizen.buildingName}` : "Unassigned"}</span>
+        <span>{citizenLocationLabel(citizen)}</span>
         {!concealed && citizen.status !== "dead" && !citizen.draft && <div className="citizen-upkeep">
           <span><Wheat size={14} aria-hidden />{citizen.dailyFood} food / day</span>
           {citizen.dailyWage > 0 && <span><Coins size={14} aria-hidden />{citizen.dailyWage} gold / day</span>}

@@ -1,3 +1,4 @@
+import { linkQuests } from "@/lib/quest-mentions";
 import { roster } from "@/lib/roster";
 import { foodBudget } from "@/lib/traits";
 import { withWorkforce } from "@/lib/trades";
@@ -9,7 +10,7 @@ import type { CitySnapshot } from "@/lib/types";
 import { calculateDailyRates, computeEffectiveMorale } from "@/lib/resources";
 import { BUILDING_BLUEPRINTS, type Level } from "@/lib/game-data";
 import { canWork } from "@/lib/names";
-import { isPlayerAuthenticated } from "@/lib/auth";
+import { isDmAuthenticated, isPlayerAuthenticated } from "@/lib/auth";
 import CityView from "@/components/map/CityView";
 
 export const dynamic = "force-dynamic";
@@ -36,7 +37,7 @@ export default async function PlayerPage() {
   const allBuildings = withWorkforce(db.select().from(buildings).all(), residents, cityRow.professionsEnabled === 1, cityRow.currentDate);
   const hiddenBuildings = JSON.parse(cityRow.hiddenBuildings ?? "[]") as string[];
   const activeBuildings = allBuildings.filter((b) => !hiddenBuildings.includes(b.id));
-  const allQuests = db.select().from(quests).all();
+  const allQuests = linkQuests(db.select().from(quests).all(), residents, await isDmAuthenticated());
   const allLivingCitizens = residents.filter(c => !c.draft && c.status !== "dead");
 
   const livingNotables = allLivingCitizens.filter((c) => c.role === "notable");

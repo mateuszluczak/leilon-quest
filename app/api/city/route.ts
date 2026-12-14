@@ -1,3 +1,4 @@
+import { linkQuests } from "@/lib/quest-mentions";
 import { roster } from "@/lib/roster";
 import { foodBudget } from "@/lib/traits";
 import { withWorkforce } from "@/lib/trades";
@@ -23,7 +24,7 @@ export async function GET() {
   const allBuildings = withWorkforce(db.select().from(buildings).all(), residents, cityRow.professionsEnabled === 1, cityRow.currentDate);
   const hiddenBuildings = JSON.parse(cityRow.hiddenBuildings ?? "[]") as string[];
   const activeBuildings = allBuildings.filter((b) => !hiddenBuildings.includes(b.id));
-  const allQuests = db.select().from(quests).all();
+  const allQuests = linkQuests(db.select().from(quests).all(), residents, isDm);
 
   // Notable citizens (alive, assigned to a building) replace the old npcs table
   const livingNotables = db

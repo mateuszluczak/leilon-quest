@@ -1,8 +1,8 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Uses the in-memory campaign fixture from test-trades. */
 const assert = require("node:assert/strict");
 const { eq } = require("drizzle-orm");
-const { city, citizens, citizenParents, townRecords } = require("../lib/schema.ts");
-const { foodBudget, efficiencyBonus, decayInterval, wageFactor, luckyDay, TRAIT_IDS, RACES } = require("../lib/traits.ts");
+const { city, citizens, population, citizenParents, townRecords } = require("../lib/schema.ts");
+const { foodBudget, efficiencyBonus, decayInterval, wageFactor, luckyDay, recoveryPercent, workplaceAccident, TRAIT_IDS, RACES } = require("../lib/traits.ts");
 const { simulateTime } = require("../lib/simulateTime.ts");
 const { withWorkforce } = require("../lib/trades.ts");
 const { calculateDailyRates, dailyCrewTotals } = require("../lib/resources.ts");
@@ -22,9 +22,23 @@ module.exports = async function testTraits({ database, reset, snapshot, setDm, t
   const state = snapshot();
   const resident = (id, ...ids) => ({...state.citizens[0], id, traits: traits(...ids)});
   const fish = state.buildings.find(b => b.id === "fishery");
-  test("30 traits, including seven inherited traits", () => {
+  test("33 traits, including seven inherited traits", () => {
     assert.equal(RACES.length, 7);
-    assert.equal(TRAIT_IDS.length, 23);
+    assert.equal(TRAIT_IDS.length, 26);
+  });
+  test("Stubborn ignores morale only on personal output, including tieflings and partial days", () => {
+    const workers = [{...resident(1,"stubborn"),race:"tiefling"}, resident(2)];
+    const sites = withWorkforce([{...fish, foodPerWorker:10, foodPerDay:2}],workers,false);
+    for (const morale of [-50,0,50]) {
+      const rates = calculateDailyRates(sites,0,0,0,morale,50);
+      assert.equal(rates.food,5+6*(1+morale/100));
+      assert.equal(rates.wages,2);
+    }
+  });
+  test("Sickly reduces recovery by ten points at all restored temple levels", () => {
+    const levels = ["ruined","level_1","level_2","level_3"];
+    assert.deepEqual(levels.map(level=>recoveryPercent(level)),[0,60,80,95]);
+    assert.deepEqual(levels.map(level=>recoveryPercent(level,resident(1,"sickly"))),[0,50,70,85]);
   });
   test("individual food is based on race, age and appetite", () => {
     const people = [resident(1,"light_eater"), resident(2,"glutton"), resident(3,"gourmand"),
@@ -38,15 +52,25 @@ module.exports = async function testTraits({ database, reset, snapshot, setDm, t
   });
   test("economic modifiers apply before discovery, cap at 25%, and exclude the affected worker's own aura", () => {
     const crew = [resident(1, "hardworking", "perfectionist", "team_player"), resident(2, "inspiring"), resident(3, "inspiring")];
-    const bonus = (c, team=crew) => efficiencyBonus(c, team, "fishery", true, true);
+    const bonus = (c, team=crew) => efficiencyBonus(c, team, "fishery", 1, true);
     assert.equal(bonus(crew[0]),23);
     assert.equal(bonus({...crew[0],race:"lizardfolk"}),25);
     assert.equal(bonus(crew[1],[crew[1]]),0);
     assert.equal(bonus(resident(1,"lazy"),[resident(2,"troublemaker")]),-8);
-    assert.equal(bonus(resident(1,"lone_wolf"),[crew[0]]),10);
     assert.equal(bonus(resident(1,"mercenary","gourmand"),[]),20);
-    assert.equal(efficiencyBonus({...resident(1),race:"dwarf"},[],"builders_guild",false,false),10);
+    assert.equal(efficiencyBonus({...resident(1),race:"dwarf"},[],"builders_guild",null,false),10);
     assert.deepEqual(["frugal","greedy","mercenary"].map(id=>wageFactor(resident(1,id))),[0.8,1.2,1.5]);
+  });
+  test("Lone Wolf scales with regular slot occupancy, including each threshold", () => {
+    const wolf = resident(1, "lone_wolf");
+    for (const [occupancy, expected] of [[0,15],[0.25,15],[0.26,10],[0.5,10],[0.51,5],[0.75,5],[0.76,0],[1,0],[null,0]]) {
+      assert.equal(efficiencyBonus(wolf, [wolf], "fishery", occupancy, false), expected);
+    }
+    const crew = [wolf, {...resident(2), away:1}, {...resident(3), role:"notable"}];
+    const site = {...fish, level:"level_1"}; // five regular slots
+    const output = people => withWorkforce([site], people, false)[0].effectiveWorkers;
+    assert.equal(output(crew), 1.15);
+    assert.equal(output([...crew, resident(4)]), 2.1);
   });
   test("building preview and day settlement agree on adjusted wages", () => {
     const stats = require("../lib/game-data.ts").BUILDING_BLUEPRINTS.fishery[fish.level];
@@ -89,7 +113,7 @@ module.exports = async function testTraits({ database, reset, snapshot, setDm, t
     database.update(citizens).set({ buildingId:"fishery" }).where(eq(citizens.id,2)).run();
     const crew = roster().filter(c => c.id<=2);
     assert.equal(foodBudget(crew,[fish]).portions.get(2),0.153);
-    assert.equal(efficiencyBonus(crew[0],crew,"fishery",false,false),10);
+    assert.equal(efficiencyBonus(crew[0],crew,"fishery",0.5,false),10);
     crew[0].away=1;
     assert.equal(foodBudget(crew,[fish]).portions.get(2),0.2);
   });
@@ -148,5 +172,43 @@ module.exports = async function testTraits({ database, reset, snapshot, setDm, t
       ["1492-01-04","1492-01-08","1492-01-15"]);
     assert.equal(start.citizens[0].traits[0].days,0);
   });
+  reset();
+  const day = "1492-01-01";
+  let id = 100;
+  while (id < 10000 && (!workplaceAccident(resident(id,"clumsy"),day,100) || workplaceAccident(resident(id,"clumsy"),day,50))) id++;
+  assert(id < 10000);
+  database.update(citizens).set({id, traits:traits("clumsy")}).where(eq(citizens.id,1)).run();
+  const original = snapshot();
+  const expected = simulateTime(original,"1492-01-03");
+  test("Clumsy accidents resolve once after work and respect partial days and absences", () => {
+    assert.equal(expected.accidents.length,1);
+    assert.equal(expected.accidents[0].date,"1492-01-02");
+    for (const percent of [0,50]) assert.equal(simulateTime(original,"1492-01-02",percent).accidents.length,0);
+    for (const changes of [{away:1},{draft:1},{status:"injured"},{traits:[]},{buildingId:null}]) {
+      const copy=structuredClone(original);
+      Object.assign(copy.citizens.find(c=>c.id===id),changes);
+      assert.equal(simulateTime(copy,"1492-01-02").accidents.length,0);
+    }
+    const first = simulateTime(original,"1492-01-02");
+    assert.deepEqual(simulateTime(first,"1492-01-03").city,expected.city);
+  });
+  setDm(true);
+  const preview = await (await time.GET(request("/?newDate=1492-01-03",{}))).json();
+  assert.deepEqual(preview.accidents,expected.accidents);
+  assert.equal(snapshot().citizens.find(c=>c.id===id).status,"healthy");
+  await expectStatus(await time.POST(request("/",{newDate:"1492-01-03"})),200);
+  test("advancing time persists injuries, releases slots and logs the accident without revealing the trait", () => {
+    const saved=snapshot();
+    const injured=saved.citizens.find(c=>c.id===id);
+    assert.equal(injured.status,"injured");
+    assert.equal(injured.buildingId,null);
+    assert.equal(saved.buildings.find(b=>b.id==="fishery").workers,0);
+    assert.equal(database.select().from(population).get().injured,2);
+    assert.equal(saved.city.food,expected.city.food);
+    const records=database.select().from(townRecords).where(eq(townRecords.type,"population")).all();
+    assert.equal(records.length,1);
+    assert(!records[0].description.includes("Clumsy"));
+  });
+  reset();
   setDm(true);
 };

@@ -538,3 +538,18 @@ body {
 @media(max-width:767px) { .password-field input { min-height:44px; } .building-notable-card { min-height:60px; padding:12px; } }
 .building-notable-name { cursor:pointer; text-align:left; text-decoration:underline; text-decoration-color:var(--civic-border); text-underline-offset:3px; }
 @media(max-width:767px) { .building-notable-name { min-height:44px; } }
+
+.quest-citizen-link {
+  font: inherit;
+  color: #694118;
+  text-decoration: underline;
+  text-decoration-color: #9c764c;
+  text-underline-offset: .16em;
+  cursor: pointer;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.quest-citizen-link:hover, .quest-citizen-link:focus-visible {
+  color: #462509;
+  text-decoration-color: currentColor;
+}

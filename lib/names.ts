@@ -242,6 +242,16 @@ export function canWork(citizen: { status: string; age: number; role: string; ra
   );
 }
 
+export function citizenLocationLabel(citizen: { status: string; away: number; buildingName: string | null; role: string; age: number; race: string }): string {
+  if (citizen.status === "dead") return "Buried at Graveyard";
+  if (citizen.away) return "Out of town";
+  if (citizen.buildingName) return `At ${citizen.buildingName}`;
+  if (citizen.role === "homemaker") return "Home";
+  if (citizen.age < 14) return "At play";
+  if (citizenTypeLabel(citizen) === "Elder") return "Retired";
+  return "Unassigned";
+}
+
 export function citizenTypeLabel(citizen: { role: string; age: number; race: string }): string {
   if (citizen.role === "notable") return "Notable";
   if (citizen.age < 14)                      return "Child";

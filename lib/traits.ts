@@ -16,10 +16,13 @@ export const RACIAL = {
 
 export const TRAITS = {
   hardworking: { name: "Hardworking", effect: "+5% work efficiency." },
+  stubborn: { name: "Stubborn", effect: "Personal production ignores both morale bonuses and penalties." },
+  clumsy: { name: "Clumsy", effect: "1% chance of injury per full workday, less on partial days." },
+  sickly: { name: "Sickly", effect: "Temple recovery chance drops by 10 percentage points." },
   lazy: { name: "Lazy", effect: "−5% work efficiency." },
   perfectionist: { name: "Perfectionist", effect: "+10% efficiency at Skilled or higher." },
   team_player: { name: "Team Player", effect: "+5% efficiency when all regular positions are filled." },
-  lone_wolf: { name: "Lone Wolf", effect: "+10% efficiency when working alone." },
+  lone_wolf: { name: "Lone Wolf", effect: "+15% efficiency up to 25% staffing, +10% up to 50%, +5% up to 75%." },
   family: { name: "Family Oriented", effect: "+10% efficiency when working with a close relative." },
   inspiring: { name: "Inspiring", effect: "Co-workers gain 3% efficiency." },
   troublemaker: { name: "Troublemaker", effect: "Co-workers lose 3% efficiency." },
@@ -84,14 +87,27 @@ export function colleagues(c: Citizen, crew: Citizen[], id: TraitId) {
 }
 
 // A stable daily roll keeps the preview, map and time advancement in agreement.
-export function luckyDay(id: number, date: string) {
+function dailyRoll(id: number, date: string) {
   let hash = id;
   for (const char of date) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
   hash = Math.imul(hash ^ (hash >>> 16), 0x45d9f3b);
-  return (hash >>> 0) % 20 === 0;
+  return hash >>> 0;
 }
 
-export function efficiencyBonus(c: Resident, crew: Resident[], building: string, full: boolean, skilled: boolean) {
+export function luckyDay(id: number, date: string) {
+  return dailyRoll(id, date) % 20 === 0;
+}
+
+export function workplaceAccident(c: Citizen, date: string, productionPercent: number) {
+  return hasTrait(c, "clumsy") && dailyRoll(c.id, "accident:" + date) % 10000 < productionPercent;
+}
+
+export function recoveryPercent(level?: string, patient?: Holder) {
+  const base = level === "level_3" ? 95 : level === "level_2" ? 80 : level === "level_1" ? 60 : 0;
+  return patient && hasTrait(patient, "sickly") ? Math.max(0, base - 10) : base;
+}
+
+export function efficiencyBonus(c: Resident, crew: Resident[], building: string, occupancy: number | null, skilled: boolean) {
   let bonus = 0;
   if (ancestry(c) === "dwarf" && building === "builders_guild") bonus += 10;
   if (ancestry(c) === "lizardfolk" && building === "fishery") bonus += 10;
@@ -100,8 +116,14 @@ export function efficiencyBonus(c: Resident, crew: Resident[], building: string,
   if (hasTrait(c, "mercenary")) bonus += 10;
   if (hasTrait(c, "gourmand")) bonus += 10;
   if (hasTrait(c, "perfectionist") && skilled) bonus += 10;
-  if (hasTrait(c, "team_player") && full) bonus += 5;
-  if (hasTrait(c, "lone_wolf") && crew.length === 1) bonus += 10;
+  if (occupancy !== null) {
+    if (hasTrait(c, "team_player") && occupancy >= 1) bonus += 5;
+    if (hasTrait(c, "lone_wolf")) {
+      if (occupancy <= 0.25) bonus += 15;
+      else if (occupancy <= 0.5) bonus += 10;
+      else if (occupancy <= 0.75) bonus += 5;
+    }
+  }
   if (hasTrait(c, "family") && crew.some(other => c.familyIds?.includes(other.id))) bonus += 10;
   if (colleagues(c, crew, "inspiring")) bonus += 3;
   if (colleagues(c, crew, "troublemaker")) bonus -= 3;

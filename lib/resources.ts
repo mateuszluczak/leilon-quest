@@ -152,11 +152,11 @@ export function calculateDailyRates(
     if (totalAssigned > 0) {
       const crew = dailyCrewTotals(b, stats);
       wages += crew.wages;
-      if (effectiveMorale < 0 && b.resilientOutput) {
-        const recover = -effectiveMorale / 200 * b.resilientOutput * fraction;
-        protectedFood += recover * Math.max(0, crew.foodPerWorker);
-        protectedMaterials += recover * Math.max(0, crew.matsPerWorker);
-      }
+      // Cancel morale on Stubborn output and half the penalty on other tieflings.
+      const exempt = (b.stubbornOutput ?? 0) + (effectiveMorale < 0 ? (b.resilientOutput ?? 0) / 2 : 0);
+      const correction = -effectiveMorale / 100 * exempt * fraction;
+      protectedFood += correction * Math.max(0, crew.foodPerWorker);
+      protectedMaterials += correction * Math.max(0, crew.matsPerWorker);
       materialsFromWorkers += output(crew.materials);
       foodFromWorkers += output(crew.food);
       totalWorkers += totalAssigned;

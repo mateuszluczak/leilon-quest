@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useCityUpdate } from "@/lib/sseClient";
 import { useIsMobile } from "@/lib/useMediaQuery";
 import type { CitizenAssignmentOptions, CitizenWithDetails } from "@/lib/types";
-import { canWork, citizenTypeLabel } from "@/lib/names";
+import { canWork, citizenLocationLabel, citizenTypeLabel } from "@/lib/names";
 import CivicFilters from "./CivicFilters";
 import { CitizenActions, CitizenPortrait, WorkLocationPicker, useWorkplace } from "./CitizenActions";
 import CivicModal from "./CivicModal";
@@ -70,16 +70,6 @@ function applyFilter(citizens: CitizenWithDetails[], filter: FilterKey): Citizen
 type SortKey = "name" | "role" | "status" | "location";
 type SortDir = "asc" | "desc";
 
-function getAssignment(citizen: CitizenWithDetails): string {
-  if (citizen.status === "dead") return citizen.buildingName ? `Buried at ${citizen.buildingName}` : "Buried";
-  if (citizen.away) return "Out of town";
-  if (citizen.buildingName) return `At ${citizen.buildingName}`;
-  if (citizen.role === "homemaker") return "Home";
-  if (citizen.age < 14) return "At play";
-  if (citizenTypeLabel(citizen) === "Elder") return "Retired";
-  return "Unassigned";
-}
-
 function sortCitizens(citizens: CitizenWithDetails[], key: SortKey, dir: SortDir, notablesFirst = true): CitizenWithDetails[] {
   return [...citizens].sort((a, b) => {
     let cmp = 0;
@@ -99,7 +89,7 @@ function sortCitizens(citizens: CitizenWithDetails[], key: SortKey, dir: SortDir
         break;
       }
       case "location":
-        cmp = getAssignment(a).localeCompare(getAssignment(b));
+        cmp = citizenLocationLabel(a).localeCompare(citizenLocationLabel(b));
         break;
     }
     return dir === "asc" ? cmp : -cmp;
@@ -221,7 +211,7 @@ function CitizenRow({ citizen, index, compact = false, locked, actionDisabledRea
     ? "rgba(139,106,32,0.05)"
     : "transparent";
 
-  const assignment = getAssignment(citizen);
+  const assignment = citizenLocationLabel(citizen);
   const portraitSize = 36;
   const actions = <CitizenActions citizen={citizen} locked={locked} disabledReason={actionDisabledReason} saving={saving} onChangeLocation={onChangeLocation} onUnassign={onUnassign} onViewProfile={onViewProfile} />;
 
@@ -397,7 +387,7 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
   const bySearch = query
     ? byFilter.filter((c) =>
         (!c.concealed && `${c.firstName} ${c.lastName}`.toLowerCase().includes(query)) ||
-        getAssignment(c).toLowerCase().includes(query) ||
+        citizenLocationLabel(c).toLowerCase().includes(query) ||
         citizenRoleLabel(c).toLowerCase().includes(query) ||
         (!c.concealed && [RACIAL[ancestry(c)].name, ...c.traits.filter(t => t.revealed).map(t => TRAITS[t.id].name)]
           .some(label => label.toLowerCase().includes(query)))

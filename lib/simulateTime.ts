@@ -2,7 +2,7 @@ import type { Building, City } from "./schema";
 import { BUILDING_BLUEPRINTS, NEXT_LEVEL, type Level } from "./game-data";
 import { addDays } from "./harptos";
 import { calculateDailyRates, computeEffectiveMorale, daysBetween } from "./resources";
-import { DISCOVERY_DAYS, foodBudget, isWorker, TRAITS, type Resident } from "./traits";
+import { DISCOVERY_DAYS, foodBudget, isWorker, workplaceAccident, TRAITS, type Resident } from "./traits";
 import { advancePracticeDay, canPractise, withWorkforce } from "./trades";
 
 export function simulateTime(initial: { city: City; buildings: Building[]; citizens: Resident[]; fallbackPopulation?: { healthy: number; injured: number } }, toDate: string, firstDayProduction = 100) {
@@ -13,6 +13,7 @@ export function simulateTime(initial: { city: City; buildings: Building[]; citiz
   const hidden = JSON.parse(city.hiddenBuildings) as string[];
   const days = Math.max(0, daysBetween(city.currentDate, toDate));
   const completed: { id: string; name: string; date: string; level: string }[] = [];
+  const accidents: { date: string; buildingId: string; name: string; concealed: boolean }[] = [];
   const discoveries: { date: string; description: string }[] = [];
   const starting = { gold: city.gold, materials: city.materials, food: city.food };
 
@@ -46,11 +47,20 @@ export function simulateTime(initial: { city: City; buildings: Building[]; citiz
       for (const citizen of citizens) {
         const crew = workers.filter(c => c.buildingId === citizen.buildingId);
         if (enabled) advancePracticeDay(citizen, buildings, hidden, crew);
-        if (!citizen.traits.some(t => !t.revealed) || (day === 0 && !firstDayProduction)) continue;
+        const production = day === 0 ? firstDayProduction : 100;
+        if (!production || !citizen.buildingId || !citizen.traits.length) continue;
         const working = citizen.role === "notable"
           ? isWorker(citizen) && buildings.some(b => b.id === citizen.buildingId && !hidden.includes(b.id) && b.level !== "ruined" && !b.upgradeEndDate)
           : canPractise(citizen, buildings, hidden);
         if (!working) continue;
+        // Resolve injuries after today's shift, before tomorrow's staffing and morale.
+        if (workplaceAccident(citizen, date, production)) {
+          accidents.push({ date: nextDate, buildingId: citizen.buildingId,
+            name: `${citizen.firstName} ${citizen.lastName}`, concealed: !!citizen.concealed });
+          citizen.status = "injured";
+          citizen.buildingId = null;
+        }
+        if (!citizen.traits.some(t => !t.revealed)) continue;
         citizen.traits = citizen.traits.map((trait, slot) => {
           if (trait.revealed) return trait;
           const days = trait.days + 1;
@@ -77,7 +87,7 @@ export function simulateTime(initial: { city: City; buildings: Building[]; citiz
   city.currentDate = toDate;
   if (days > 0 && toDate > (city.experienceThroughDate ?? "")) city.experienceThroughDate = toDate;
   return {
-    city, buildings, citizens, completed, discoveries, days, rates: initialRates,
+    city, buildings, citizens, completed, discoveries, accidents, days, rates: initialRates,
     gold: round(city.gold - starting.gold), materials: round(city.materials - starting.materials), food: round(city.food - starting.food),
   };
 }

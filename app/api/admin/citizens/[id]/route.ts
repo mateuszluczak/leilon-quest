@@ -1,3 +1,4 @@
+import { recoveryPercent } from "@/lib/traits";
 import { NextRequest, NextResponse } from "next/server";
 import { and, eq, isNotNull, or } from "drizzle-orm";
 import { db } from "@/lib/db";
@@ -204,8 +205,7 @@ export async function PATCH(
       return NextResponse.json({ error: "Citizen is not injured." }, { status: 400 });
     }
     const temple = db.select().from(buildings).where(eq(buildings.id, "temple")).get();
-    const templeLevel = (temple?.level ?? "ruined") as Level;
-    const healChance = templeLevel === "level_2" ? 0.8 : templeLevel === "level_1" ? 0.6 : 0;
+    const healChance = recoveryPercent(temple?.level, citizen) / 100;
     if (healChance === 0) {
       return NextResponse.json({ error: "The temple must be restored before treating citizens." }, { status: 400 });
     }

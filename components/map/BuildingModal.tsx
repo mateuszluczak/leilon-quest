@@ -1,5 +1,8 @@
 "use client";
 
+import QuestText from "@/components/hud/QuestText";
+import type { LinkedQuest as Quest } from "@/lib/quest-mentions";
+import { recoveryPercent } from "@/lib/traits";
 import { dailyCrewTotals } from "@/lib/resources";
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -9,7 +12,7 @@ import CitizenProfileViewer from "@/components/hud/CitizenProfileViewer";
 import CivicHeader from "@/components/hud/CivicHeader";
 import { useIsMobile } from "@/lib/useMediaQuery";
 import type { BuildingWithNpcs } from "@/lib/types";
-import type { Quest, TownRecord } from "@/lib/schema";
+import type { TownRecord } from "@/lib/schema";
 import { BUILDING_BLUEPRINTS, MARKET_RATES, NEXT_LEVEL, builderDiscount, computeUpgradeCost, computeUpgradeDays, type Level } from "@/lib/game-data";
 import { formatHarptosDate } from "@/lib/harptos";
 import { Lock, CheckCircle2, Hammer, Coins, Wrench, ChevronRight } from "lucide-react";
@@ -323,10 +326,10 @@ function DefaultContent({ building, buildersCount = 0, freeWorkers = 0, cityDate
             </span>
           </div>
           <p style={{ fontSize: "12px", color: P.ink, margin: "0 0 4px", fontWeight: 600 }}>
-            {quest.title}
+            <QuestText text={quest.title} mentions={quest.mentions?.title} />
           </p>
           <p style={{ fontSize: "11px", color: P.inkFaded, margin: 0, fontStyle: "italic", lineHeight: 1.5 }}>
-            {quest.description}
+            <QuestText text={quest.description} mentions={quest.mentions?.description} />
           </p>
         </div>
       )}
@@ -1190,13 +1193,6 @@ function TownSafety({ building }: { building: BuildingWithNpcs }) {
 }
 
 /* ─── Infirmary ──────────────────────────────────────────────── */
-const HEAL_CHANCE: Record<string, number> = {
-  ruined:  0,
-  level_1: 60,
-  level_2: 80,
-  level_3: 95,
-};
-
 function Infirmary({
   population,
   buildingLevel = "ruined",
@@ -1208,7 +1204,7 @@ function Infirmary({
     return <p style={{ fontSize: "13px", fontStyle: "italic", color: P.inkFaded }}>Population data unavailable.</p>;
   }
   const total = population.healthy + population.injured;
-  const healPct = HEAL_CHANCE[buildingLevel] ?? 0;
+  const healPct = recoveryPercent(buildingLevel);
   const deathPct = 100 - healPct;
 
   return (
@@ -1225,7 +1221,7 @@ function Infirmary({
       {/* Treatment odds */}
       <div style={{ borderRadius: "3px", border: `1px solid ${P.border}`, background: P.inset, padding: "10px 12px", marginBottom: "10px" }}>
         <p style={{ fontSize: "10px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.1em", color: P.goldDark, fontFamily: "var(--font-cinzel), serif", marginBottom: "6px" }}>
-          Treatment Odds
+          Base Treatment Odds
         </p>
         {buildingLevel === "ruined" ? (
           <p style={{ fontSize: "12px", fontStyle: "italic", color: "#8b3020", margin: 0 }}>
@@ -1335,8 +1331,8 @@ function QuestGroup({ title, quests, emptyText, dimmed }: {
                     {badge.label}
                   </span>
                   <div>
-                    <p style={{ fontSize: "12px", fontWeight: 600, color: P.ink, margin: 0 }}>{q.title}</p>
-                    {q.description && <p style={{ fontSize: "11px", color: P.inkFaded, margin: "2px 0 0" }}>{q.description}</p>}
+                    <p style={{ fontSize: "12px", fontWeight: 600, color: P.ink, margin: 0 }}><QuestText text={q.title} mentions={q.mentions?.title} /></p>
+                    {q.description && <p style={{ fontSize: "11px", color: P.inkFaded, margin: "2px 0 0" }}><QuestText text={q.description} mentions={q.mentions?.description} /></p>}
                     <p style={{ fontSize: "10px", color: `${P.inkFaded}90`, margin: "4px 0 0" }}>{formatHarptosDate(q.dateAdded)}</p>
                   </div>
                 </div>

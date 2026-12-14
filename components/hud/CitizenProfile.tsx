@@ -39,7 +39,7 @@ export default function CitizenProfile({ citizen, assignment, onRefresh, profess
     <CivicModal title={name} register="Citizen profile" closeLabel="Close citizen profile"
       subtitle={concealed ? "???" : `${citizen.race} · ${citizen.age} yrs · ${citizenRoleLabel(citizen)}`}
       className="citizen-profile-modal" onClose={onClose}
-      actions={!concealed && <CitizenActions citizen={citizen} disabledReason={disabledReason}
+      actions={!concealed && <CitizenActions citizen={citizen} locked={!!assignment?.locked} disabledReason={disabledReason}
         saving={work.savingId !== null} onChangeLocation={() => work.startEditing(citizen.id)}
         onUnassign={() => void work.assignCitizen(citizen, null)} />}
       leading={<div className="citizen-profile-portrait">

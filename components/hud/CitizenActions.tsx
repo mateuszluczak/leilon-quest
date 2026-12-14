@@ -18,7 +18,7 @@ export function useWorkplace(assignment: CitizenAssignmentOptions | null, reload
   const [editingId, setEditingId] = useState<number | null>(null);
 
   async function assignCitizen(citizen: CitizenWithDetails, buildingId: string | null) {
-    if (savingId !== null || actionDisabledReason(citizen)) return;
+    if (assignment?.locked || savingId !== null || actionDisabledReason(citizen)) return;
     setSavingId(citizen.id);
     setError(null);
     setNotice(null);
@@ -42,7 +42,6 @@ export function useWorkplace(assignment: CitizenAssignmentOptions | null, reload
   }
 
   function assignmentLock(citizen: CitizenWithDetails) {
-    if (assignment?.locked) return "The city is locked by the DM.";
     if (citizen.buildingId === "builders_guild" && assignment?.constructionName) {
       return `Builders are locked while ${assignment.constructionName} is under construction.`;
     }
@@ -70,9 +69,10 @@ export function useWorkplace(assignment: CitizenAssignmentOptions | null, reload
   return { savingId, error, notice, editingId, startEditing, closePicker: () => setEditingId(null), assignCitizen, actionDisabledReason };
 }
 
-export function CitizenActions({ citizen, disabledReason, saving, onChangeLocation, onUnassign, onViewProfile }: {
+export function CitizenActions({ citizen, disabledReason, locked, saving, onChangeLocation, onUnassign, onViewProfile }: {
   citizen: CitizenWithDetails;
   disabledReason: string | null;
+  locked: boolean;
   saving: boolean;
   onChangeLocation: () => void;
   onUnassign: () => void;
@@ -158,11 +158,11 @@ export function CitizenActions({ citizen, disabledReason, saving, onChangeLocati
       >
         <div className="citizen-actions-title">{citizen.concealed ? "???" : `${citizen.firstName} ${citizen.lastName}`}</div>
         {onViewProfile && <button type="button" role="menuitem" onClick={() => run(onViewProfile)}><ContactRound size={14} /> View profile</button>}
-        <button type="button" role="menuitem" disabled={saving || !!disabledReason} onClick={() => run(onChangeLocation)}>
+        <button type="button" role="menuitem" disabled={locked || saving || !!disabledReason} onClick={() => run(onChangeLocation)}>
           <ArrowRightLeft size={14} /> {citizen.buildingId ? "Change workplace" : "Assign workplace"}
         </button>
         {canWork(citizen) && citizen.buildingId && (
-          <button type="button" role="menuitem" disabled={saving || !!disabledReason} onClick={() => run(onUnassign)}>
+          <button type="button" role="menuitem" disabled={locked || saving || !!disabledReason} onClick={() => run(onUnassign)}>
             <Unlink size={14} /> Unassign from workplace
           </button>
         )}
@@ -233,7 +233,7 @@ export function WorkLocationPicker({ citizen, assignment, lockReason, saving, er
       <div className="citizen-location-options">
         {options.map((option) => {
           const current = citizen.buildingId === option.id;
-          const disabled = saving || !!lockReason || option.blocked || current;
+          const disabled = assignment.locked || saving || !!lockReason || option.blocked || current;
           return (
             <button
               key={option.id ?? "unassigned"}
@@ -256,7 +256,7 @@ export function WorkLocationPicker({ citizen, assignment, lockReason, saving, er
         })}
       </div>
       <footer className="civic-modal-footer" aria-live="polite" style={{ color: error ? "#8b3020" : undefined }}>
-        {error ? <span role="alert">{error}</span> : lockReason ?? (saving ? "Moving citizen…" : "Select a workplace to move this citizen immediately.")}
+        {error ? <span role="alert">{error}</span> : assignment.locked ? null : lockReason ?? (saving ? "Moving citizen…" : "Select a workplace to move this citizen immediately.")}
       </footer>
     </CivicModal>
   );

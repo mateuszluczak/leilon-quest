@@ -181,10 +181,11 @@ function SortHeader({
   );
 }
 
-function CitizenRow({ citizen, index, compact = false, actionDisabledReason, saving, onChangeLocation, onUnassign, onViewProfile }: {
+function CitizenRow({ citizen, index, compact = false, locked, actionDisabledReason, saving, onChangeLocation, onUnassign, onViewProfile }: {
   citizen: CitizenWithDetails;
   index: number;
   compact?: boolean;
+  locked: boolean;
   actionDisabledReason: string | null;
   saving: boolean;
   onChangeLocation: () => void;
@@ -221,7 +222,7 @@ function CitizenRow({ citizen, index, compact = false, actionDisabledReason, sav
 
   const assignment = getAssignment(citizen);
   const portraitSize = 36;
-  const actions = <CitizenActions citizen={citizen} disabledReason={actionDisabledReason} saving={saving} onChangeLocation={onChangeLocation} onUnassign={onUnassign} onViewProfile={onViewProfile} />;
+  const actions = <CitizenActions citizen={citizen} locked={locked} disabledReason={actionDisabledReason} saving={saving} onChangeLocation={onChangeLocation} onUnassign={onUnassign} onViewProfile={onViewProfile} />;
 
   if (compact) {
     // Mobile layout: portrait + stacked text. Name on top (truncates),
@@ -408,8 +409,7 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
           active={filter} onSelect={setFilter}
           search={search} onSearch={setSearch} placeholder="Search by name, location or role…" />
 
-        <div aria-live="polite" style={{ padding: assignment?.locked || notice || error ? "8px 16px" : 0, fontSize: 12, color: INK_MUTED }}>
-          {assignment?.locked && <div>The city is locked by the DM.</div>}
+        <div aria-live="polite" style={{ padding: notice || error ? "8px 16px" : 0, fontSize: 12, color: INK_MUTED }}>
           {notice && <div role="status" style={{ marginTop: 4 }}>{notice}</div>}
           {error && <div role="alert" style={{ marginTop: 4, color: "#8b3020" }}>{error}</div>}
         </div>
@@ -471,6 +471,7 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
                   citizen={c}
                   index={i}
                   compact={isMobile}
+                  locked={!!assignment?.locked}
                   actionDisabledReason={actionDisabledReason(c)}
                   saving={savingId !== null}
                   onChangeLocation={() => startEditing(c.id)}

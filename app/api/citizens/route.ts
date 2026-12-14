@@ -1,3 +1,5 @@
+import { roster } from "@/lib/roster";
+import { foodBudget, wageFactor } from "@/lib/traits";
 import { NextRequest, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
@@ -20,8 +22,19 @@ export async function GET() {
   const parentage = db.select().from(citizenParents).all();
   const siblings = db.select().from(citizenSiblings).all();
 
+  const cityRow = db.select().from(city).where(eq(city.id, 1)).get();
+  const hidden = JSON.parse(cityRow?.hiddenBuildings ?? "[]") as string[];
+  const active = allBuildings.filter(b => !hidden.includes(b.id) && b.level !== "ruined" && !b.upgradeEndDate);
+  const portions = foodBudget(roster(db, rawCitizens), active).portions;
+  const wages = new Map(active.map(b => [b.id, b.wagePerWorker ?? BUILDING_BLUEPRINTS[b.id]?.[b.level as Level]?.wagePerWorker ?? 0]));
   const enriched: CitizenWithDetails[] = allCitizens.map((c) => ({
     ...c,
+    traits: isDm ? c.traits : c.concealed ? [] : c.traits.filter(t => t.revealed),
+    unknownTraits: c.concealed && !isDm ? [] : c.traits.flatMap((t, slot) => t.revealed ? [] : [{ slot, days: t.days }]),
+    practiceCredits: {},
+    racialOverride: !isDm && c.concealed ? null : c.racialOverride,
+    dailyFood: !isDm && c.concealed ? 0 : portions.get(c.id) ?? 0,
+    dailyWage: canWork(c) && (!c.concealed || isDm) ? Math.round((wages.get(c.buildingId ?? "") ?? 0) * wageFactor(c) * 10000) / 10000 : 0,
     buildingName: c.buildingId ? (buildingMap.get(c.buildingId) ?? null) : null,
     spouseName: relativesFor(c.id, allCitizens, parentage, isDm, siblings).find((relative) => relative.relationship === "spouse")?.name ?? null,
     relatives: relativesFor(c.id, allCitizens, parentage, isDm, siblings),
@@ -49,8 +62,6 @@ export async function GET() {
     notables: living.filter((c) => c.role === "notable").length,
   };
 
-  const cityRow = db.select().from(city).where(eq(city.id, 1)).get();
-  const hidden = JSON.parse(cityRow?.hiddenBuildings ?? "[]") as string[];
   const concealed = JSON.parse(cityRow?.concealedBuildings ?? "[]") as string[];
   const assignment: CitizenAssignmentOptions = {
     locked: cityRow?.locked === 1,

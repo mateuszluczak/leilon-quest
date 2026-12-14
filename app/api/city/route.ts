@@ -1,6 +1,8 @@
+import { roster } from "@/lib/roster";
+import { foodBudget } from "@/lib/traits";
 import { withWorkforce } from "@/lib/trades";
 import { NextResponse } from "next/server";
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { city, buildings, citizens, population, quests } from "@/lib/schema";
 import { calculateDailyRates, computeEffectiveMorale } from "@/lib/resources";
@@ -17,7 +19,8 @@ export async function GET() {
 
   const isDm = await isDmAuthenticated();
 
-  const allBuildings = withWorkforce(db.select().from(buildings).all(), db.select().from(citizens).all(), cityRow.professionsEnabled === 1);
+  const residents = roster();
+  const allBuildings = withWorkforce(db.select().from(buildings).all(), residents, cityRow.professionsEnabled === 1, cityRow.currentDate);
   const hiddenBuildings = JSON.parse(cityRow.hiddenBuildings ?? "[]") as string[];
   const activeBuildings = allBuildings.filter((b) => !hiddenBuildings.includes(b.id));
   const allQuests = db.select().from(quests).all();
@@ -53,12 +56,7 @@ export async function GET() {
   }));
 
   // Derive population counts from citizens table — drafts don't count toward player-facing stats.
-  const allCitizens = db
-    .select()
-    .from(citizens)
-    .where(ne(citizens.status, "dead"))
-    .all()
-    .filter((c) => isDm || c.draft !== 1);
+  const allCitizens = residents.filter(c => !c.draft && c.status !== "dead");
   let healthy: number;
   let injured: number;
   let totalPop: number;
@@ -88,7 +86,7 @@ export async function GET() {
     const bp = BUILDING_BLUEPRINTS[b.id];
     return sum + (bp ? (bp[b.level as Level]?.graveCapacity ?? 0) : 0);
   }, 0);
-  const deadCount = db.select({ n: sql<number>`count(*)` }).from(citizens).where(eq(citizens.status, "dead")).get()?.n ?? 0;
+  const deadCount = residents.filter(c => !c.draft && c.status === "dead").length;
   const graveyardFull = graveCapacity > 0 && deadCount >= graveCapacity;
   const awayCount = allCitizens.filter((c) => c.away === 1).length;
   const settlers = Math.max(0, (totalPop - awayCount) - housingCapacity);
@@ -101,7 +99,7 @@ export async function GET() {
     stormActive,
   });
 
-  const baseRates = calculateDailyRates(activeBuildings, totalPop, notableCount, injured, effectiveMorale);
+  const baseRates = calculateDailyRates(activeBuildings, totalPop, notableCount, injured, effectiveMorale, 100, residents.length ? foodBudget(residents, activeBuildings).total : undefined);
   const dailyRates = {
     ...baseRates,
     working: assignedWorkers,

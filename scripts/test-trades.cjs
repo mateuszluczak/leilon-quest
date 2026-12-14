@@ -70,7 +70,7 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
 (async () => {
   test('additive migration preserves an independent production-shaped database',()=>{
     const legacy = new Database(':memory:');
-    const added = new Set(['professions_enabled','experience_through_date','construction_days','fishing_days','woodcutting_days','guard_days','construction_idle_days','fishing_idle_days','woodcutting_idle_days','guard_idle_days']);
+    const added = new Set(['traits','practice_credits','racial_override','professions_enabled','experience_through_date','construction_days','fishing_days','woodcutting_days','guard_days','construction_idle_days','fishing_idle_days','woodcutting_idle_days','guard_idle_days']);
     for (const name of ['city','citizens']) {
       const config=getTableConfig(schema[name]);
       legacy.exec(`CREATE TABLE "${config.name}" (${config.columns.filter(c=>!added.has(c.name)).map(c=>`"${c.name}" ${c.getSQLType()}${c.primary?' PRIMARY KEY':''}`).join(',')})`);
@@ -83,6 +83,9 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
     for(const statement of fs.readFileSync(path.join(root,'drizzle/migrations/0026_guards_and_family.sql'),'utf8').split('--> statement-breakpoint')) legacy.exec(statement);
     for(const statement of fs.readFileSync(path.join(root,'drizzle/migrations/0027_trade_inactivity.sql'),'utf8').split('--> statement-breakpoint')) legacy.exec(statement);
     for(const statement of fs.readFileSync(path.join(root,'drizzle/migrations/0028_explicit_siblings.sql'),'utf8').split('--> statement-breakpoint')) legacy.exec(statement);
+    legacy.exec(fs.readFileSync(path.join(root,'drizzle/migrations/0030_citizen_traits.sql'),'utf8'));
+    assert.deepEqual(legacy.prepare('SELECT traits,practice_credits,racial_override FROM citizens WHERE id=999').get(),
+      {traits:'[]',practice_credits:'{}',racial_override:null});
     assert.equal(legacy.prepare('SELECT count(*) as n FROM citizen_siblings').get().n,0);
     assert.equal(legacy.prepare('SELECT fishing_idle_days FROM citizens').get().fishing_idle_days,0);
     assert.equal(legacy.prepare('SELECT guard_days FROM citizens').get().guard_days,0);
@@ -369,7 +372,7 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
     for (const enabled of [0,1]) {
       const state=snapshot();state.city.professionsEnabled=enabled;
       const report=buildEconomySnapshot(state);
-      const expected=calculateDailyRates(withWorkforce(state.buildings,state.citizens,!!enabled),state.citizens.filter(c=>c.draft!==1&&c.status!=='dead').length,0,1,report.morale);
+      const expected=calculateDailyRates(withWorkforce(state.buildings,state.citizens,!!enabled),state.citizens.filter(c=>c.draft!==1&&c.status!=='dead').length,0,1,report.morale,100,1.45);
       for(const r of ['gold','materials','food']) {
         assert.equal(report.rates[r],expected[r]);
         const ledger=report.buildings.reduce((n,b)=>n+b.production[r],0)+report.otherActivity[r]+report.rounding[r]-(r==='food'?report.rates.foodConsumption:0);
@@ -615,6 +618,7 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
   await expectStatus(await adminMemories.POST(request('/',{content:'Hidden until published.'}),context(draft.id)),200);
   database.delete(citizens).where(eq(citizens.id,draft.id)).run();
   assert.equal(database.select().from(schema.citizenMemories).all().length,0);
-  console.log(`Passed ${checks} trade, skill decay, guard duty, family, admin permission, profile, economy, resource history and MCP checks.`);
+  await require('./test-traits.cjs')({database,reset,snapshot,setDm: value=>{dm=value;},test,request,expectStatus});
+  console.log(`Passed ${checks} trait, trade, skill decay, guard duty, family, admin permission, profile, economy, resource history and MCP checks.`);
   sql.close();
 })().catch(error=>{console.error(error);process.exitCode=1;});

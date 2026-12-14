@@ -19,6 +19,7 @@ const TYPE_META: Record<string, { icon: LucideIcon; label: string }> = {
   stash:        { icon: Archive, label: "Stash" },
   npc:          { icon: User, label: "NPC" },
   dm_note:      { icon: PenLine, label: "DM Note" },
+  trait:        { icon: User, label: "Traits" },
   experience:   { icon: GraduationCap, label: "Experience" },
   relationships: { icon: Network, label: "Relationships" },
 };

@@ -37,7 +37,7 @@ export type LevelStats = {
 };
 
 /**
- * How many citizens one food unit feeds per day.
+ * Legacy fallback for towns without individual citizen records.
  * foodConsumption = ceil(population / FOOD_PER_POPULATION)
  */
 export const FOOD_PER_POPULATION = 5;

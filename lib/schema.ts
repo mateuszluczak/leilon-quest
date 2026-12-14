@@ -1,3 +1,5 @@
+import type { Race } from "./names";
+import type { CitizenTrait } from "./traits";
 import { index, integer, primaryKey, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 // Single-row table representing the city's global state
@@ -101,6 +103,9 @@ export const citizens = sqliteTable("citizens", {
   spouseId: integer("spouse_id"),                       // self-reference FK (SQLite doesn't enforce)
   npcId: integer("npc_id"),                            // legacy: links to old npcs table
   notes: text("notes"),
+  racialOverride: text("racial_override").$type<Race>(),
+  traits: text("traits", { mode: "json" }).$type<CitizenTrait[]>().notNull().default([]),
+  practiceCredits: text("practice_credits", { mode: "json" }).$type<Record<string, number>>().notNull().default({}),
   constructionDays: integer("construction_days").notNull().default(0),
   fishingDays: integer("fishing_days").notNull().default(0),
   woodcuttingDays: integer("woodcutting_days").notNull().default(0),

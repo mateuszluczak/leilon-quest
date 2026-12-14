@@ -1,6 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import CitizenTraitsEditor from "./CitizenTraitsEditor";
+import { ancestry, RACIAL, TRAITS } from "@/lib/traits";
+import type { Citizen } from "@/lib/schema";
 import CitizenMemoriesEditor from "./CitizenMemoriesEditor";
 import CitizenRelationshipsEditor from "./CitizenRelationshipsEditor";
 import CitizenExperienceEditor from "./CitizenExperienceEditor";
@@ -12,7 +15,7 @@ import type { BuildingWithNpcs } from "@/lib/types";
 
 // ── Types ──────────────────────────────────────────────────────────
 
-interface CitizenRow extends Experience {
+interface CitizenRow extends Experience, Pick<Citizen, "traits" | "racialOverride"> {
   id: number;
   firstName: string;
   lastName: string;
@@ -294,7 +297,7 @@ export default function CitizensManager({ buildings, cityDate: _cityDate, onActi
     .filter((c) => {
       if (search.trim()) {
         const q = search.toLowerCase();
-        if (!`${c.firstName} ${c.lastName}`.toLowerCase().includes(q)) return false;
+        if (![`${c.firstName} ${c.lastName}`, RACIAL[ancestry(c)].name, ...c.traits.map(t => TRAITS[t.id].name)].some(v => v.toLowerCase().includes(q))) return false;
       }
       if (locationFilter === "unassigned" && c.buildingId !== null) return false;
       if (locationFilter && locationFilter !== "unassigned" && c.buildingId !== locationFilter) return false;
@@ -351,7 +354,7 @@ export default function CitizensManager({ buildings, cityDate: _cityDate, onActi
         <div className="flex flex-wrap gap-2 items-center">
           <input
             type="text"
-            placeholder="Search by name…"
+            placeholder="Search by name or trait…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="rounded-lg border border-stone-700/60 bg-stone-800/60 px-3 py-2 text-sm text-stone-100 placeholder-stone-600 focus:border-amber-600/60 focus:outline-none w-56"
@@ -433,6 +436,7 @@ function CitizenRowCard({
   const [assignTarget, setAssignTarget] = useState<string>("");
   const [editing, setEditing] = useState(false);
   const [editingExperience, setEditingExperience] = useState(false);
+  const [editingTraits, setEditingTraits] = useState(false);
   const [editingMemories, setEditingMemories] = useState(false);
   const [editingFamily, setEditingFamily] = useState(false);
   const [editForm, setEditForm] = useState({
@@ -831,6 +835,8 @@ function CitizenRowCard({
         {!isNotable && <button type="button" className="mr-4 text-xs text-amber-500 hover:text-amber-300" onClick={() => setEditingExperience((prev) => !prev)}>{editingExperience ? "Hide experience" : "Trades & experience"}</button>}
         <button type="button" className="text-xs text-amber-500 hover:text-amber-300" onClick={() => setEditingFamily((previous) => !previous)}>{editingFamily ? "Hide relationships" : "Family relationships"}</button>
         <button type="button" className="ml-4 text-xs text-amber-500 hover:text-amber-300" onClick={() => setEditingMemories(!editingMemories)}>{editingMemories ? "Hide memories" : "Memories"}</button>
+        <button type="button" className="ml-4 text-xs text-amber-500 hover:text-amber-300" onClick={() => setEditingTraits(!editingTraits)}>{editingTraits ? "Hide traits" : `Traits (${citizen.traits.length}/3)`}</button>
+        {editingTraits && <CitizenTraitsEditor citizen={citizen} onSaved={onRefresh} onClose={() => setEditingTraits(false)} />}
         {editingMemories && <CitizenMemoriesEditor citizenId={citizen.id} />}
         {editingFamily && <CitizenRelationshipsEditor citizenId={citizen.id} onSaved={onRefresh} onCancel={() => setEditingFamily(false)} />}
         {!isNotable && editingExperience && <CitizenExperienceEditor citizen={citizen} onSaved={onRefresh} onCancel={() => setEditingExperience(false)} />}

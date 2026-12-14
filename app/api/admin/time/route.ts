@@ -1,3 +1,4 @@
+import { roster } from "@/lib/roster";
 import { NextRequest, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
@@ -30,7 +31,7 @@ export async function GET(req: NextRequest) {
   const cityRow = db.select().from(city).where(eq(city.id, 1)).get();
   if (!cityRow) return NextResponse.json({ error: "City not initialised" }, { status: 409 });
   const preview = simulateTime({
-    city: cityRow, buildings: db.select().from(buildings).all(), citizens: db.select().from(citizens).all(),
+    city: cityRow, buildings: db.select().from(buildings).all(), citizens: roster(),
     fallbackPopulation: db.select().from(population).where(eq(population.id, 1)).get(),
   }, newDate, firstDayProduction);
   return NextResponse.json({ newDate, firstDayProduction, days: preview.days, gold: preview.gold, materials: preview.materials, food: preview.food, rates: preview.rates });
@@ -44,7 +45,7 @@ export async function POST(req: NextRequest) {
   const result = db.transaction((tx) => {
     const cityRow = tx.select().from(city).where(eq(city.id, 1)).get();
     if (!cityRow || (!force && newDate <= cityRow.currentDate)) return null;
-    const originalCitizens = tx.select().from(citizens).all();
+    const originalCitizens = roster(tx);
     const simulated = simulateTime({
       city: cityRow, buildings: tx.select().from(buildings).all(), citizens: originalCitizens,
       fallbackPopulation: tx.select().from(population).where(eq(population.id, 1)).get(),
@@ -58,6 +59,7 @@ export async function POST(req: NextRequest) {
     const productionNote = simulated.days && firstDayProduction < 100
       ? ` (production on ${formatHarptosDate(cityRow.currentDate)}: ${firstDayProduction}%)` : "";
     record(newDate, "time_advance", `Time advanced ${simulated.days} days to ${formatHarptosDate(newDate)}${productionNote}. Net: ${fmt(simulated.gold)} gold, ${fmt(simulated.materials)} materials, ${fmt(simulated.food)} food.`);
+    for (const discovery of simulated.discoveries) record(discovery.date, "trait", discovery.description);
     for (const completion of simulated.completed) {
       const building = simulated.buildings.find((b) => b.id === completion.id)!;
       tx.update(buildings).set(building).where(eq(buildings.id, building.id)).run();
@@ -65,8 +67,8 @@ export async function POST(req: NextRequest) {
     }
     for (const citizen of simulated.citizens) {
       const before = originalCitizens.find((c) => c.id === citizen.id)!;
-      if (!TRADES.some((trade) => citizen[trade.field] !== before[trade.field] || citizen[trade.idleField] !== before[trade.idleField])) continue;
-      tx.update(citizens).set(trainingStateOf(citizen)).where(eq(citizens.id, citizen.id)).run();
+      if (citizen.traits === before.traits && citizen.practiceCredits === before.practiceCredits && !TRADES.some((trade) => citizen[trade.field] !== before[trade.field] || citizen[trade.idleField] !== before[trade.idleField])) continue;
+      tx.update(citizens).set({ ...trainingStateOf(citizen), traits: citizen.traits, practiceCredits: citizen.practiceCredits }).where(eq(citizens.id, citizen.id)).run();
       for (const trade of TRADES) {
         const level = tradeLevel(citizen[trade.field]);
         if (level.name !== tradeLevel(before[trade.field]).name) record(newDate, "experience", `${citizen.firstName} ${citizen.lastName} is now ${level.name} in ${trade.name} (${citizen[trade.field]} days).`);

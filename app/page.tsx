@@ -1,8 +1,10 @@
+import { roster } from "@/lib/roster";
+import { foodBudget } from "@/lib/traits";
 import { withWorkforce } from "@/lib/trades";
 import { redirect } from "next/navigation";
-import { eq, ne, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { buildings, citizens, city, population, quests } from "@/lib/schema";
+import { buildings, city, population, quests } from "@/lib/schema";
 import type { CitySnapshot } from "@/lib/types";
 import { calculateDailyRates, computeEffectiveMorale } from "@/lib/resources";
 import { BUILDING_BLUEPRINTS, type Level } from "@/lib/game-data";
@@ -30,16 +32,12 @@ export default async function PlayerPage() {
     );
   }
 
-  const allBuildings = withWorkforce(db.select().from(buildings).all(), db.select().from(citizens).all(), cityRow.professionsEnabled === 1);
+  const residents = roster();
+  const allBuildings = withWorkforce(db.select().from(buildings).all(), residents, cityRow.professionsEnabled === 1, cityRow.currentDate);
   const hiddenBuildings = JSON.parse(cityRow.hiddenBuildings ?? "[]") as string[];
   const activeBuildings = allBuildings.filter((b) => !hiddenBuildings.includes(b.id));
   const allQuests = db.select().from(quests).all();
-  const allLivingCitizens = db
-    .select()
-    .from(citizens)
-    .where(ne(citizens.status, "dead"))
-    .all()
-    .filter((c) => c.draft !== 1);
+  const allLivingCitizens = residents.filter(c => !c.draft && c.status !== "dead");
 
   const livingNotables = allLivingCitizens.filter((c) => c.role === "notable");
   const notablesByBuilding = new Map<string, { id: number; name: string; npcRole: string | null; description: string | null; portrait: string | null; concealed: number }[]>();
@@ -89,7 +87,7 @@ export default async function PlayerPage() {
     const bp = BUILDING_BLUEPRINTS[b.id];
     return sum + (bp ? (bp[b.level as Level]?.graveCapacity ?? 0) : 0);
   }, 0);
-  const deadCount = db.select({ n: sql<number>`count(*)` }).from(citizens).where(eq(citizens.status, "dead")).get()?.n ?? 0;
+  const deadCount = residents.filter(c => !c.draft && c.status === "dead").length;
   const graveyardFull = graveCapacity > 0 && deadCount >= graveCapacity;
   const awayCount = allLivingCitizens.filter((c) => c.away === 1).length;
   const settlers = Math.max(0, (totalPop - awayCount) - housingCapacity);
@@ -107,7 +105,7 @@ export default async function PlayerPage() {
     buildings: buildingsWithNpcs,
     population: { healthy, injured },
     dailyRates: (() => {
-      const base = calculateDailyRates(activeBuildings, totalPop, notableCount, injured, effectiveMorale);
+      const base = calculateDailyRates(activeBuildings, totalPop, notableCount, injured, effectiveMorale, 100, residents.length ? foodBudget(residents, activeBuildings).total : undefined);
       return { ...base, working: assignedWorkers, freePopulation: Math.max(0, workable - assignedWorkers) };
     })(),
     housing: { capacity: housingCapacity, settlers, graveCapacity, graveyardFull },

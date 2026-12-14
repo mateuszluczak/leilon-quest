@@ -5,7 +5,6 @@ import type { City } from "@/lib/schema";
 import type { DailyRates } from "@/lib/types";
 import styles from "./CityHeader.module.css";
 import { formatHarptosDate } from "@/lib/harptos";
-import { FOOD_PER_POPULATION } from "@/lib/game-data";
 import { Coins, Hammer, Heart, Home, Users, Wheat } from "lucide-react";
 
 interface ResourceBarProps {
@@ -128,7 +127,7 @@ function GoldTooltip({ rates }: { rates: DailyRates }) {
 
 function MaterialsTooltip({ rates }: { rates: DailyRates }) {
   const grossPre = rates.materialsFromBuildings + rates.materialsFromWorkers;
-  const moraleDelta = grossPre * (rates.moraleMultiplier - 1);
+  const moraleDelta = rates.materials - grossPre;
   const hasMorale = Math.abs(moraleDelta) > 0.05;
   return (
     <TooltipPanel title="Materials" desc="Building supplies for construction and repairs.">
@@ -154,12 +153,12 @@ function MaterialsTooltip({ rates }: { rates: DailyRates }) {
 
 function FoodTooltip({ rates, population }: { rates: DailyRates; population: number }) {
   const grossPre = rates.foodFromBuildings + rates.foodFromWorkers;
-  const moraleDelta = grossPre * (rates.moraleMultiplier - 1);
+  const moraleDelta = rates.food + rates.foodConsumption - grossPre;
   const hasMorale = Math.abs(moraleDelta) > 0.05;
   return (
     <TooltipPanel
       title="Food"
-      desc={`1 food feeds ${FOOD_PER_POPULATION} citizens per day.`}
+      desc="Portions depend on race, age and traits. Absent residents eat no town food."
     >
       {rates.foodFromBuildings !== 0 && (
         <TooltipRow

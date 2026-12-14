@@ -1,5 +1,7 @@
 "use client";
 
+import { dailyCrewTotals } from "@/lib/resources";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useCityUpdate, usePortraitUrl } from "@/lib/sseClient";
 import CivicFilter from "@/components/hud/CivicFilter";
@@ -433,13 +435,7 @@ function WorkerSection({
     setSaving(false);
   }, [building.id, stats.workersMax]);
 
-  const effectiveWage = building.wagePerWorker ?? stats.wagePerWorker;
-  const effectiveFoodW = building.foodPerWorker ?? stats.foodPerWorker;
-  const effectiveMatsW = building.matsPerWorker ?? stats.matsPerWorker;
-  const totalProducing = (building.effectiveWorkers ?? workers) + notableWorkers;
-  const dailyFood = totalProducing * effectiveFoodW;
-  const dailyMats = totalProducing * effectiveMatsW;
-  const dailyWage = workers * effectiveWage;
+  const crew = dailyCrewTotals(building, stats);
 
   return (
     <div style={{
@@ -508,16 +504,16 @@ function WorkerSection({
 
       {/* Production and wages */}
       <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
-        {effectiveFoodW > 0 && (
-          <ParchStat label="Food" value={productionPerDay(dailyFood)} color={totalProducing > 0 ? "#8b4a18" : P.inkFaded} />
+        {crew.foodPerWorker > 0 && (
+          <ParchStat label="Food" value={productionPerDay(crew.food)} color={crew.output > 0 ? "#8b4a18" : P.inkFaded} />
         )}
-        {effectiveMatsW > 0 && (
-          <ParchStat label="Materials" value={productionPerDay(dailyMats)} color={totalProducing > 0 ? "#3a6a7a" : P.inkFaded} />
+        {crew.matsPerWorker > 0 && (
+          <ParchStat label="Materials" value={productionPerDay(crew.materials)} color={crew.output > 0 ? "#3a6a7a" : P.inkFaded} />
         )}
-        {effectiveWage > 0 && (
-          <ParchStat label="Wages" value={productionPerDay(-dailyWage)} color={workers > 0 ? "#8b3020" : P.inkFaded} />
+        {crew.wagePerWorker > 0 && (
+          <ParchStat label="Wages" value={productionPerDay(-crew.wages)} color={workers > 0 ? "#8b3020" : P.inkFaded} />
         )}
-        {totalProducing === 0 && (
+        {crew.output === 0 && (
           <p style={{ width: "100%", fontSize: "11px", fontStyle: "italic", color: P.inkFaded, margin: 0 }}>
             {building.id === "barracks"
               ? "Post guards to improve town safety."

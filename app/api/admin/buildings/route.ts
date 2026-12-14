@@ -1,3 +1,4 @@
+import { roster } from "@/lib/roster";
 import { withWorkforce } from "@/lib/trades";
 import { NextRequest, NextResponse } from "next/server";
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
@@ -237,7 +238,7 @@ export async function PATCH(req: NextRequest) {
       : null;
     const hiddenBuildings = JSON.parse(cityRow.hiddenBuildings) as string[];
     const buildersCount = buildersGuild && buildersGuild.level !== "ruined" && !buildersGuild.upgradeEndDate && !hiddenBuildings.includes("builders_guild")
-      ? withWorkforce([buildersGuild], db.select().from(citizens).all(), cityRow.professionsEnabled === 1)[0].effectiveWorkers
+      ? withWorkforce([buildersGuild], roster(), cityRow.professionsEnabled === 1)[0].effectiveWorkers
       : 0;
     const cost = buildingId !== "builders_guild"
       ? computeUpgradeCost(baseCost, buildersCount)

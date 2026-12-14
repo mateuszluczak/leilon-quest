@@ -10,6 +10,7 @@ import { CitizenActions, CitizenPortrait, WorkLocationPicker, useWorkplace } fro
 import CivicModal from "./CivicModal";
 import CitizenProfile from "./CitizenProfile";
 import CitizenStatusBadge from "./CitizenStatusBadge";
+import { ancestry, RACIAL, TRAITS } from "@/lib/traits";
 import { citizenRoleLabel } from "@/lib/trades";
 
 
@@ -397,7 +398,9 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
     ? byFilter.filter((c) =>
         (!c.concealed && `${c.firstName} ${c.lastName}`.toLowerCase().includes(query)) ||
         getAssignment(c).toLowerCase().includes(query) ||
-        citizenRoleLabel(c).toLowerCase().includes(query)
+        citizenRoleLabel(c).toLowerCase().includes(query) ||
+        (!c.concealed && [RACIAL[ancestry(c)].name, ...c.traits.filter(t => t.revealed).map(t => TRAITS[t.id].name)]
+          .some(label => label.toLowerCase().includes(query)))
       )
     : byFilter;
   const visible = sortCitizens(bySearch, sortKey, sortDir, !isMobile);
@@ -407,7 +410,7 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
         <CivicFilters<FilterKey> subject="citizens"
           options={FILTERS.map((option) => ({ ...option, count: stats?.[option.key] }))}
           active={filter} onSelect={setFilter}
-          search={search} onSearch={setSearch} placeholder="Search by name, location or role…" />
+          search={search} onSearch={setSearch} placeholder="Name, location, role or trait…" />
 
         <div aria-live="polite" style={{ padding: notice || error ? "8px 16px" : 0, fontSize: 12, color: INK_MUTED }}>
           {notice && <div role="status" style={{ marginTop: 4 }}>{notice}</div>}

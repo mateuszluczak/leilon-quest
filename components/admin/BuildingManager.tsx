@@ -1,5 +1,7 @@
 "use client";
 
+import { dailyCrewTotals } from "@/lib/resources";
+
 import { useEffect, useState } from "react";
 import { Lock, CheckCircle2, Wrench } from "lucide-react";
 import type { BuildingWithNpcs, UpgradeQuest } from "@/lib/types";
@@ -239,23 +241,21 @@ function BuildingCard({
         </div>
         {/* Current production */}
         {(() => {
-          const effectiveWage = building.wagePerWorker ?? bp[currentLevel].wagePerWorker;
-          const effectiveFood = building.foodPerWorker ?? bp[currentLevel].foodPerWorker;
-          const effectiveMats = building.matsPerWorker ?? bp[currentLevel].matsPerWorker;
+          const { output, food, materials, wages } = dailyCrewTotals(building, bp[currentLevel]);
           const hasWorkerProd = bp[currentLevel].workersMax > 0;
           return (
             <div className="text-right text-xs text-stone-500 space-y-0.5">
               {building.goldPerDay !== 0 && <div className={building.goldPerDay > 0 ? "text-amber-400" : "text-red-400"}>{building.goldPerDay > 0 ? "+" : ""}{building.goldPerDay} gold/day</div>}
               {building.matsPerDay !== 0 && <div className={building.matsPerDay > 0 ? "text-sky-400" : "text-red-400"}>{building.matsPerDay > 0 ? "+" : ""}{building.matsPerDay} mats/day</div>}
               {building.foodPerDay !== 0 && <div className={building.foodPerDay > 0 ? "text-orange-400" : "text-red-400"}>{building.foodPerDay > 0 ? "+" : ""}{building.foodPerDay} food/day</div>}
-              {hasWorkerProd && building.workers > 0 && (
+              {hasWorkerProd && output > 0 && (
                 <>
-                  {effectiveFood > 0 && <div className="text-orange-400">+{building.workers * effectiveFood} food/day ({building.workers}w)</div>}
-                  {effectiveMats > 0 && <div className="text-sky-400">+{building.workers * effectiveMats} mats/day ({building.workers}w)</div>}
-                  <div className="text-red-400/70">−{building.workers * effectiveWage} gold wages</div>
+                  {food > 0 && <div className="text-orange-400">+{food.toFixed(1)} food/day ({building.workers}w)</div>}
+                  {materials > 0 && <div className="text-sky-400">+{materials.toFixed(1)} mats/day ({building.workers}w)</div>}
+                  <div className="text-red-400/70">−{wages.toFixed(1)} gold wages</div>
                 </>
               )}
-              {hasWorkerProd && building.workers === 0 && (
+              {hasWorkerProd && output === 0 && (
                 <div className="text-stone-600 italic">No workers assigned</div>
               )}
               {building.goldPerDay === 0 && building.matsPerDay === 0 && building.foodPerDay === 0 && !hasWorkerProd && (
@@ -483,11 +483,12 @@ function WorkerEditor({
     setSaving(false);
   }
 
-  const dailyProd = workers > 0
+  const { output, food, materials, wages } = dailyCrewTotals(building, stats);
+  const dailyProd = output > 0 || wages > 0
     ? [
-        stats.foodPerWorker > 0 && `+${workers * stats.foodPerWorker} food/day`,
-        stats.matsPerWorker > 0 && `+${workers * stats.matsPerWorker} mats/day`,
-        stats.wagePerWorker > 0 && `-${workers * stats.wagePerWorker} gold/day wages`,
+        food > 0 && `+${food.toFixed(1)} food/day`,
+        materials > 0 && `+${materials.toFixed(1)} mats/day`,
+        wages > 0 && `-${wages.toFixed(1)} gold/day wages`,
       ].filter(Boolean).join(", ")
     : "No production";
 
@@ -595,7 +596,7 @@ function ResourceEditor({
                 </p>
               )}
               <div className="flex gap-2 items-end flex-wrap">
-                <RealInput label="Wage (gold)" value={wage} onChange={setWage} />
+                <RealInput label="Base wage (gold)" value={wage} onChange={setWage} />
                 <RealInput label="Food/worker" value={foodW} onChange={setFoodW} />
                 <RealInput label="Mats/worker" value={matsW} onChange={setMatsW} />
               </div>

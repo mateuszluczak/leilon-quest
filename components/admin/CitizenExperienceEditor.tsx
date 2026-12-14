@@ -35,7 +35,7 @@ export default function CitizenExperienceEditor({ citizen, onSaved, onCancel, pa
   return (
     <form onSubmit={save} className={`citizen-experience-editor ${parchment ? "is-parchment" : "is-admin"}`}>
       <h3>DM · Edit experience</h3>
-      <p>Set each trade independently. Every 7 consecutive days without practice costs 1 experience day while trades are enabled. Editing a trade resets its inactivity counter.</p>
+      <p>Set each trade independently. Skills decay after 7 idle days by default. Race and traits can change this interval. Editing a trade resets its inactivity and fractional progress.</p>
       <div className="citizen-experience-fields">
         {TRADES.map((trade) => (
           <div key={trade.id}>

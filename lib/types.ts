@@ -1,4 +1,4 @@
-import type { Building, Citizen, City, Population } from "./schema";
+import type { Citizen, City, Population } from "./schema";
 import type { DailyRates } from "./resources";
 
 export type { DailyRates };
@@ -15,9 +15,7 @@ export type NotableCitizen = {
   concealed: number;
 };
 
-export type BuildingWithNpcs = Building & {
-  effectiveWorkers?: number;
-  tradeEfficiencyEnabled?: boolean;
+export type BuildingWithNpcs = import("./trades").WorkforceBuilding & {
   notables: NotableCitizen[];
   upgradeQuest: UpgradeQuest | null;
 };
@@ -40,6 +38,9 @@ export type CitySnapshot = {
 };
 
 export type CitizenWithDetails = Citizen & {
+  unknownTraits: { slot: number; days: number }[];
+  dailyFood: number;
+  dailyWage: number;
   buildingName: string | null;
   spouseName: string | null;
   relatives: CitizenRelative[];

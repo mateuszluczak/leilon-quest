@@ -1,3 +1,4 @@
+import { foodBudget, TRAITS } from "./traits";
 import type { Building, Citizen, City } from "./schema";
 import { BUILDING_BLUEPRINTS, builderDiscount, type Level } from "./game-data";
 import { calculateDailyRates, computeEffectiveMorale, type DailyRates } from "./resources";
@@ -14,6 +15,7 @@ export type EconomyWorker = {
   level: string | null;
   proficiency: number | null;
   strongerTrade: string | null;
+  traits: string[];
 };
 export type EconomyBuilding = {
   id: string;
@@ -42,6 +44,7 @@ export type EconomySnapshot = {
   history?: import("./resource-history").ResourceHistory;
   stock: Record<Resource, number>;
   rates: DailyRates;
+  foodGroups: ReturnType<typeof foodBudget>["groups"];
   professionsEnabled: boolean;
   morale: number;
   freeWorkers: number;
@@ -64,18 +67,19 @@ export function buildEconomySnapshot(input: {
   const enabled = city.professionsEnabled === 1;
   const hidden = JSON.parse(city.hiddenBuildings) as string[];
   const concealed = JSON.parse(city.concealedBuildings) as string[];
-  const active = withWorkforce(input.buildings.filter((b) => !hidden.includes(b.id)), citizens, enabled);
-  const population = citizens.filter((c) => c.status !== "dead" && (input.isDm || c.draft !== 1));
+  const active = withWorkforce(input.buildings.filter((b) => !hidden.includes(b.id)), citizens, enabled, city.currentDate);
+  const population = citizens.filter((c) => c.status !== "dead" && c.draft !== 1);
   const total = population.length || (input.fallbackPopulation?.healthy ?? 0) + (input.fallbackPopulation?.injured ?? 0);
   const injured = population.length ? population.filter((c) => c.status === "injured").length : input.fallbackPopulation?.injured ?? 0;
   const housing = active.reduce((sum, b) => sum + (BUILDING_BLUEPRINTS[b.id]?.[b.level as Level]?.housingCapacity ?? 0), 0);
   const graves = active.reduce((sum, b) => sum + (BUILDING_BLUEPRINTS[b.id]?.[b.level as Level]?.graveCapacity ?? 0), 0);
-  const deceased = citizens.filter((c) => c.status === "dead").length;
+  const deceased = citizens.filter((c) => c.status === "dead" && !c.draft).length;
   const present = total - population.filter((c) => c.away === 1).length;
   const morale = computeEffectiveMorale(city.morale, graves > 0 && deceased >= graves, present > housing, {
     buildings: active, injuredCount: injured, gold: city.gold, food: city.food, stormActive: city.stormActive === 1,
   });
-  const rates = calculateDailyRates(active, total, population.filter((c) => c.role === "notable" && c.status === "healthy").length, injured, morale);
+  const food = foodBudget(citizens, active);
+  const rates = calculateDailyRates(active, total, population.filter((c) => c.role === "notable" && c.status === "healthy").length, injured, morale, 100, citizens.length ? food.total : undefined);
   rates.working = population.filter((c) => c.buildingId !== null && canWork(c)).length;
   rates.freePopulation = Math.max(0, population.filter(canWork).length - rates.working);
   const published = citizens.filter((c) => c.draft !== 1 && c.status !== "dead");
@@ -110,6 +114,7 @@ export function buildEconomySnapshot(input: {
         id: privateIdentity ? null : c.id,
         name: privateIdentity ? "???" : `${c.firstName} ${c.lastName}`,
         notable, working,
+        traits: privateIdentity ? [] : c.traits.filter(t => t.revealed).map(t => TRAITS[t.id].name),
         reason: working ? null : c.away ? "Away" : c.status === "injured" ? "Injured" : "Cannot work",
         level: level?.name ?? null,
         proficiency: level ? Math.round(level.efficiency * 100) : null,
@@ -158,7 +163,7 @@ export function buildEconomySnapshot(input: {
     rounding[resource] = round(rates[resource] - sum);
   }
   return {
-    date: city.currentDate, stock: { gold: city.gold, materials: city.materials, food: city.food }, rates,
+    foodGroups: food.groups, date: city.currentDate, stock: { gold: city.gold, materials: city.materials, food: city.food }, rates,
     professionsEnabled: enabled, morale, freeWorkers: rates.freePopulation,
     buildings: rows, otherActivity, rounding,
   };

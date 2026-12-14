@@ -68,10 +68,21 @@ export default function EconomyOverlay({ onClose }: { onClose: () => void }) {
             </section>;
           })}</div>
           <div className="economy-context"><span>Wages <b>{number(data.rates.wages)} gold / day</b></span><span>Food consumption <b>{number(data.rates.foodConsumption)} / day</b></span><span>Morale <b>{signed(data.morale)}% production</b></span><span><Users size={13} /> <b>{data.freeWorkers}</b> available workers · <b>{vacancies}</b> open positions</span></div>
+          <details className="economy-forecast-disclosure">
+            <summary>Food consumption · daily portions</summary>
+            <div className="economy-context">
+              <span>Adults <b>{number(data.foodGroups.Citizen)}</b></span>
+              <span>Children <b>{number(data.foodGroups.Child)}</b></span>
+              <span>Elders <b>{number(data.foodGroups.Elder)}</b></span>
+              <span>Personal traits <b>{signed(data.rates.foodConsumption - data.foodGroups.Citizen - data.foodGroups.Child - data.foodGroups.Elder)}</b></span>
+              <span>Total <b>{number(data.rates.foodConsumption)}</b></span>
+            </div>
+            <p className="economy-note">Race sets the base ration. Children eat half, elders eat three quarters. Residents out of town use no supplies.</p>
+          </details>
           {data.history && <button type="button" className="economy-history-jump" onClick={() => historyRef.current?.scrollIntoView({ block: "start", behavior: "smooth" })}>View resource history ↓</button>}
           {!data.professionsEnabled && <p className="economy-note">Trade bonuses and experience progression are inactive. Production uses the current base rates; skill levels below show each resident’s training.</p>}
           <details className="economy-forecast-disclosure" open={!isMobile}><summary>Reserve outlook · 7 / 30 days</summary><section className="economy-forecast">
-            <div><h3>Reserve outlook</h3><p>Estimate with unchanged staffing, morale and rates. Projects, spending and skill changes are excluded.</p></div>
+            <div><h3>Reserve outlook</h3><p>Estimate with unchanged staffing, morale and rates. Projects, spending, skill changes and future luck rolls are excluded.</p></div>
             <div className="economy-horizon" aria-label="Forecast period">{[7, 30].map((days) => <CivicFilter key={days} active={horizon === days} onClick={() => setHorizon(days)}>{days} days</CivicFilter>)}</div>
             <div className="economy-projection">{RESOURCES.map((r) => <span key={r}>{r}<b className={data.stock[r] + data.rates[r] * horizon < 0 ? "economy-negative" : ""}>{number(data.stock[r] + data.rates[r] * horizon)}</b></span>)}</div>
           </section></details>
@@ -114,7 +125,7 @@ function BuildingRow({ building: b, expanded, enabled, onToggle, onCitizen }: { 
   </article>;
 }
 function Worker({ worker: w, onCitizen }: { worker: EconomyWorker; onCitizen: (id: number) => void }) {
-  return <div className="economy-worker"><div>{w.id !== null ? <button type="button" onClick={() => onCitizen(w.id!)}>{w.name}</button> : <span>{w.name}</span>}{w.strongerTrade && <small>Stronger training: {w.strongerTrade}</small>}</div><span className={!w.working ? "economy-negative" : ""}>{!w.working ? w.reason : w.notable ? "Notable · base output" : `${w.level ?? "Worker"}${w.proficiency !== null ? ` · ${w.proficiency}%` : ""}`}</span></div>;
+  return <div className="economy-worker"><div>{w.id !== null ? <button type="button" onClick={() => onCitizen(w.id!)}>{w.name}</button> : <span>{w.name}</span>}{w.traits.length > 0 && <small>{w.traits.join(" · ")}</small>}{w.strongerTrade && <small>Stronger training: {w.strongerTrade}</small>}</div><span className={!w.working ? "economy-negative" : ""}>{!w.working ? w.reason : w.notable ? "Notable · no wages" : `${w.level ?? "Worker"}${w.proficiency !== null ? ` · ${w.proficiency}%` : ""}`}</span></div>;
 }
 function LedgerLine({ label, values, total }: { label: string; values: Record<Resource, number>; total?: boolean }) {
   return <div className={`economy-ledger-line ${total ? "is-total" : ""}`}><span>{label}</span>{RESOURCES.map((r) => <span key={r} className={values[r] < 0 ? "economy-negative" : ""}><small>{r}</small>{signed(values[r])}</span>)}</div>;

@@ -1,14 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { Axe, Fish, Hammer, Shield, Heart, Users } from "lucide-react";
+import { Coins, Wheat, Axe, Fish, Hammer, Shield, Heart, Users } from "lucide-react";
 import { usePortraitUrl } from "@/lib/sseClient";
 import { canWork } from "@/lib/names";
 import CivicModal from "./CivicModal";
+import CitizenTraits from "./CitizenTraits";
+import { decayInterval } from "@/lib/traits";
 import CitizenMemories from "./CitizenMemories";
 import CitizenStatusBadge from "./CitizenStatusBadge";
 import CitizenTradeRadar from "./CitizenTradeRadar";
-import { citizenRoleLabel, TRADE_DECAY_INTERVAL, TRADES, tradeForBuilding, tradeLevel, nextTradeLevel } from "@/lib/trades";
+import { citizenRoleLabel, TRADES, tradeForBuilding, tradeLevel, nextTradeLevel } from "@/lib/trades";
 import { CitizenActions, WorkLocationPicker, useWorkplace } from "./CitizenActions";
 import type { CitizenAssignmentOptions, CitizenWithDetails } from "@/lib/types";
 
@@ -53,10 +55,15 @@ export default function CitizenProfile({ citizen, assignment, onRefresh, profess
       <div className="citizen-profile-facts">
         <CitizenStatusBadge status={citizen.status} away={citizen.away} />
         <span>{citizen.away ? "Out of town" : citizen.buildingName ? `At ${citizen.buildingName}` : "Unassigned"}</span>
+        {!concealed && citizen.status !== "dead" && !citizen.draft && <div className="citizen-upkeep">
+          <span><Wheat size={14} aria-hidden />{citizen.dailyFood} food / day</span>
+          {citizen.dailyWage > 0 && <span><Coins size={14} aria-hidden />{citizen.dailyWage} gold / day</span>}
+        </div>}
       </div>
       {work.error && !work.editingId && <p role="alert" className="citizen-profile-section">{work.error}</p>}
       {work.notice && <p role="status" className="sr-only">{work.notice}</p>}
       {!concealed && citizen.description && <section className="citizen-profile-section"><p>{citizen.description}</p></section>}
+      {!concealed && <CitizenTraits citizen={citizen} />}
       {!concealed && canWork(citizen) && <section className="citizen-profile-section">
         <div className="citizen-profile-section-title"><h3>Trades & experience</h3></div>
         {pauseReason && <p className="citizen-profile-pause">{pauseReason}</p>}
@@ -71,7 +78,7 @@ export default function CitizenProfile({ citizen, assignment, onRefresh, profess
           const Icon = icons[trade.id];
           const active = trade.id === currentTrade?.id;
           const isPractising = active && practising;
-          const untilDecay = TRADE_DECAY_INTERVAL - citizen[trade.idleField];
+          const untilDecay = Math.max(1, decayInterval(citizen) - citizen[trade.idleField]);
           return <div key={trade.id} className={`citizen-profile-trade ${index === 0 ? "is-primary" : ""}`}>
             <div className="citizen-profile-trade-row"><span className="citizen-profile-trade-icon"><Icon size={18} /></span><div className="citizen-profile-trade-name"><h4>{trade.name}</h4><p>{level.name} · {active && practising ? "Currently practising" : `${days} days of experience`}</p></div><div className="citizen-profile-efficiency"><strong>{Math.round(level.efficiency * 100)}%</strong><span>{trade.id === "guarding" ? "Proficiency" : professionsEnabled && active && canWork(citizen) ? "Efficiency" : "When practising"}</span></div></div>
             {professionsEnabled && !isPractising && days > 0 && citizen.status !== "dead" && citizen.draft !== 1 && <p className="citizen-profile-decay">Without practice: loses 1 experience day in {untilDecay} day{untilDecay === 1 ? "" : "s"}.</p>}

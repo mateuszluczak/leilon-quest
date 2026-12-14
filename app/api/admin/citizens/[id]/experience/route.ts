@@ -33,8 +33,12 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     const changes = TRADES.filter(({ field }) => citizen[field] !== experience[field]);
     if (!changes.length) return null;
     const updates = Object.fromEntries(TRADES.map(({ field }) => [field, experience[field]]));
-    for (const trade of changes) updates[trade.idleField] = 0;
-    tx.update(citizens).set(updates).where(eq(citizens.id, id)).run();
+    const practiceCredits = { ...citizen.practiceCredits };
+    for (const trade of changes) {
+      updates[trade.idleField] = 0;
+      delete practiceCredits[trade.id];
+    }
+    tx.update(citizens).set({ ...updates, practiceCredits }).where(eq(citizens.id, id)).run();
     const date = tx.select().from(city).where(eq(city.id, 1)).get()!.currentDate;
     tx.insert(townRecords).values({
       gameDate: date, realTs: new Date().toISOString(), type: "experience",

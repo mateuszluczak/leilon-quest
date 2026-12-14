@@ -145,6 +145,35 @@ body {
 .citizen-profile-section > p { font-size: 13px; white-space: pre-wrap; }
 .citizen-profile-section-title { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; margin-bottom: 16px; }
 .citizen-profile-section-title button { display: flex; align-items: center; gap: 5px; font-size: 11px; color: #8b6a20; cursor: pointer; }
+.citizen-upkeep, .citizen-upkeep span { display:flex; align-items:center; gap:6px; }
+.citizen-upkeep { margin-left:auto; gap:18px; font-size:13px; flex-wrap:wrap; }
+.citizen-upkeep svg { color:var(--civic-gold); }
+.citizen-traits ul { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px 28px; margin-top:14px; }
+.citizen-traits ul[data-count="1"] { grid-template-columns:1fr; }
+.citizen-traits ul[data-count="3"] { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.citizen-traits li { display:flex; gap:12px; align-items:flex-start; min-width:0; }
+.trait-emblem { display:grid; place-items:center; flex:0 0 36px; height:36px; border-radius:50%; color:var(--civic-gold); border:1px solid var(--civic-border); background:#8b6a200c; }
+.citizen-traits h4 { display:flex; align-items:center; gap:8px; flex-wrap:wrap; font:600 12px/1.4 var(--font-cinzel),serif; }
+.citizen-traits small { font:italic 13px var(--font-im-fell),serif; color:var(--civic-muted); }
+.citizen-traits p, .trait-discovery { margin-top:3px; font-size:14px; line-height:1.35; color:var(--civic-muted); }
+.trait-unknown .trait-emblem { border-style:dashed; background:transparent; color:var(--civic-muted); }
+.trait-unknown > div { flex:1; max-width:240px; }
+.trait-discovery { display:flex; align-items:center; gap:10px; white-space:nowrap; font-size:12px; }
+.trait-discovery .citizen-profile-progress { flex:1; margin:0; height:4px; }
+@media (min-width:768px) {
+  .citizen-traits:has(ul[data-count="1"]) { display:flex; gap:24px; align-items:center; }
+  .citizen-traits ul[data-count="1"] { margin:0; padding-left:24px; border-left:1px solid var(--civic-border); flex:1; }
+  .citizen-traits ul[data-count="1"] li { align-items:center; }
+  .citizen-traits ul[data-count="1"] li > div { display:flex; align-items:baseline; gap:14px; flex-wrap:wrap; }
+  .citizen-traits ul[data-count="1"] p { margin:0; }
+  .citizen-profile-skills .citizen-trade-radar { justify-self:center; width:100%; }
+}
+@media (max-width:767px) {
+  .citizen-upkeep { margin-left:0; gap:14px; }
+  .citizen-traits ul, .citizen-traits ul[data-count="3"] { grid-template-columns:1fr; gap:12px; }
+  .citizen-traits li + li { border-top:1px solid var(--civic-border); padding-top:12px; }
+  .citizen-traits .trait-emblem { flex-basis:32px; height:32px; }
+}
 .citizen-profile-pause { margin-bottom: 16px; color: #6b5035; font-size: 11px !important; }
 .citizen-profile-trade { padding: 13px 0; border-top: 1px solid rgba(139,106,48,0.12); }
 .citizen-profile-trade.is-primary { border-top: 0; }

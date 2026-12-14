@@ -1,6 +1,6 @@
 import type { Building } from "./schema";
 import type { WorkforceBuilding } from "./trades";
-import { BUILDING_BLUEPRINTS, FOOD_PER_POPULATION, type Level } from "./game-data";
+import { BUILDING_BLUEPRINTS, FOOD_PER_POPULATION, type Level, type LevelStats } from "./game-data";
 
 /** Parse an in-game date string "YYYY-MM-DD" into a Date object. */
 function parseGameDate(date: string): Date {
@@ -80,10 +80,24 @@ export interface DailyRates {
   moraleMultiplier: number; // (100 + effectiveMorale) / 100
 }
 
+/** Crew totals before morale and partial production. Notables work for free. */
+export function dailyCrewTotals(b: WorkforceBuilding, stats: LevelStats) {
+  const wagePerWorker = b.wagePerWorker ?? stats.wagePerWorker;
+  const matsPerWorker = b.matsPerWorker ?? stats.matsPerWorker;
+  const foodPerWorker = b.foodPerWorker ?? stats.foodPerWorker;
+  const output = (b.effectiveWorkers ?? b.workers) + (b.effectiveNotables ?? b.notableWorkers ?? 0);
+  return {
+    output, wagePerWorker, matsPerWorker, foodPerWorker,
+    wages: (b.wageUnits ?? b.workers) * wagePerWorker,
+    materials: output * matsPerWorker,
+    food: output * foodPerWorker,
+  };
+}
+
 /**
  * Compute the net daily resource rates given current buildings and population.
  * Worker-based buildings produce based on assigned workers (buildings.workers field).
- * Population consumes ceil(population / FOOD_PER_POPULATION) food per day.
+ * Named residents use individual portions. Legacy towns only have a headcount.
  *
  * effectiveMorale (-100 to 100) scales all production by (100 + morale) / 100.
  * At 0: normal. At +100: double production. At -100: no production.
@@ -100,9 +114,11 @@ export function calculateDailyRates(
   injured: number = 0,
   effectiveMorale: number = 0,
   productionPercent = 100,
+  consumption?: number,
 ): DailyRates {
   let wages = 0;
   let totalWorkers = 0;
+  let protectedFood = 0, protectedMaterials = 0;
   let buildingMoraleBonus = 0;
 
   // Pre-morale gross totals — bookkeeping for the breakdown.
@@ -134,23 +150,25 @@ export function calculateDailyRates(
     const notableWorkers = (b as { notableWorkers?: number }).notableWorkers ?? 0;
     const totalAssigned = b.workers + notableWorkers;
     if (totalAssigned > 0) {
-      const wagePerWorker = b.wagePerWorker ?? stats.wagePerWorker;
-      const matsPerWorker = b.matsPerWorker ?? stats.matsPerWorker;
-      const foodPerWorker = b.foodPerWorker ?? stats.foodPerWorker;
-      wages += b.workers * wagePerWorker; // notables work for free
-      const effectiveAssigned = (b.effectiveWorkers ?? b.workers) + notableWorkers;
-      materialsFromWorkers += output(effectiveAssigned * matsPerWorker);
-      foodFromWorkers += output(effectiveAssigned * foodPerWorker);
+      const crew = dailyCrewTotals(b, stats);
+      wages += crew.wages;
+      if (effectiveMorale < 0 && b.resilientOutput) {
+        const recover = -effectiveMorale / 200 * b.resilientOutput * fraction;
+        protectedFood += recover * Math.max(0, crew.foodPerWorker);
+        protectedMaterials += recover * Math.max(0, crew.matsPerWorker);
+      }
+      materialsFromWorkers += output(crew.materials);
+      foodFromWorkers += output(crew.food);
       totalWorkers += totalAssigned;
     }
   }
 
-  const foodConsumption = Math.ceil(population / FOOD_PER_POPULATION);
+  const foodConsumption = consumption ?? Math.ceil(population / FOOD_PER_POPULATION);
 
   // Morale affects production. Wages and population consumption are unaffected.
   const goldGross = goldFromBuildings * moraleMultiplier;
-  const materialsGross = (materialsFromBuildings + materialsFromWorkers) * moraleMultiplier;
-  const foodGross = (foodFromBuildings + foodFromWorkers) * moraleMultiplier;
+  const materialsGross = (materialsFromBuildings + materialsFromWorkers) * moraleMultiplier + protectedMaterials;
+  const foodGross = (foodFromBuildings + foodFromWorkers) * moraleMultiplier + protectedFood;
 
   const gold = goldGross - wages;
   const materials = materialsGross;
@@ -159,7 +177,7 @@ export function calculateDailyRates(
   const freePopulation = Math.max(0, population - injured - totalWorkers - npcCount);
 
   // Keep the existing economy unchanged until the DM explicitly enables trades.
-  const precision = buildings.some((building) => building.tradeEfficiencyEnabled) ? 10000 : 10;
+  const precision = consumption !== undefined || buildings.some((building) => building.tradeEfficiencyEnabled) ? 10000 : 10;
   const r1 = (n: number) => Math.round(n * precision) / precision;
   return {
     gold: r1(gold),

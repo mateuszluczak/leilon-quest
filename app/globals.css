@@ -196,9 +196,9 @@ body {
 }
 .citizen-profile-personal .citizen-profile-relatives button { overflow-wrap: anywhere; min-width: 0; }
 .citizen-memories { border-left: 1px solid var(--civic-border-strong); padding-left: 16px; }
-.citizen-memories li + li { margin-top: 16px; }
+.citizen-memories li + li { margin-top: 12px; }
 .citizen-memories time { color: var(--civic-muted); font: 600 11px var(--font-cinzel), serif; }
-.citizen-memories p { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 4px; font-size: 15px; line-height: 1.5; }
+.citizen-memories p { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 2px; font-size: 14px; line-height: 1.4; }
 .citizen-profile-connections { margin-top: 8px; color: #6b5035; font-style: italic; }
 .citizen-experience-editor { --xp-ink: #e7e5e4; --xp-muted: #a8a29e; --xp-line: #57534e; --xp-bg: #292524; --xp-field: #1c1917; --xp-accent: #d97706; padding: 16px; margin-top: 16px; border: 1px dashed var(--xp-line); border-radius: 4px; background: var(--xp-bg); color: var(--xp-ink); }
 .citizen-experience-editor.is-parchment { --xp-ink: #2a1f0e; --xp-muted: #6b5035; --xp-line: var(--civic-border-strong); --xp-bg: var(--civic-surface-deep); --xp-field: var(--civic-surface); --xp-accent: #8b6a20; }

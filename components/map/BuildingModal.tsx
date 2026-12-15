@@ -422,7 +422,7 @@ function DefaultContent({ building, buildersCount = 0, freeWorkers = 0, cityDate
       )}
 
       {building.notables.length > 0 && (
-        <Section title="Notable Persons">
+        <Section title="Notable Citizens">
           <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginTop: "8px" }}>
             {building.notables.map((n) => (
               <NpcCard key={n.id} npc={n} />
@@ -716,7 +716,7 @@ function GraveyardPanel({ building, buildersCount = 0, freeWorkers = 0, cityDate
 
             {data && data.deceasedNpcs.length === 0 && (
               <p style={{ fontSize: "12px", fontStyle: "italic", color: P.inkFaded }}>
-                No notable persons have yet been interred here.
+                No notable citizens have yet been interred here.
               </p>
             )}
           </div>

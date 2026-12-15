@@ -103,7 +103,7 @@ const INK_MUTED  = "#6b5035";
 const GOLD       = "#8b6a20";
 const BORDER     = "rgba(139,106,48,0.25)";
 
-const COLS = "minmax(0, 1fr) minmax(0, 150px) 80px minmax(0, 160px) 28px";
+const COLS = "minmax(0, 1fr) minmax(0, clamp(150px, 22%, 220px)) 80px minmax(0, 160px) 28px";
 
 /* ─── Sub-components ─────────────────────────────────────────────── */
 

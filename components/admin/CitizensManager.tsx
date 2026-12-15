@@ -9,7 +9,8 @@ import CitizenRelationshipsEditor from "./CitizenRelationshipsEditor";
 import CitizenExperienceEditor from "./CitizenExperienceEditor";
 import type { Experience } from "@/lib/trades";
 import { usePortraitUrl, useCityUpdate } from "@/lib/sseClient";
-import { canWork, citizenTypeLabel, rollRace, rollGender, rollAge, rollRole, pickFirstName, pickLastName } from "@/lib/names";
+import { Dices } from "lucide-react";
+import { type Race, type Gender, canWork, citizenTypeLabel, rollRace, rollGender, rollAge, rollRole, pickFirstName, pickLastName } from "@/lib/names";
 import { BUILDING_BLUEPRINTS, type Level } from "@/lib/game-data";
 import type { BuildingWithNpcs } from "@/lib/types";
 
@@ -133,27 +134,43 @@ function StatPill({ label, value, accent }: { label: string; value: number; acce
 interface AddFormState {
   firstName: string;
   lastName: string;
-  race: string;
-  gender: string;
+  race: Race;
+  gender: Gender;
   age: string;
   role: string;
 }
 
 const BLANK_FORM: AddFormState = { firstName: "", lastName: "", race: "human", gender: "male", age: "20", role: "citizen" };
 
-function AddCitizenForm({ onAdded }: { onAdded: () => void }) {
+function AddCitizenForm({ citizens, onAdded }: { citizens: CitizenRow[]; onAdded: () => void }) {
   const [form, setForm] = useState<AddFormState>(BLANK_FORM);
   const [draft, setDraft] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const previous = useRef({ firstName: [] as string[], lastName: [] as string[] });
+
+  function recent(field: "firstName" | "lastName") {
+    const history = previous.current[field];
+    if (form[field]) history.push(form[field]);
+    if (history.length > 12) history.shift();
+    return history;
+  }
+
+  function reroll(field: "firstName" | "lastName") {
+    const value = field === "firstName"
+      ? pickFirstName(form.race, form.gender, citizens, recent(field))
+      : pickLastName(form.race, citizens, recent(field));
+    setForm({ ...form, [field]: value });
+  }
 
   function generateRandom() {
     const r = rollRace();
     const g = rollGender();
     const a = rollAge();
     setForm({
-      firstName: pickFirstName(r, g),
-      lastName:  pickLastName(r),
+      firstName: pickFirstName(r, g, citizens, recent("firstName")),
+      lastName:  pickLastName(r, citizens, recent("lastName")),
       race:   r,
       gender: g,
       age:    String(a),
@@ -204,22 +221,30 @@ function AddCitizenForm({ onAdded }: { onAdded: () => void }) {
       </div>
 
       <div className="flex flex-wrap gap-2">
-        <input
-          className={`${field} w-32`}
-          placeholder="First name"
-          value={form.firstName}
-          onChange={(e) => setForm((f) => ({ ...f, firstName: e.target.value }))}
-        />
-        <input
-          className={`${field} w-32`}
-          placeholder="Last name"
-          value={form.lastName}
-          onChange={(e) => setForm((f) => ({ ...f, lastName: e.target.value }))}
-        />
-        <select className={field} value={form.race} onChange={(e) => setForm((f) => ({ ...f, race: e.target.value }))}>
+        {(["firstName", "lastName"] as const).map(key => {
+          const label = key === "firstName" ? "First name" : "Last name";
+          const action = "Roll " + label.toLowerCase();
+          return (
+            <div key={key} className="relative">
+              <input
+                className={`${field} w-40 pr-8`}
+                placeholder={label}
+                aria-label={label}
+                value={form[key]}
+                onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))}
+              />
+              <button type="button" title={action} aria-label={action}
+                className="absolute inset-y-0 right-0 px-2 text-amber-500 hover:text-amber-300"
+                onClick={() => reroll(key)}>
+                <Dices size={15} />
+              </button>
+            </div>
+          );
+        })}
+        <select className={field} value={form.race} onChange={(e) => setForm((f) => ({ ...f, race: e.target.value as Race }))}>
           {RACES.map((r) => <option key={r} value={r}>{r}</option>)}
         </select>
-        <select className={field} value={form.gender} onChange={(e) => setForm((f) => ({ ...f, gender: e.target.value }))}>
+        <select className={field} value={form.gender} onChange={(e) => setForm((f) => ({ ...f, gender: e.target.value as Gender }))}>
           <option value="male">Male</option>
           <option value="female">Female</option>
         </select>
@@ -347,7 +372,7 @@ export default function CitizensManager({ buildings, cityDate: _cityDate, onActi
           {addOpen ? "− Hide Form" : "+ Add Citizen"}
         </button>
       </div>
-      {addOpen && <AddCitizenForm onAdded={() => { loadCitizens(); setAddOpen(false); }} />}
+      {addOpen && <AddCitizenForm citizens={citizens} onAdded={() => { loadCitizens(); setAddOpen(false); }} />}
 
       {/* Search + location filter + tabs */}
       <div className="flex flex-col gap-2">

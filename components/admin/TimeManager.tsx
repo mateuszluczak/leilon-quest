@@ -4,6 +4,7 @@ import { useState, useMemo, useEffect } from "react";
 import { useCityUpdate } from "@/lib/sseClient";
 import type { CitySnapshot, DailyRates, BuildingWithNpcs } from "@/lib/types";
 import type { City } from "@/lib/schema";
+import { formatAmount } from "@/lib/resource-display";
 import { calculateDailyRates, debtPenalty } from "@/lib/resources";
 import {
   formatHarptosDate,
@@ -185,8 +186,8 @@ export default function TimeManager({ city, buildings, hiddenBuildings = [], eff
             <p className="text-xs font-bold uppercase tracking-widest text-amber-500/70">
               After {preview.days} day{preview.days !== 1 ? "s" : ""}
             </p>
-            {preview.foodShortage > 0 && <p className="text-sm text-red-300">Food shortfall on the last day · {preview.foodShortage} food · −20 morale next day</p>}
-            {preview.debtDays > 0 && <p className="text-sm text-red-300">Days in debt · {preview.debtDays} · −{debtPenalty(city.gold + preview.gold, preview.debtDays)} morale</p>}
+            {preview.foodShortage > 0 && <p className="text-sm text-red-300">Food shortfall on the last day · {formatAmount(preview.foodShortage)} food · −20 morale next day</p>}
+            {preview.debtDays > 0 && <p className="text-sm text-red-300">Days in debt · {preview.debtDays} · −{formatAmount(debtPenalty(city.gold + preview.gold, preview.debtDays))} morale</p>}
             {preview.accidents.map((accident, index) => (
               <p key={index} className="text-sm text-red-300">
                 {formatHarptosDate(accident.date)} · {accident.name} will be injured at work and leave their post.
@@ -194,9 +195,9 @@ export default function TimeManager({ city, buildings, hiddenBuildings = [], eff
             ))}
             {effectiveMorale !== 0 && (
               <p className={`text-xs italic ${effectiveMorale < 0 ? "text-red-400/80" : "text-green-400/80"}`}>
-                {effectiveMorale < 0 ? "⚠" : "✦"} Starting morale {effectiveMorale > 0 ? "+" : ""}{effectiveMorale}% — production {effectiveMorale < 0 ? "reduced" : "boosted"}
-                {housing.gravePenalty > 0 && ` (missing graves: −${housing.gravePenalty})`}
-                {housing.penalty > 0 && ` (housing shortage: −${housing.penalty})`}
+                {effectiveMorale < 0 ? "⚠" : "✦"} Starting morale {formatAmount(effectiveMorale, true)}% — production {effectiveMorale < 0 ? "reduced" : "boosted"}
+                {housing.gravePenalty > 0 && ` (missing graves: −${formatAmount(housing.gravePenalty)})`}
+                {housing.penalty > 0 && ` (housing shortage: −${formatAmount(housing.penalty)})`}
                 {stormActive && " (storm: −20)"}
               </p>
             )}
@@ -234,25 +235,24 @@ export default function TimeManager({ city, buildings, hiddenBuildings = [], eff
 
             {/* Per-day breakdown */}
             {(() => {
-              const r1 = (n: number) => Math.round(n * 10) / 10;
-              const grossGold = r1(preview.rates.gold + preview.rates.wages);
-              const foodBalance = r1(preview.rates.food + preview.rates.foodConsumption);
+              const grossGold = preview.rates.gold + preview.rates.wages;
+              const foodBalance = preview.rates.food + preview.rates.foodConsumption;
               return (
                 <div className="border-t border-amber-900/30 pt-2 text-xs text-stone-500 space-y-0.5">
                   <div className="text-[10px] font-bold uppercase tracking-widest text-stone-600 mb-1">First day · {firstDayProduction}% production</div>
                   {(grossGold !== 0 || preview.rates.wages > 0) && (
                     <div className="flex gap-3">
-                      {grossGold !== 0 && <span>Gold from buildings: <span className="text-amber-400/70">{grossGold > 0 ? "+" : ""}{grossGold}g</span></span>}
-                      {preview.rates.wages > 0 && <span>Wages: <span className="text-red-400/70">−{preview.rates.wages}g</span></span>}
+                      {grossGold !== 0 && <span>Gold from buildings: <span className="text-amber-400/70">{formatAmount(grossGold, true)}g</span></span>}
+                      {preview.rates.wages > 0 && <span>Wages: <span className="text-red-400/70">{formatAmount(-preview.rates.wages)}g</span></span>}
                     </div>
                   )}
                   {preview.rates.materials !== 0 && (
-                    <div>Materials: <span className={preview.rates.materials >= 0 ? "text-sky-400/70" : "text-red-400/70"}>{preview.rates.materials >= 0 ? "+" : ""}{preview.rates.materials}m/day</span></div>
+                    <div>Materials: <span className={preview.rates.materials >= 0 ? "text-sky-400/70" : "text-red-400/70"}>{formatAmount(preview.rates.materials, true)}m/day</span></div>
                   )}
                   {(foodBalance !== 0 || preview.rates.foodConsumption > 0) && (
                     <div className="flex gap-3">
-                      {foodBalance !== 0 && <span>Food from buildings: <span className="text-orange-400/70">{foodBalance > 0 ? "+" : ""}{foodBalance}f</span></span>}
-                      <span>Consumed: <span className="text-red-400/70">−{preview.rates.foodConsumption}f</span></span>
+                      {foodBalance !== 0 && <span>Food from buildings: <span className="text-orange-400/70">{formatAmount(foodBalance, true)}f</span></span>}
+                      <span>Consumed: <span className="text-red-400/70">{formatAmount(-preview.rates.foodConsumption)}f</span></span>
                     </div>
                   )}
                 </div>
@@ -286,9 +286,9 @@ export default function TimeManager({ city, buildings, hiddenBuildings = [], eff
                 <div key={b.id} className="flex justify-between text-xs text-stone-400">
                   <span>{b.name}{b.workers > 0 ? ` (${b.workers}w)` : ""}</span>
                   <span>
-                    {netGold !== 0 && <span className={netGold > 0 ? "text-amber-400/70" : "text-red-400/70"}>{netGold > 0 ? "+" : ""}{netGold}g </span>}
-                    {mats !== 0 && <span className={mats > 0 ? "text-sky-400/70" : "text-red-400/70"}>{mats > 0 ? "+" : ""}{mats}m </span>}
-                    {food !== 0 && <span className={food > 0 ? "text-orange-400/70" : "text-red-400/70"}>{food > 0 ? "+" : ""}{food}f </span>}
+                    {netGold !== 0 && <span className={netGold > 0 ? "text-amber-400/70" : "text-red-400/70"}>{formatAmount(netGold, true)}g </span>}
+                    {mats !== 0 && <span className={mats > 0 ? "text-sky-400/70" : "text-red-400/70"}>{formatAmount(mats, true)}m </span>}
+                    {food !== 0 && <span className={food > 0 ? "text-orange-400/70" : "text-red-400/70"}>{formatAmount(food, true)}f </span>}
                     <span className="text-stone-600">/ day</span>
                   </span>
                 </div>
@@ -300,15 +300,10 @@ export default function TimeManager({ city, buildings, hiddenBuildings = [], eff
   );
 }
 
-function fmtN(n: number): string {
-  const r = Math.round(n * 10) / 10;
-  return r % 1 === 0 ? String(r) : r.toFixed(1);
-}
-
 function ResourceDisplay({ label, value, color }: { label: string; value: number; color: string }) {
   return (
     <div className="flex flex-col">
-      <span className={`text-xl font-bold tabular-nums ${color}`}>{fmtN(value)}</span>
+      <span className={`text-xl font-bold tabular-nums ${color}`}>{formatAmount(value)}</span>
       <span className="text-[10px] text-stone-500 uppercase tracking-widest">{label}</span>
     </div>
   );
@@ -321,14 +316,13 @@ function ResourceRow({
   label: string; current: number; delta: number; after: number;
   currentColor: string; deltaColor: string; afterColor: string;
 }) {
-  const sign = delta >= 0 ? "+" : "−";
   return (
     <>
       <span className="text-xs text-stone-500 self-center pr-1">{label}</span>
-      <span className={`text-sm font-semibold tabular-nums text-right self-center ${currentColor}`}>{fmtN(current)}</span>
-      <span className={`text-sm font-bold tabular-nums text-center self-center px-2 ${deltaColor}`}>{sign}{fmtN(Math.abs(delta))}</span>
+      <span className={`text-sm font-semibold tabular-nums text-right self-center ${currentColor}`}>{formatAmount(current)}</span>
+      <span className={`text-sm font-bold tabular-nums text-center self-center px-2 ${deltaColor}`}>{formatAmount(delta, true)}</span>
       <span className="text-stone-600 self-center">→</span>
-      <span className={`text-sm font-bold tabular-nums self-center ${afterColor}`}>{fmtN(after)}</span>
+      <span className={`text-sm font-bold tabular-nums self-center ${afterColor}`}>{formatAmount(after)}</span>
     </>
   );
 }

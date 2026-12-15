@@ -1,5 +1,7 @@
 "use client";
 
+import { displayRecord } from "@/lib/resource-display";
+
 import QuestText from "@/components/hud/QuestText";
 import type { LinkedQuest as Quest } from "@/lib/quest-mentions";
 import { recoveryPercent } from "@/lib/traits";
@@ -1481,7 +1483,7 @@ function PublicRecords() {
     <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
       {records.map((r) => (
         <div key={r.id} style={{ borderRadius: "3px", border: `1px solid ${P.goldDark}35`, background: "rgba(200,168,75,0.04)", padding: "8px 10px" }}>
-          <p style={{ fontSize: "12px", lineHeight: 1.4, color: P.ink, margin: 0 }}>{r.description}</p>
+          <p style={{ fontSize: "12px", lineHeight: 1.4, color: P.ink, margin: 0 }}>{displayRecord(r)}</p>
           <div style={{ marginTop: "3px", display: "flex", gap: "6px", fontSize: "10px", color: P.inkFaded }}>
             <span>{RECORD_LABEL[r.type] ?? r.type}</span>
             <span>·</span>

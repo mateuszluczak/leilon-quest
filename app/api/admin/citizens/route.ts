@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { db } from "@/lib/db";
+import { citizens } from "@/lib/schema";
 import { createCitizen } from "@/lib/create-citizen";
 import {
   rollRace, rollGender, rollAge, rollRole,
@@ -32,8 +34,9 @@ export async function POST(req: NextRequest) {
     race = r;
     gender = g;
     age = a;
-    firstName = pickFirstName(r, g);
-    lastName = pickLastName(r);
+    const people = db.select({ firstName: citizens.firstName, lastName: citizens.lastName }).from(citizens).all();
+    firstName = pickFirstName(r, g, people);
+    lastName = pickLastName(r, people);
     role = rollRole(a, g);
   } else {
     firstName = (body.firstName ?? "").trim() || "Unknown";

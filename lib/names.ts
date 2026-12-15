@@ -5,6 +5,11 @@ export type Gender = "male" | "female";
 
 // ── Name pools ────────────────────────────────────────────────────
 
+function familyNames(roots: string, endings: string): string[] {
+  const suffixes = endings.split(" ");
+  return roots.split(" ").flatMap(root => suffixes.map(suffix => root + suffix));
+}
+
 const NAMES: Record<Race, { male: string[]; female: string[]; surnames: string[] }> = {
   human: {
     male: [
@@ -15,6 +20,10 @@ const NAMES: Record<Race, { male: string[]; female: string[]; surnames: string[]
       "Ralek","Rennard","Rodric","Ruric","Sandor","Storn","Sven","Taran","Tomas","Turvin",
       "Uther","Ulric","Valdric","Varis","Vorik","Wendel","Wulfgar","Yarren","Aldis","Beric",
       "Brennan","Casimer","Dain","Edrin","Halvar","Kevrath","Rolen","Xander",
+      "Alden","Alton","Arlen","Bastian","Beckett","Cedric","Corin","Dorian",
+      "Eamon","Emeric","Evander","Felix","Garran","Gideon","Harlan","Hugo",
+      "Jory","Kit","Leofric","Lucan","Magnus","Mathis","Niall","Oren",
+      "Piers","Robin","Rufus","Silas","Tobias","Vaughn","Wilfred","Yorick",
     ],
     female: [
       "Aelindra","Alys","Aryn","Ayla","Britta","Bryn","Calla","Cara","Catrin","Cressida",
@@ -24,6 +33,10 @@ const NAMES: Record<Race, { male: string[]; female: string[]; surnames: string[]
       "Nora","Nessia","Ola","Olwen","Orra","Petra","Pella","Prella","Reva","Rella",
       "Rhena","Sela","Selah","Sorra","Tarra","Tilda","Tova","Una","Ulma","Urra",
       "Vera","Vessa","Vorra","Wenna","Wyla","Wynne","Adara","Brekka","Eria","Falla",
+      "Agnes","Alina","Anwen","Beatrice","Briony","Cecily","Clara","Della",
+      "Edith","Elspeth","Esme","Flora","Freya","Giselle","Harriet","Helena",
+      "Imogen","Iris","Isolde","Jocelyn","Linnea","Mabel","Marian","Nell",
+      "Opal","Rosamund","Sabine","Sylvie","Thalia","Viola","Willow","Yvette",
     ],
     surnames: [
       "Amblecrown","Amber","Barleycorn","Blackstone","Brightwater","Coldwater","Copperhand",
@@ -34,6 +47,13 @@ const NAMES: Record<Race, { male: string[]; female: string[]; surnames: string[]
       "Thornwall","Turnbrook","Underwood","Underbough","Valdris","Vane","Westbrook",
       "Whitecliff","Yarwick","Ashford","Cresthollow","Dunmore","Edgewood","Farbrook",
       "Greyhollow","Hartwell","Ironvale","Kendmoor","Lochport","Millhaven","Northwood",
+      ...familyNames(
+        "Alder Ash Black Briar Brent Cold Crow Dun East Fair Fox Glen Grey Hart Hazel High Kings Lang Low Nor Moss Oak Raven Red South Thorn West White Whit Willow",
+        "bank bridge brook bury dale field ford hall haven hill holt hurst land ley marsh mere mill moor ridge ton vale ward water well wick wood",
+      ),
+      "Baker","Bell","Bowman","Brewer","Carter","Chandler","Cooper","Draper",
+      "Fletcher","Fuller","Harper","Mason","Mercer","Miller","Porter","Potter",
+      "Sawyer","Shepherd","Tanner","Thatcher","Turner","Weaver","Wheeler","Wright",
     ],
   },
 
@@ -42,16 +62,24 @@ const NAMES: Record<Race, { male: string[]; female: string[]; surnames: string[]
       "Balin","Bifur","Bofur","Bromdar","Dain","Durgin","Dwalin","Fargrim","Gloin",
       "Grimli","Helkyn","Kagain","Malak","Norbus","Nori","Oin","Orsik","Rurik",
       "Storak","Tordek","Uldar","Vadrig","Warkyn","Brottor","Eberk","Gunndar","Harbek",
+      "Bardek","Borin","Brannik","Dolgrim","Dorin","Drustan","Faldur","Garrek",
+      "Hrold","Keldan","Morgran","Narvi","Orgrim","Skald","Torvik","Ulfar",
     ],
     female: [
       "Ama","Artin","Audhild","Balifra","Dagnal","Diesa","Eldeth","Falkrunn","Finellen",
       "Gunnloda","Gurdis","Helja","Hlin","Kathra","Liftrasa","Mardred","Riswynn","Sannl",
       "Torbera","Torgga","Vistra","Bruenor","Ghelda","Herra","Ilda",
+      "Anja","Bera","Brynja","Dagrun","Eira","Freydis","Grenda","Halla",
+      "Inga","Kelda","Magda","Ragna","Sigrid","Thora","Ulla","Ylva",
     ],
     surnames: [
       "Ironhelm","Stoneback","Deepdelver","Rockfist","Copperbeard","Hammerstone",
       "Boulderfoot","Gravelmantle","Stoutaxe","Forgeborn","Coalmantle","Brightforge",
       "Ironvein","Goldseam","Deeprock","Axebreaker","Coppercloak","Ironmantle",
+      ...familyNames(
+        "Amber Bronze Cinder Flint Frost Gold Granite Iron Mithral Onyx Rune Silver Slate Steel Stone Storm",
+        "anvil axe beard brand brow crest fist hammer heart helm shield song",
+      ),
     ],
   },
 
@@ -60,15 +88,23 @@ const NAMES: Record<Race, { male: string[]; female: string[]; surnames: string[]
       "Adran","Arannis","Beiro","Carric","Erdan","Galinndan","Hadarai","Heian","Himo",
       "Immeral","Ivellios","Laucian","Mindartis","Paelias","Quarion","Riardon","Rolen",
       "Soveliss","Thamior","Tharivol","Theren","Varis","Zylvar","Aelar","Leosin",
+      "Aerin","Arlen","Brennor","Caelen","Darion","Elian","Fenn","Galen",
+      "Irian","Jareth","Kyran","Lorian","Renan","Soren","Tariel","Valen",
     ],
     female: [
       "Adrie","Althaea","Anastrianna","Andraste","Bethrynna","Caelynn","Drusilia","Enna",
       "Felosial","Ielenia","Jelenneth","Leshanna","Lia","Naivara","Quelenna","Sariel",
       "Shanairra","Shava","Silaqui","Theirastra","Aelindra","Lorelei","Meliara","Nyssa",
+      "Adela","Amara","Arwen","Brisa","Celene","Elowen","Evelyn","Ilana",
+      "Keira","Lineth","Mira","Nerys","Rina","Selene","Talia","Yara",
     ],
     surnames: [
       "Silverleaf","Moonwhisper","Starweaver","Dawnsong","Brightblade",
       "Windwhisper","Twilightmantle","Dawnblossom","Evensky","Leafsong",
+      ...familyNames(
+        "Ash Aspen Dawn Evening Fern Grey Hazel Laurel Maple Mist Moon Rose Silver Sky Summer Willow",
+        "brook crest dale fall glade grove hill lake mere vale watch wood",
+      ),
     ],
   },
 
@@ -77,16 +113,24 @@ const NAMES: Record<Race, { male: string[]; female: string[]; surnames: string[]
       "Alton","Ander","Cade","Corrin","Eldon","Errich","Finnan","Garret","Lindal",
       "Lyle","Merric","Milo","Osborn","Perrin","Reed","Roscoe","Wellby","Bobbin",
       "Brindle","Cob","Doddle","Fitch","Gorbo","Jasper","Kelp","Lob","Moss",
+      "Bertie","Bilby","Bran","Cobby","Derry","Digby","Fenton","Hamish",
+      "Hob","Jory","Ludo","Odo","Otis","Pip","Rufus","Toby",
     ],
     female: [
       "Andry","Bree","Callie","Cora","Euphemia","Jillian","Kithri","Lavinia","Lidda",
       "Merla","Nedda","Paela","Portia","Seraphina","Shaena","Trym","Vani","Verna",
       "Dimple","Fenna","Gillie","Henna","Ilba","Jinny","Kirra","Lolly","Minty",
+      "Bess","Bonnie","Daisy","Dora","Elsie","Goldie","Hattie","Hazel",
+      "Maisie","Molly","Pippa","Poppy","Primrose","Rosie","Tansy","Winnie",
     ],
     surnames: [
       "Brushgather","Goodbarrel","Greenbottle","Hilltopple","Leagallow","Tealeaf",
       "Thorngage","Tosscobble","Underbough","High-Hill","Littlefoot","Muddybank",
       "Nettlebottom","Oakapple","Pebbleskip","Quickfingers","Rushfoot",
+      ...familyNames(
+        "Apple Berry Bramble Butter Clover Daisy Ginger Goose Hazel Honey Maple Merry Pippin Plum Poppy Thistle",
+        "bank basket bell brook cake field foot hill pot sprig top wick",
+      ),
     ],
   },
 
@@ -96,17 +140,25 @@ const NAMES: Record<Race, { male: string[]; female: string[]; surnames: string[]
       "Immeral","Ivellios","Laucian","Leosin","Mindartis","Paelias","Quarion","Riardon",
       "Soveliss","Thamior","Tharivol","Theren","Varis","Zylvar","Aerandel","Caladrel",
       "Eldrin","Fenwick","Iefyr","Lucan","Rolen","Talindra","Xanaphia","Zylvan",
+      "Aerendyl","Aramil","Caerith","Daeron","Elarion","Faelar","Galadir","Ithilion",
+      "Laerion","Melian","Naeril","Orym","Saelion","Thalion","Vaelis","Yriel",
     ],
     female: [
       "Adrie","Althaea","Anastrianna","Andraste","Bethrynna","Caelynn","Drusilia","Enna",
       "Felosial","Ielenia","Jelenneth","Leshanna","Lia","Naivara","Quelenna","Sariel",
       "Shanairra","Shava","Silaqui","Theirastra","Aelindra","Lorelei","Meliara","Nyssa",
       "Caladwen","Elara","Faerindel","Idhreniel","Maeral","Naeris","Sylara","Umiril",
+      "Aelwen","Amarië","Anoriel","Calithra","Elaria","Eleniel","Faelwen","Ilyana",
+      "Lirael","Maelis","Nimriel","Orithil","Saelira","Tinueth","Vaelora","Yaviel",
     ],
     surnames: [
       "Brightleaf","Dawndancer","Dawnsong","Leafdancer","Moonshadow","Moonwhisper",
       "Silverleaf","Starweave","Starweaver","Sunmantle","Twilightveil","Windsong",
       "Evenshire","Goldpetal","Mistwalker","Nightbloom","Riversong","Spiritwood",
+      ...familyNames(
+        "Autumn Crystal Dawn Dream Frost Golden Mist Moon Night Rain Silver Spring Star Sun Twilight Winter",
+        "bloom dancer dew flower leaf light shadow song veil walker whisper wing",
+      ),
     ],
   },
 
@@ -115,16 +167,24 @@ const NAMES: Record<Race, { male: string[]; female: string[]; surnames: string[]
       "Aryte","Baeshra","Darastrix","Garurt","Hishna","Jhank","Kes","Krauthen",
       "Makuth","Othokent","Rezmer","Sauriv","Thurkear","Verth","Wiskth","Zoth",
       "Skah","Kraugh","Ssith","Xask","Ruuth","Thissik","Varax","Yssith",
+      "Aksar","Chakk","Draz","Ekth","Garsh","Hissak","Ikth","Kraz",
+      "Osk","Rhask","Sekh","Tashek","Usk","Vark","Xesh","Zhak",
     ],
     female: [
       "Aethon","Brith","Cashee","Driss","Ehput","Faess","Ghil","Heth",
       "Ihrith","Jheri","Kasthyr","Lint","Mereek","Nseth","Oss","Perra",
       "Quiss","Reth","Ssarak","Trissk","Uliss","Verak","Xissa","Zireth",
+      "Asha","Chiss","Dresh","Eshka","Fiss","Hessa","Ishek","Kesh",
+      "Meesh","Niska","Oshra","Sesha","Tiss","Vesha","Xara","Ziss",
     ],
     surnames: [
       "Scalebright","Stoneclaw","Murkwater","Swampborn","Ironskin",
       "Coldblood","Marshwalker","Deeppool","Stonescale","Rivermaw",
       "Bogstrider","Fernpath","Mudclaw","Reedhide","Wetstone",
+      ...familyNames(
+        "Amber Black Bog Bone Clay Deep Flint Green Marsh Moss Mud Reed River Sand Shell Stone",
+        "claw crest eye fang fin foot hide jaw scale spine tail tooth",
+      ),
     ],
   },
 
@@ -132,14 +192,22 @@ const NAMES: Record<Race, { male: string[]; female: string[]; surnames: string[]
     male: [
       "Akmenos","Amnon","Barakas","Damakos","Ekemon","Iados","Kairon","Leucis",
       "Melech","Mordai","Morthos","Pelaios","Skamos","Therai","Zyrvan","Calix",
+      "Amon","Azriel","Bael","Cassian","Dantalion","Erevan","Ezren","Ithuriel",
+      "Lazar","Malach","Nerez","Orias","Rakiel","Sevran","Vex","Zephan",
     ],
     female: [
       "Akta","Anakis","Bryseis","Criella","Damaia","Ea","Kallista","Lerissa",
       "Makaria","Nemeia","Orianna","Phelaia","Rieta","Pyraxis","Xanathos","Zelvara",
+      "Astra","Azara","Belith","Calista","Ember","Evelis","Ilyra","Lilith",
+      "Mercy","Nerezza","Nyx","Odessa","Reverie","Vesper","Xavia","Zora",
     ],
     surnames: [
       "Duskshroud","Ashmantle","Emberveil","Nightthorn","Shadowborn","Ashveil",
       "Cindervale","Darkmantle","Emberscar","Flameborn","Grimveil","Hellshorn",
+      ...familyNames(
+        "Ash Black Blood Cinder Crimson Dark Dusk Ember Flame Frost Night Raven Scarlet Shadow Smolder Vesper Sable",
+        "bane born brand crest fall heart mark scar shade shroud thorn veil",
+      ),
     ],
   },
 };
@@ -177,12 +245,36 @@ export function rollRole(_age: number, _gender: Gender): "citizen" {
   return "citizen";
 }
 
-export function pickFirstName(race: Race, gender: Gender): string {
-  return pick(NAMES[race][gender]);
+type Identity = { firstName: string; lastName: string };
+
+function leastUsed(pool: string[], people: Identity[], field: keyof Identity, recent: string[]): string {
+  const counts = new Map<string, number>();
+  for (const person of people) {
+    const key = person[field].trim().toLowerCase();
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  // Prefer unused names, then spread repeats evenly once the pool runs out.
+  let minimum = Infinity;
+  const candidates: string[] = [];
+  const excluded = new Set(recent.map(name => name.trim().toLowerCase()));
+  for (const name of new Set(pool)) {
+    if (excluded.has(name.toLowerCase())) continue;
+    const count = counts.get(name.toLowerCase()) ?? 0;
+    if (count < minimum) {
+      minimum = count;
+      candidates.length = 0;
+    }
+    if (count === minimum) candidates.push(name);
+  }
+  return candidates.length ? pick(candidates) : leastUsed(pool, people, field, []);
 }
 
-export function pickLastName(race: Race): string {
-  return pick(NAMES[race].surnames);
+export function pickFirstName(race: Race, gender: Gender, people: Identity[] = [], recent: string[] = []): string {
+  return leastUsed(NAMES[race][gender], people, "firstName", recent);
+}
+
+export function pickLastName(race: Race, people: Identity[] = [], recent: string[] = []): string {
+  return leastUsed(NAMES[race].surnames, people, "lastName", recent);
 }
 
 // ── NPC gender / race inference ───────────────────────────────────

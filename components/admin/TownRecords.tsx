@@ -1,5 +1,7 @@
 "use client";
 
+import { displayRecord } from "@/lib/resource-display";
+
 import { useCallback, useEffect, useState } from "react";
 import type { TownRecord } from "@/lib/schema";
 import { formatHarptosDate } from "@/lib/harptos";
@@ -319,7 +321,7 @@ export default function TownRecords({ cityDate }: TownRecordsProps) {
                         </div>
                       ) : (
                         <div className="min-w-0 flex-1">
-                          <p className="text-sm leading-snug text-stone-300">{record.description}</p>
+                          <p className="text-sm leading-snug text-stone-300">{displayRecord(record)}</p>
                           <div className="mt-1 flex gap-3 text-xs text-stone-600">
                             <span>{new Date(record.realTs).toLocaleString()}</span>
                           </div>

@@ -48,6 +48,40 @@ const settingsRoute = require('../app/api/admin/settings/route.ts');
 const { NextRequest } = require('next/server');
 let checks = 0;
 function test(name, fn) { fn(); checks++; }
+const { pickFirstName, pickLastName } = require('../lib/names.ts');
+for (const race of ['human', 'dwarf', 'elf', 'half-elf', 'halfling', 'lizardfolk', 'tiefling']) {
+  test('Avoid existing surnames for ' + race, () => {
+    const people = [];
+    const seen = new Set();
+    for (let i = 0; i < (race === 'human' ? 800 : 200); i++) {
+      const name = pickLastName(race, people);
+      assert(name && !seen.has(name));
+      seen.add(name);
+      people.push({ firstName: '', lastName: ' ' + name.toUpperCase() + ' ' });
+    }
+  });
+  for (const gender of ['male', 'female']) test('Balance first names for ' + race + gender, () => {
+    const people = [];
+    const seen = new Set();
+    for (let i = 0; i < 250; i++) {
+      const firstName = pickFirstName(race, gender, people);
+      if (seen.has(firstName)) break;
+      seen.add(firstName);
+      people.push({ firstName, lastName: '' });
+    }
+    assert(seen.size >= 32 && seen.size < 250);
+    assert.equal(pickFirstName(race, gender, [...people, ...people.slice(1)]), people[0].firstName);
+  });
+}
+test('Display time advances to tenths without rounding the audit data', () => {
+  const { displayRecord, formatAmount } = require('../lib/resource-display.ts');
+  const { resourceChange } = require('../lib/resource-history.ts');
+  const record = { type: 'time_advance', description: 'Time advanced 1 day to 2 Hammer 1492. Net: +1.2345 gold, -2.55 materials, +0.0001 food.' };
+  assert.equal(displayRecord(record), 'Time advanced 1 day to 2 Hammer 1492. Net: +1.2 gold, −2.6 materials, 0 food.');
+  assert.equal(resourceChange(record).delta.gold, 1.2345);
+  assert.equal(formatAmount(-0.001, true), '0');
+  assert.equal(formatAmount(10), '10');
+});
 function reset() {
   for (const name of ['citizen_siblings','citizen_parents','city','buildings','citizens','population','town_records']) sql.exec(`DELETE FROM ${name}`);
   database.insert(city).values({ id: 1, currentDate: '1492-01-01', gold: 1000, materials: 1000, food: 1000, morale: 0 }).run();

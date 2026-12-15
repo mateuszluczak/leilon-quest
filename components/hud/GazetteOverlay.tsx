@@ -1,5 +1,7 @@
 "use client";
 
+import { displayRecord } from "@/lib/resource-display";
+
 import { useCallback, useEffect, useState } from "react";
 import { TrendingUp, Coins, Heart, Clock, Users, Scroll, Archive, User, PenLine, ChevronUp, ChevronDown, BookOpen, Network, GraduationCap, type LucideIcon } from "lucide-react";
 import { useCityUpdate } from "@/lib/sseClient";
@@ -120,7 +122,7 @@ export default function GazetteOverlay({ onClose }: GazetteOverlayProps) {
                           <article key={r.id} className={styles.entry}>
                             <div className={styles.main}>
                               <span className={styles.icon}><Icon size={17} aria-hidden /></span>
-                              <p>{r.description}</p>
+                              <p>{displayRecord(r)}</p>
                             </div>
                             <span className={styles.category}>{label}</span>
                             <span className={styles.date}>{formatHarptosDate(group.date)}</span>

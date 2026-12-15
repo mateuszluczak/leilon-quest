@@ -276,7 +276,7 @@ body {
 .economy-context>span { display:flex; gap:5px; align-items:center; }
 .economy-context b { font-weight:normal; color:#2a1f0e; }
 .economy-note { color:#6b5035; font-size:12px; line-height:1.55; margin:8px 0; }
-.economy-forecast { border-block:1px solid #8b6a3040; display:grid; grid-template-columns:1fr auto; gap:12px 24px; padding:16px 0; margin-bottom:26px; }
+.economy-forecast { border-block:1px solid #8b6a3040; display:grid; grid-template-columns:1fr auto; gap:12px 24px; padding:16px 0; margin-bottom:18px; }
 .economy-dialog h3 { font-family:var(--font-cinzel),serif; font-size:13px; font-weight:600; }
 .economy-forecast p { font-size:12px; color:#6b5035; margin-top:5px; max-width:560px; }
 .economy-horizon,.economy-filters { display:flex; gap:4px; align-items:center; flex-wrap:wrap; }
@@ -284,6 +284,28 @@ body {
 .economy-projection span { text-transform:capitalize; color:#6b5035; font-size:12px; }
 .economy-projection b { color:#2a1f0e; margin-left:12px; font-size:18px; font-weight:normal; font-variant-numeric:tabular-nums; }
 .economy-projection b.economy-negative { color:#993c2b; }
+.economy-sections { margin-bottom:0; }
+@media(max-width:767px) {
+  .civic-modal .economy-sections { margin:0; padding:0; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; }
+  .economy-sections .civic-filter { padding-inline:0; font-size:clamp(8px,2.4vw,11px); letter-spacing:0; }
+}
+.population-ledger { font-variant-numeric:tabular-nums; }
+.population-ledger small { font-size:13px; color:var(--civic-muted); }
+.population-columns { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:28px; padding:20px 0; }
+.population-columns section+section { border-left:1px solid var(--civic-border); padding-left:28px; }
+.population-ledger h4 { font:600 11px var(--font-cinzel),serif; color:var(--civic-gold); letter-spacing:.06em; margin-bottom:12px; }
+.population-work { display:grid; grid-template-columns:min(34%,132px) 1fr; gap:6%; align-items:center; }
+.population-ring { position:relative; }
+.population-ring span { position:absolute; inset:0; display:flex; flex-direction:column; justify-content:center; align-items:center; font-size:22px; line-height:1.1; }
+.population-work li,.population-ages { display:flex; align-items:center; gap:8px; }
+.population-work li i { width:9px; height:9px; border-radius:50%; }
+.population-work b { margin-left:auto; }
+.population-ages { border-top:1px solid var(--civic-border); padding-top:8px; justify-content:space-between; flex-wrap:wrap; }
+.population-ages b { margin-left:4px; }
+@media(max-width:767px) {
+  .population-columns { grid-template-columns:1fr; gap:18px; }
+  .population-columns section+section { border:0; padding:0; }
+}
 .economy-section-heading { display:flex; justify-content:space-between; align-items:baseline; gap:12px; }
 .economy-section-heading>span { font-size:11px; color:#6b5035; }
 .economy-toolbar { display:flex; gap:12px; align-items:center; justify-content:space-between; margin:14px 0; }
@@ -317,8 +339,6 @@ body {
 .economy-worker small { display:block; color:#6b5035; margin-top:3px; font-size:11px; }
 .economy-worker>span { color:#6b5035; text-align:right; font-size:11px; }
 .economy-worker>span.economy-negative { color:#993c2b; }
-.economy-reconciliation { margin-top:26px; padding-top:18px; border-top:1px solid #8b6a3050; }
-.economy-reconciliation h3 { margin-bottom:12px; }
 .economy-ledger-line { display:grid; grid-template-columns:1.7fr repeat(3,1fr); gap:12px; padding:8px 0; font-size:12px; color:#6b5035; }
 .economy-ledger-line>span:not(:first-child) { text-align:right; font-variant-numeric:tabular-nums; }
 .economy-ledger-line small { display:block; font-size:10px; text-transform:capitalize; opacity:.8; }
@@ -482,7 +502,7 @@ body {
  .citizen-profile-content .citizen-profile-section>p { font-size:14px; }
  .citizen-profile-trade-name p { font-size:12px; }
 }
-.economy-history { padding:18px 0; border-top:1px solid var(--civic-border); }
+.economy-history { padding-bottom:18px; }
 .economy-history-controls { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:12px 0; flex-wrap:wrap; }
 .economy-history-controls>div { display:flex; gap:5px; }
 .economy-history-chart { width:100%; display:block; font-size:11px; fill:#6b5035; }
@@ -506,10 +526,8 @@ body {
  .civic-modal { --citizen-tag-size:10px; }
  .mobile-building-card:focus-visible,.mobile-building-search:focus-within { outline:2px solid #c8a84b; outline-offset:2px; }
 }
-.economy-history-jump { color:#8b6a20; text-decoration:underline; text-underline-offset:3px; font-size:12px; margin-bottom:8px; padding:6px 0; }
 .economy-forecast-disclosure>summary { display:none; }
 @media(max-width:767px) {
- .economy-history-jump { min-height:44px; font-size:14px; }
  .economy-forecast-disclosure { margin:8px 0 22px; border-block:1px solid var(--civic-border); }
  .economy-forecast-disclosure>summary { display:list-item; padding:12px 0; min-height:44px; color:#6b5035; font-size:14px; cursor:pointer; }
  .economy-forecast-disclosure .economy-forecast { border:0; margin-bottom:0; padding-top:0; }

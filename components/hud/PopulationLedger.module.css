@@ -1,0 +1,25 @@
+.distribution li {
+  display: grid;
+  grid-template-columns: 6em minmax(0, 1fr) 2em 3.4em;
+  gap: 6px;
+  align-items: center;
+  text-align: right;
+  line-height: 1.85;
+}
+
+.distribution span {
+  text-align: left;
+  text-transform: capitalize;
+  overflow-wrap: anywhere;
+}
+
+.distribution svg {
+  display: block;
+  min-width: 0;
+}
+
+.distribution + h4 {
+  border-top: 1px solid var(--civic-border);
+  margin-top: 14px;
+  padding-top: 14px;
+}

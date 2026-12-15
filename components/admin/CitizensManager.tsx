@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import CitizenTraitsEditor from "./CitizenTraitsEditor";
-import { ancestry, RACIAL, TRAITS, recoveryPercent } from "@/lib/traits";
+import { ancestry, RACIAL, RACES, TRAITS, recoveryPercent } from "@/lib/traits";
 import type { Citizen } from "@/lib/schema";
 import CitizenMemoriesEditor from "./CitizenMemoriesEditor";
 import CitizenRelationshipsEditor from "./CitizenRelationshipsEditor";
@@ -72,7 +72,6 @@ const FILTER_TABS: { id: FilterTab; label: string }[] = [
   { id: "deceased", label: "Deceased" },
 ];
 
-const RACES = ["human", "dwarf", "elf", "half-elf", "halfling", "lizardfolk", "tiefling"] as const;
 
 // ── Helpers ────────────────────────────────────────────────────────
 
@@ -464,7 +463,7 @@ function CitizenRowCard({
   const [editingTraits, setEditingTraits] = useState(false);
   const [editingMemories, setEditingMemories] = useState(false);
   const [editingFamily, setEditingFamily] = useState(false);
-  const [editForm, setEditForm] = useState({
+  const currentFields = () => ({
     firstName:   citizen.firstName,
     lastName:    citizen.lastName,
     race:        citizen.race,
@@ -475,6 +474,13 @@ function CitizenRowCard({
     description: citizen.description ?? "",
     portrait:    citizen.portrait ?? "",
   });
+  const [editForm, setEditForm] = useState(currentFields);
+
+  function toggleEdit() {
+    if (!editing) setEditForm(currentFields());
+    setEditing(!editing);
+  }
+
   const [busy, setBusy] = useState(false);
   const [pendingAction, setPendingAction] = useState<"decease" | "banish" | "delete" | null>(null);
   const [portraitErr, setPortraitErr] = useState(false);
@@ -747,7 +753,7 @@ function CitizenRowCard({
 
               {/* Edit */}
               <button
-                onClick={() => setEditing((e) => !e)}
+                onClick={toggleEdit}
                 className="rounded border border-stone-700 px-2 py-1 text-xs text-stone-400 transition hover:border-amber-600/60 hover:text-amber-400"
               >
                 {editing ? "Cancel" : "Edit"}
@@ -828,7 +834,7 @@ function CitizenRowCard({
           {isDead && (
             <>
               <button
-                onClick={() => setEditing((e) => !e)}
+                onClick={toggleEdit}
                 className="rounded border border-stone-800 px-2 py-1 text-xs text-stone-600 transition hover:border-stone-600 hover:text-stone-400"
               >
                 {editing ? "Cancel" : "Edit"}
@@ -900,8 +906,9 @@ function CitizenRowCard({
               onChange={(e) => setEditForm((f) => ({ ...f, firstName: e.target.value }))} />
             <input className={`${fieldCls} w-28`} placeholder="Last name" value={editForm.lastName}
               onChange={(e) => setEditForm((f) => ({ ...f, lastName: e.target.value }))} />
-            <select className={fieldCls} value={editForm.race}
+            <select aria-label="Race" className={fieldCls} value={editForm.race}
               onChange={(e) => setEditForm((f) => ({ ...f, race: e.target.value }))}>
+              {!RACES.some(r => r === citizen.race) && <option value={citizen.race}>{citizen.race}</option>}
               {RACES.map((r) => <option key={r} value={r}>{r}</option>)}
             </select>
             <select className={fieldCls} value={editForm.gender}

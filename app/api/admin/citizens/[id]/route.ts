@@ -1,4 +1,4 @@
-import { recoveryPercent } from "@/lib/traits";
+import { RACES, recoveryPercent } from "@/lib/traits";
 import { NextRequest, NextResponse } from "next/server";
 import { and, eq, isNotNull, or } from "drizzle-orm";
 import { db } from "@/lib/db";
@@ -249,7 +249,11 @@ export async function PATCH(
     const updates: Record<string, unknown> = {};
     if (typeof body.firstName === "string" && body.firstName.trim()) updates.firstName = body.firstName.trim();
     if (typeof body.lastName  === "string" && body.lastName.trim())  updates.lastName  = body.lastName.trim();
-    if (body.race   && ["human","dwarf","half-elf","halfling","lizardfolk","tiefling"].includes(body.race)) updates.race = body.race;
+    if (body.race !== undefined && body.race !== citizen.race) {
+      const race = RACES.find(value => value === body.race);
+      if (!race) return NextResponse.json({ error: "Unknown race. Select a race from the list." }, { status: 400 });
+      updates.race = race;
+    }
     if (body.gender && ["male","female"].includes(body.gender))  updates.gender = body.gender;
     if (typeof body.age === "number" && body.age >= 0 && body.age <= 500) updates.age = body.age;
     if (body.notes !== undefined)       updates.notes       = body.notes ?? null;

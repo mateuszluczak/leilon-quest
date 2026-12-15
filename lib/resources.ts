@@ -1,6 +1,6 @@
-import type { Building, City } from "./schema";
+import type { City } from "./schema";
 import type { WorkforceBuilding } from "./trades";
-import { BUILDING_BLUEPRINTS, FOOD_PER_POPULATION, FULL_HOUSING_PENALTY_PERCENT, HOUSING_PENALTY, countsNotableOutput, type Level, type LevelStats } from "./game-data";
+import { BUILDING_BLUEPRINTS, FOOD_PER_POPULATION, FULL_HOUSING_PENALTY_PERCENT, HOUSING_PENALTY, countsNotableOutput, isBuildingClosed, type BuildingStaffing, type Level, type LevelStats } from "./game-data";
 
 /** Parse an in-game date string "YYYY-MM-DD" into a Date object. */
 function parseGameDate(date: string): Date {
@@ -30,7 +30,7 @@ export function clampMorale(value: number) {
 // All projections use completed capacity, even during a housing or cemetery upgrade.
 export function cityConditions(
   city: Pick<City, "gold" | "morale" | "stormActive" | "foodShortage" | "debtDays">,
-  buildings: Pick<Building, "id" | "level" | "upgradeEndDate">[],
+  buildings: BuildingStaffing[],
   present: number, dead: number, injured: number,
 ) {
   let capacity = 0, graveCapacity = 0, bonus = 0;
@@ -42,7 +42,7 @@ export function cityConditions(
     capacity += stats.housingCapacity;
     graveCapacity += stats.graveCapacity ?? 0;
     if (b.id === "settlers_camp") maxHousingPenalty = HOUSING_PENALTY[level];
-    if (!b.upgradeEndDate) bonus += stats.moraleBonus ?? 0;
+    if (!b.upgradeEndDate && !isBuildingClosed(b)) bonus += stats.moraleBonus ?? 0;
   }
   const settlers = Math.max(0, present - capacity);
   const penalty = present > 0
@@ -155,6 +155,15 @@ export function calculateDailyRates(
     if (!bp) continue;
     const stats = bp[b.level as Level];
 
+    if (isBuildingClosed(b)) {
+      // The herd still needs feed when nobody is there to sell goats.
+      if (b.id === "pinchwit_farm") {
+        const feed = Math.min(0, b.foodPerDay);
+        fixedFeed += feed;
+        foodFromBuildings += feed;
+      }
+      continue;
+    }
     goldFromBuildings += output(b.goldPerDay);
     materialsFromBuildings += output(b.matsPerDay);
     foodFromBuildings += output(b.foodPerDay);

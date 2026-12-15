@@ -1,8 +1,8 @@
-import { foodBudget, TRAITS } from "./traits";
+import { foodBudget, isWorker, TRAITS } from "./traits";
 import type { Building, Citizen, City } from "./schema";
-import { BUILDING_BLUEPRINTS, builderDiscount, townSafety, type Level } from "./game-data";
+import { BUILDING_BLUEPRINTS, builderDiscount, isBuildingClosed, townSafety, type Level } from "./game-data";
 import { calculateDailyRates, cityConditions, type DailyRates } from "./resources";
-import { canWork } from "./names";
+import { canWork, citizenTypeLabel } from "./names";
 import { tradeForBuilding, tradeLevel, withWorkforce } from "./trades";
 
 export type Resource = "gold" | "materials" | "food";
@@ -22,7 +22,7 @@ export type EconomyBuilding = {
   name: string;
   level: string;
   category: "production" | "support";
-  status: "active" | "construction" | "ruined";
+  status: "active" | "closed" | "construction" | "ruined";
   production: Record<Resource, number>;
   wages: number;
   recordedWorkers: number;
@@ -40,6 +40,7 @@ export type EconomyBuilding = {
   wagePerUnit: { resource: "food" | "materials"; gold: number } | null;
 };
 export type EconomySnapshot = {
+  population: ReturnType<typeof populationSummary>;
   date: string;
   history?: import("./resource-history").ResourceHistory;
   stock: Record<Resource, number>;
@@ -56,6 +57,40 @@ export type EconomySnapshot = {
 const resources: Resource[] = ["gold", "materials", "food"];
 const zero = (): Record<Resource, number> => ({ gold: 0, materials: 0, food: 0 });
 const round = (n: number) => Math.round(n * 10000) / 10000;
+
+function populationSummary(living: Citizen[], active: Building[], total: number, present: number) {
+  const sites = new Set(active.filter(b => b.level !== "ruined" && !b.upgradeEndDate).map(b => b.id));
+  const jobs = { working: 0, available: 0, paused: 0, injured: 0, away: 0, other: 0 };
+  const races = new Map<string, number>();
+  const genders = { female: 0, male: 0, unrevealed: 0, unknown: 0 };
+  let children = 0, elders = 0, workingNotables = 0;
+  for (const c of living) {
+    const race = c.concealed ? "unrevealed" : c.race.trim().toLowerCase() || "unknown";
+    races.set(race, (races.get(race) ?? 0) + 1);
+    const gender = c.gender.trim().toLowerCase();
+    genders[c.concealed ? "unrevealed" : gender === "female" || gender === "male" ? gender : "unknown"]++;
+    const age = citizenTypeLabel({ ...c, role: "citizen" });
+    if (age === "Child") children++;
+    if (age === "Elder") elders++;
+
+    // A notable's location does not override their age group in the census.
+    if (age === "Child" || age === "Elder") jobs.other++;
+    else if (c.away) jobs.away++;
+    else if (c.status === "injured") jobs.injured++;
+    else if (c.buildingId && isWorker(c)) {
+      if (sites.has(c.buildingId)) {
+        jobs.working++;
+        if (c.role === "notable") workingNotables++;
+      } else jobs.paused++;
+    } else if (canWork(c)) jobs.available++;
+    else jobs.other++;
+  }
+  return {
+    total, present, genders, jobs, workingNotables, children, elders, adults: living.length - children - elders,
+    races: Array.from(races, ([race, count]) => ({ race, count }))
+      .sort((a, b) => b.count - a.count || a.race.localeCompare(b.race)),
+  };
+}
 
 export function buildEconomySnapshot(input: {
   city: City;
@@ -93,7 +128,7 @@ export function buildEconomySnapshot(input: {
   }
   rates.working = population.filter((c) => c.buildingId !== null && canWork(c)).length;
   rates.freePopulation = Math.max(0, population.filter(canWork).length - rates.working);
-  const published = citizens.filter((c) => c.draft !== 1 && c.status !== "dead");
+  const census = populationSummary(population, active, total, present);
   const visible = active.filter((b) => !concealed.includes(b.id));
   const hasConstruction = input.buildings.some((b) => b.upgradeEndDate !== null);
   const rows: EconomyBuilding[] = visible.flatMap((building): EconomyBuilding[] => {
@@ -103,15 +138,15 @@ export function buildEconomySnapshot(input: {
       (blueprint && Object.values(blueprint).some((s) => s.goldPerDay !== 0 || s.matsPerDay !== 0 || s.foodPerDay !== 0 || s.workersMax > 0));
     if (!economic) return [];
     const trade = tradeForBuilding(building.id);
-    const status = building.level === "ruined" ? "ruined" : building.upgradeEndDate ? "construction" : "active";
+    const status = building.level === "ruined" ? "ruined" : building.upgradeEndDate ? "construction" : isBuildingClosed(building) ? "closed" : "active";
     const category = building.goldPerDay > 0 || building.matsPerDay > 0 || building.foodPerDay > 0 ||
       (blueprint && Object.values(blueprint).some((s) => s.goldPerDay > 0 || s.matsPerDay > 0 || s.foodPerDay > 0 || (s.goldPerWorker ?? 0) > 0 || s.matsPerWorker > 0 || s.foodPerWorker > 0)) ? "production" : "support";
-    const assigned = published.filter((c) => c.buildingId === building.id);
+    const assigned = population.filter((c) => c.buildingId === building.id);
     const regular = assigned.filter(canWork);
     function worker(c: Citizen): EconomyWorker {
       const privateIdentity = c.concealed === 1;
       const notable = c.role === "notable";
-      const working = canWork(c) || (notable && c.status === "healthy" && !c.away);
+      const working = isWorker(c);
       const level = trade && !notable && !privateIdentity ? tradeLevel(c[trade.field]) : null;
       // A stronger skill is a comparison, never an automatic recommendation to move a worker.
       const stronger = level && !notable ? visible
@@ -134,14 +169,15 @@ export function buildEconomySnapshot(input: {
     }
     const crew = assigned.map(worker).sort((a, b) => Number(b.working) - Number(a.working) || a.name.localeCompare(b.name));
     const capacity = stats?.workersMax ?? 0;
-    const vacancies = status === "active" ? Math.max(0, capacity - regular.length) : 0;
-    const candidates = vacancies > 0 ? published.filter((c) => c.buildingId === null && c.concealed !== 1 && canWork(c))
+    const vacancies = status === "active" || status === "closed" ? Math.max(0, capacity - regular.length) : 0;
+    const candidates = vacancies > 0 ? population.filter((c) => c.buildingId === null && c.concealed !== 1 && canWork(c))
       .sort((a, b) => trade ? b[trade.field] - a[trade.field] || a.id - b.id : a.lastName.localeCompare(b.lastName)).slice(0, 3).map(worker) : [];
     const rowRates = calculateDailyRates([building], 0, 0, 0, morale, 100, 0, city.materials);
     const attention: string[] = [];
     if (status === "active" && stats?.materialCostPerWorker && regular.length * stats.materialCostPerWorker > city.materials) {
       attention.push(city.materials > 0 ? "Low materials · shipbuilding reduced" : "No materials · shipbuilding paused, wages still due");
     }
+    if (status === "closed") attention.push("No staff on duty · production and morale bonuses paused");
     if (status === "ruined") attention.push("Restoration needed");
     if (status === "construction") attention.push("Production paused during construction");
     if (vacancies > 0) attention.push(`${vacancies} open worker ${vacancies === 1 ? "position" : "positions"}`);
@@ -180,7 +216,7 @@ export function buildEconomySnapshot(input: {
     rounding[resource] = round(rates[resource] - sum);
   }
   return {
-    outlook, foodGroups: food.groups, date: city.currentDate, stock: { gold: city.gold, materials: city.materials, food: city.food }, rates,
+    population: census, outlook, foodGroups: food.groups, date: city.currentDate, stock: { gold: city.gold, materials: city.materials, food: city.food }, rates,
     professionsEnabled: enabled, morale, freeWorkers: rates.freePopulation,
     buildings: rows, otherActivity, rounding,
   };

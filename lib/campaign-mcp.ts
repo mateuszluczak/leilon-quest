@@ -1,4 +1,4 @@
-import { ancestry, DISCOVERY_DAYS, RACIAL, TRAITS } from "./traits";
+import { ancestry, DISCOVERY_DAYS, RACIAL, RACES, TRAITS } from "./traits";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
@@ -103,7 +103,7 @@ export function campaignServer() {
     annotations: write,
     inputSchema: z.strictObject({
       firstName: name, lastName: name, age: z.number().int().min(0).max(120),
-      race: z.enum(["human", "dwarf", "elf", "half-elf", "halfling", "lizardfolk", "tiefling"]),
+      race: z.enum(RACES),
       gender: z.enum(["male", "female"]), role: z.enum(["citizen", "homemaker", "notable"]).default("citizen"),
       npcRole: name.optional().describe("Title for notable citizens only"),
       description: z.string().trim().min(1).max(2000).optional(), publish: z.boolean().default(false),

@@ -9,6 +9,7 @@ const ts = require('typescript');
 const originalLoad = Module._load;
 let database, dm = true, events = 0;
 Module._load = function (id, parent, main) {
+  if (id === './PopulationLedger.module.css') return { distribution: 'distribution' };
   if (id === '@/lib/auth') return { isDmAuthenticated: async () => dm, isPlayerAuthenticated: async () => true };
   if (id === '@/lib/db' || (id === './db' && parent.filename === path.join(root,'lib/lock.ts'))) return { db: database };
   if (id === '@/lib/sseClient') return { usePortraitUrl: () => null, useCityUpdate: () => {} };
@@ -49,7 +50,7 @@ const { NextRequest } = require('next/server');
 let checks = 0;
 function test(name, fn) { fn(); checks++; }
 const { pickFirstName, pickLastName } = require('../lib/names.ts');
-for (const race of ['human', 'dwarf', 'elf', 'half-elf', 'halfling', 'lizardfolk', 'tiefling']) {
+for (const race of require('../lib/traits.ts').RACES) {
   test('Avoid existing surnames for ' + race, () => {
     const people = [];
     const seen = new Set();
@@ -132,6 +133,20 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
       {fishing_days:27,guard_idle_days:3,farming_days:0,crafting_days:0,farming_idle_days:0,crafting_idle_days:0});
     legacy.close();
   });
+  // The admin race selector and PATCH endpoint must support the same choices.
+  reset();
+  const editRace = race => citizenRoute.PATCH(request('/api/admin/citizens/1', {
+    action: 'edit', firstName: 'Brin', lastName: 'Willowbrew', race,
+  }), { params: Promise.resolve({id:'1'}) });
+  for (const race of require('../lib/traits.ts').RACES) {
+    await expectStatus(await editRace(race), 200);
+    const saved = (await (await workplaceRoute.GET()).json()).citizens.find(c => c.id === 1);
+    assert.deepEqual([saved.firstName, saved.lastName, saved.race], ['Brin', 'Willowbrew', race]);
+  }
+  const beforeInvalidRace = snapshot();
+  await expectStatus(await editRace('invalid'), 400);
+  assert.deepEqual(snapshot(), beforeInvalidRace);
+
   // The game view respects the city lock even with an active DM session.
   reset();
   const changeWorkplace = buildingId => workplaceRoute.PATCH(request('/api/citizens', { citizenId: 1, buildingId }));
@@ -418,6 +433,47 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
   reset();
   const { buildEconomySnapshot, daysOfSupply } = require('../lib/economy.ts');
   const economyRoute = require('../app/api/economy/route.ts');
+  test("population counts each living citizen once and protects unrevealed races", () => {
+    const state = snapshot();
+    const person = id => state.citizens.find(c => c.id === id);
+    Object.assign(person(1), {race:"gnome", concealed:1});
+    person(2).buildingId = null;
+    person(3).race = "gnome";
+    person(3).gender = "female";
+    person(7).status = "injured";
+    person(8).race = "elf";
+    state.citizens.push({...person(8),id:99,draft:0,status:"dead"});
+    state.buildings.find(b => b.id === "barracks").upgradeEndDate = "1492-01-03";
+    const report = buildEconomySnapshot(state);
+    const p = report.population;
+    assert.equal(p.total,9);
+    assert.deepEqual(p.genders,{female:1,male:7,unrevealed:1,unknown:0});
+    assert.deepEqual(p.jobs,{working:3,available:1,paused:1,injured:1,away:1,other:2});
+    assert.equal(p.jobs.available,report.freeWorkers);
+    assert.equal(p.workingNotables,1);
+    assert.deepEqual([p.children,p.adults,p.elders],[1,7,1]);
+    assert.deepEqual(p.races,[{race:"human",count:7},{race:"gnome",count:1},{race:"unrevealed",count:1}]);
+    const Ledger = require("../components/hud/PopulationLedger.tsx").default;
+    const render = population => renderToStaticMarkup(React.createElement(Ledger,{population}));
+    assert.match(render(p),/33%/);
+    assert.match(render(p),/gnome/);
+    assert.match(render(p),/Residents by gender/);
+    assert.equal(render(p).match(/<ul class="distribution">/g).length, 2);
+    const bars = [...render(p).matchAll(/<rect width="([0-9.]+)%"/g)].map(m => Number(m[1]));
+    assert.deepEqual(bars.filter((_,i) => i % 2).map(width => Math.round(width * p.total / 100)), [7,1,1,1,7,1]);
+    const empty = buildEconomySnapshot({...state,citizens:[]}).population;
+    assert.doesNotMatch(render(empty),/NaN|Infinity|<circle/);
+  });
+  test("age takes precedence over a notable location and absences in the workforce chart", () => {
+    const state = snapshot();
+    const elder = {...state.citizens[0], role:"notable", age:85, buildingId:"market"};
+    state.citizens = [elder, ...Array.from({length:5}, (_,i) => ({
+      ...state.citizens[0], id:i+2, age:i+1, buildingId:null, away:i===0 ? 1 : 0,
+    }))];
+    const p = buildEconomySnapshot(state).population;
+    assert.deepEqual([p.children,p.elders,p.jobs.other,p.workingNotables,p.present],[5,1,6,0,5]);
+    assert.equal(Object.values(p.jobs).reduce((a,b)=>a+b),p.total);
+  });
   test('economy reconciles every resource with authoritative daily rates in both modes',()=>{
     for (const enabled of [0,1]) {
       const state=snapshot();state.city.professionsEnabled=enabled;
@@ -449,6 +505,7 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
   test('economy excludes hidden buildings and protects concealed and draft identities',()=>{
     const state=snapshot();state.city.professionsEnabled=1;state.city.hiddenBuildings='["lumberyard"]';state.city.concealedBuildings='["tavern"]';
     state.citizens.find(c=>c.id===1).concealed=1;
+    state.citizens.find(c=>c.id===2).buildingId='tavern';
     const report=buildEconomySnapshot(state);const row=report.buildings.find(b=>b.id==='fishery');
     assert(!report.buildings.some(b=>['lumberyard','tavern'].includes(b.id)));
     assert(report.otherActivity.gold>0);
@@ -847,7 +904,7 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
   test("farm feed stays fixed across morale, partial days and automatic goat sales", () => {
     for(const [tier,income,feed] of [[1,3,2],[2,6,4],[3,10,7]]) {
       const level="level_"+tier;
-      const farm={...BUILDING_BLUEPRINTS.pinchwit_farm[level],level,id:"pinchwit_farm",workers:0};
+      const farm={...BUILDING_BLUEPRINTS.pinchwit_farm[level],level,id:"pinchwit_farm",workers:0,notableWorkers:1};
       for(const morale of [-100,0,40]) {
         const day=calculateDailyRates([farm],0,0,0,morale,100,0);
         assert.equal(day.food,-feed);
@@ -928,7 +985,7 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
       assert.equal(citizenRoleLabel(crew[0]),{tavern:"Helper",pinchwit_farm:"Farmer",smithy:"Crafter"}[id]);
       const rates=calculateDailyRates(staffed,0);
       assert.equal(rates.wages,1);
-      const base=calculateDailyRates(withWorkforce([site],[],true),0);
+      const base=calculateDailyRates(withWorkforce([site],[crew[1]],true),0);
       assert.equal(rates[resource]-base[resource],amount-(resource==="gold"?1:0));
       assert.equal(calculateDailyRates(staffed,0,0,0,0,0).wages,1);
       assert.equal(calculateDailyRates([{...staffed[0],upgradeEndDate:"1492-01-05"}],0).wages,0);
@@ -976,6 +1033,25 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
     const workers=Array.from({length:count},(_,i)=>({...state.citizens[0],id:i+1,race:"human",buildingId:id,craftingDays:days}));
     return {city:{...state.city,materials,professionsEnabled:1},buildings:[site,state.buildings.find(b=>b.id==="residential")],citizens:workers};
   };
+  test("closed workplaces lose output and morale until a worker returns", () => {
+    for (const id of ["tavern", "smithy", "pinchwit_farm", "aubreys_shoppe"]) {
+      const state=craftState(id,2,1,100,5);
+      state.citizens[0].away=1;
+      state.buildings[0].goldPerDay=10;
+      const report=buildEconomySnapshot(state);
+      const day=simulateTime(state,"1492-01-02");
+      assert.equal(report.buildings.find(b=>b.id===id).status,"closed");
+      assert.equal(report.outlook[7].gold,state.city.gold);
+      assert.equal(report.morale,0);
+      assert.equal(day.rates.buildingMoraleBonus,0);
+      assert.deepEqual([day.gold,day.materials,day.food],[0,0,id==="pinchwit_farm"?-4:0]);
+      state.citizens[0].away=0;
+      state.citizens[0].role="notable";
+      const reopened=buildEconomySnapshot(state);
+      assert.equal(reopened.morale,id==="tavern"?10:0);
+      assert.equal(reopened.rates.gold,id==="tavern"?11:10);
+    }
+  });
   test("tavern, smithy and yard share Crafting with no extra radar axis",()=>{
     const {TRADES,tradeForBuilding}=require("../lib/trades.ts");
     assert.equal(TRADES.length,6);
@@ -1031,6 +1107,7 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
   test("materials produced during a day supply the following shift only",()=>{
     const state=craftState("barge_yard",1,1,0);
     state.buildings.push(craftState("smithy",1,0,0).buildings[0]);
+    state.citizens.push({...state.citizens[0],id:99,buildingId:"smithy",role:"notable"});
     const one=simulateTime(state,"1492-01-02");
     const two=simulateTime(one,"1492-01-03");
     assert.deepEqual([one.gold,one.materials,two.gold,two.materials],[-1,5,4,3]);

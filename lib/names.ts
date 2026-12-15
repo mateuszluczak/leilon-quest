@@ -1,6 +1,6 @@
 // Faerûn-appropriate name data for Leilon citizens (Sword Coast, 1492 DR)
 
-export type Race = "human" | "dwarf" | "elf" | "half-elf" | "halfling" | "lizardfolk" | "tiefling";
+export type Race = "human" | "gnome" | "dwarf" | "elf" | "half-elf" | "halfling" | "lizardfolk" | "tiefling";
 export type Gender = "male" | "female";
 
 // ── Name pools ────────────────────────────────────────────────────
@@ -54,6 +54,28 @@ const NAMES: Record<Race, { male: string[]; female: string[]; surnames: string[]
       "Baker","Bell","Bowman","Brewer","Carter","Chandler","Cooper","Draper",
       "Fletcher","Fuller","Harper","Mason","Mercer","Miller","Porter","Potter",
       "Sawyer","Shepherd","Tanner","Thatcher","Turner","Weaver","Wheeler","Wright",
+    ],
+  },
+
+  gnome: {
+    male: [
+      "Alston","Boddynock","Burgell","Dimble","Eldon","Erky","Fonkin","Frug",
+      "Gerbo","Gimble","Glim","Jebeddo","Kellen","Namfoodle","Orryn","Roondar",
+      "Seebo","Sindri","Warryn","Wrenn","Zook","Brin","Corbin","Dabble",
+      "Fizzik","Garrin","Jori","Kipper","Nim","Perrit","Tibbin","Wizzle",
+    ],
+    female: [
+      "Bimpnottin","Breena","Caramip","Carlin","Donella","Duvamil","Ella","Ellyjobell",
+      "Ellywick","Lilli","Loopmottin","Lorilla","Mardnab","Nissa","Nyx","Oda",
+      "Orla","Roywyn","Shamil","Tana","Waywocket","Zanna","Sylla","Pim",
+      "Brilla","Cinna","Dotti","Fizzi","Gilly","Ketta","Mina","Tillie",
+    ],
+    surnames: [
+      ...familyNames(
+        "Amber Brass Bright Copper Crystal Fiddle Flint Jade Glimmer Gold Nimble Quick Silver Clock Spring Tinker Twinkle",
+        "bell bolt button cog gear gem key lock pin spark spindle whistle",
+      ),
+      "Scalesweep","Beren","Daergel","Folkor","Nackle","Timbers","Turen",
     ],
   },
 
@@ -220,7 +242,8 @@ function pick<T>(arr: T[]): T {
 
 export function rollRace(): Race {
   const r = Math.random();
-  if (r < 0.82) return "human";
+  if (r < 0.80) return "human";
+  if (r < 0.82) return "gnome";
   if (r < 0.87) return "dwarf";
   if (r < 0.90) return "elf";
   if (r < 0.93) return "half-elf";
@@ -287,6 +310,7 @@ const KNOWN_NPC_GENDERS: Record<string, Gender> = {
 };
 
 const KNOWN_NPC_RACES: Record<string, Race> = {
+  "Sylla Scalesweep": "gnome",
   "Grizzelda Copperwraught": "dwarf",
   "Pinchwit Wigglehoof":     "halfling",
 };

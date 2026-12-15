@@ -1,5 +1,5 @@
 import {
-  Anvil, BookOpen, Brain, ChefHat, Clover, Coins, Compass, Feather, Fish, Flame,
+  Anvil, Cog, BookOpen, Brain, ChefHat, Clover, Coins, Compass, Feather, Fish, Flame,
   GraduationCap, HandCoins, Heart, Hourglass, Leaf, LockKeyhole, Moon, Mountain,
   Pickaxe, Puzzle, Shield, Snail, Sun, Trophy, Users, Utensils, Wallet, Wheat,
   Anchor, Bandage, HeartPulse, Wind, Zap, type LucideIcon,
@@ -9,7 +9,7 @@ import type { Race } from "@/lib/names";
 import { ancestry, DISCOVERY_DAYS, RACIAL, TRAITS, type TraitId } from "@/lib/traits";
 
 const racialIcons: Record<Race, LucideIcon> = {
-  human: Compass, dwarf: Anvil, elf: Leaf, "half-elf": Feather,
+  human: Compass, gnome: Cog, dwarf: Anvil, elf: Leaf, "half-elf": Feather,
   halfling: Clover, lizardfolk: Fish, tiefling: Flame,
 };
 const traitIcons: Record<TraitId, LucideIcon> = {

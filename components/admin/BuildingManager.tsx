@@ -8,7 +8,7 @@ import { Lock, CheckCircle2, Wrench } from "lucide-react";
 import type { BuildingWithNpcs, UpgradeQuest } from "@/lib/types";
 import type { City } from "@/lib/schema";
 import {
-  BUILDING_BLUEPRINTS, campEffect,
+  BUILDING_BLUEPRINTS, campEffect, isBuildingClosed,
   NEXT_LEVEL,
   PREV_LEVEL,
   LEVEL_LABEL,
@@ -251,6 +251,12 @@ function BuildingCard({
         </div>
         {/* Current production */}
         {(() => {
+          if (isBuildingClosed(building)) return (
+            <div className="text-right text-xs text-stone-400">
+              Closed · No staff on duty
+              {building.id === "pinchwit_farm" && building.foodPerDay < 0 && <div>{building.foodPerDay} food/day (feed)</div>}
+            </div>
+          );
           const { output, gold, food, materials, wages, materialsUsed } = crew;
           const hasWorkerProd = bp[currentLevel].workersMax > 0;
           return (

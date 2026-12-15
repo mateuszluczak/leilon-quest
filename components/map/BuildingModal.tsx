@@ -16,7 +16,7 @@ import CivicHeader from "@/components/hud/CivicHeader";
 import { useIsMobile } from "@/lib/useMediaQuery";
 import type { BuildingWithNpcs } from "@/lib/types";
 import type { TownRecord } from "@/lib/schema";
-import { BUILDING_BLUEPRINTS, buildingStatusLabel, campEffect, townSafety, countsNotableOutput, usesHelpers, MARKET_RATES, NEXT_LEVEL, builderDiscount, computeUpgradeCost, computeUpgradeDays, type Level } from "@/lib/game-data";
+import { BUILDING_BLUEPRINTS, buildingStatusLabel, isBuildingClosed, campEffect, townSafety, countsNotableOutput, usesHelpers, MARKET_RATES, NEXT_LEVEL, builderDiscount, computeUpgradeCost, computeUpgradeDays, type Level } from "@/lib/game-data";
 import { formatHarptosDate } from "@/lib/harptos";
 import { Lock, CheckCircle2, Hammer, Coins, Wrench, ChevronRight } from "lucide-react";
 
@@ -215,6 +215,7 @@ export default function BuildingModal({
 function DefaultContent({ building, buildersCount = 0, freeWorkers = 0, cityDate = "", workerLockReason = null, workerDecreaseLockReason = null }: { building: BuildingWithNpcs; buildersCount?: number; freeWorkers?: number; cityDate?: string; workerLockReason?: string | null; workerDecreaseLockReason?: string | null }) {
   const bp = BUILDING_BLUEPRINTS[building.id];
   const stats = bp?.[building.level as Level];
+  const closed = isBuildingClosed(building);
   const isWorkerBuilding = (stats?.workersMax ?? 0) > 0;
 
   const hasProduction =
@@ -256,7 +257,11 @@ function DefaultContent({ building, buildersCount = 0, freeWorkers = 0, cityDate
             ? building.description.replace(" The animals require daily feeding but are occasionally sold at market for a tidy profit.", "")
             : building.description}
       </p>
-      {building.id === "pinchwit_farm" && building.level !== "ruined" && (
+      {closed && <p style={{ marginBottom: "12px" }}>
+        No staff on duty. Production and morale bonuses are paused.
+        {building.id === "pinchwit_farm" && building.foodPerDay < 0 && ` The herd still needs ${-building.foodPerDay} food per day.`}
+      </p>}
+      {!closed && building.id === "pinchwit_farm" && building.level !== "ruined" && (
         <p style={{ marginBottom: "12px" }}>Goat sales earn gold each day. The herd consumes a fixed amount of feed regardless of morale.</p>
       )}
       {building.id === "settlers_camp" && (
@@ -292,11 +297,11 @@ function DefaultContent({ building, buildersCount = 0, freeWorkers = 0, cityDate
         </div>
       )}
 
-      {building.level !== "ruined" && hasProduction && !underConstruction && (
+      {building.level !== "ruined" && hasProduction && !underConstruction && (!closed || isWorkerBuilding) && (
         <div style={{ marginBottom: "12px" }}>
           <Section title="Daily Production">
             {/* Flat production / consumption */}
-            {(building.goldPerDay !== 0 || building.matsPerDay !== 0 || building.foodPerDay !== 0) && (
+            {!closed && (building.goldPerDay !== 0 || building.matsPerDay !== 0 || building.foodPerDay !== 0) && (
               <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginBottom: isWorkerBuilding ? "10px" : 0 }}>
                 {building.goldPerDay !== 0 && (
                   <ParchStat label="Gold"      value={productionPerDay(building.goldPerDay)} color={building.goldPerDay > 0 ? "#8b6a20" : "#8b3020"} />

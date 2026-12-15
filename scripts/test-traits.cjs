@@ -22,9 +22,20 @@ module.exports = async function testTraits({ database, reset, snapshot, setDm, t
   const state = snapshot();
   const resident = (id, ...ids) => ({...state.citizens[0], id, traits: traits(...ids)});
   const fish = state.buildings.find(b => b.id === "fishery");
-  test("33 traits, including seven inherited traits", () => {
-    assert.equal(RACES.length, 7);
+  test("34 traits, including eight inherited traits", () => {
+    assert.equal(RACES.length, 8);
     assert.equal(TRAIT_IDS.length, 26);
+  });
+  test("Gnomish Ingenuity boosts the whole crew once and requires a present gnome", () => {
+    const gnome = { ...resident(1), race: "gnome" };
+    const partner = resident(2);
+    const output = crew => withWorkforce([fish], crew, false)[0].effectiveWorkers;
+    assert.equal(output([gnome]), 1.05);
+    assert.equal(output([gnome, partner]), 2.1);
+    assert.equal(output([gnome, { ...partner, race: "gnome" }]), 2.1);
+    assert.equal(output([{ ...gnome, away: 1 }, partner]), 1);
+    assert.equal(output([{ ...gnome, role: "notable" }, partner]), 1.05);
+    assert.equal(output([{ ...gnome, racialOverride: "human" }, partner]), 2);
   });
   test("Stubborn ignores morale only on personal output, including tieflings and partial days", () => {
     const workers = [{...resident(1,"stubborn"),race:"tiefling"}, resident(2)];

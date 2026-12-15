@@ -6,6 +6,7 @@ export const MAX_TRAITS = DISCOVERY_DAYS.length;
 
 export const RACIAL = {
   human: { name: "Versatile", effect: "+10% experience in every trade.", food: 0.2 },
+  gnome: { name: "Gnomish Ingenuity", effect: "+5% efficiency for the whole crew, including the gnome. Multiple gnomes do not stack.", food: 0.2 },
   dwarf: { name: "Stonecunning", effect: "+10% construction efficiency.", food: 0.25 },
   elf: { name: "Elven Memory", effect: "Unused skills last twice as long.", food: 0.15 },
   "half-elf": { name: "Adaptable", effect: "+5% experience. Skills decay every 10 days instead of 7.", food: 0.2 },
@@ -108,7 +109,7 @@ export function recoveryPercent(level?: string, patient?: Holder) {
 }
 
 export function efficiencyBonus(c: Resident, crew: Resident[], building: string, occupancy: number | null, skilled: boolean) {
-  let bonus = 0;
+  let bonus = crew.some(worker => ancestry(worker) === "gnome") ? 5 : 0;
   if (ancestry(c) === "dwarf" && building === "builders_guild") bonus += 10;
   if (ancestry(c) === "lizardfolk" && building === "fishery") bonus += 10;
   if (hasTrait(c, "hardworking")) bonus += 5;

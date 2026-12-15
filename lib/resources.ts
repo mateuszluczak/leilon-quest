@@ -1,6 +1,6 @@
 import type { Building, City } from "./schema";
 import type { WorkforceBuilding } from "./trades";
-import { BUILDING_BLUEPRINTS, FOOD_PER_POPULATION, HOUSING_PENALTY, countsNotableOutput, type Level, type LevelStats } from "./game-data";
+import { BUILDING_BLUEPRINTS, FOOD_PER_POPULATION, FULL_HOUSING_PENALTY_PERCENT, HOUSING_PENALTY, countsNotableOutput, type Level, type LevelStats } from "./game-data";
 
 /** Parse an in-game date string "YYYY-MM-DD" into a Date object. */
 function parseGameDate(date: string): Date {
@@ -45,7 +45,9 @@ export function cityConditions(
     if (!b.upgradeEndDate) bonus += stats.moraleBonus ?? 0;
   }
   const settlers = Math.max(0, present - capacity);
-  const penalty = present ? Math.ceil(maxHousingPenalty * settlers / present) : 0;
+  const penalty = present > 0
+    ? Math.min(maxHousingPenalty, Math.ceil(maxHousingPenalty * settlers * 100 / (present * FULL_HOUSING_PENALTY_PERCENT)))
+    : 0;
   const unburied = Math.max(0, dead - graveCapacity);
   const gravePenalty = burialPenalty(unburied);
   const hunger = city.foodShortage > 0 ? 20 : 0;

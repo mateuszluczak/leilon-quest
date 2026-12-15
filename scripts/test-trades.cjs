@@ -699,10 +699,10 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
   reset();
   test("palisade safety adds to guards even with ruined barracks and caps at 99%", () => {
     const { townSafety } = require("../lib/game-data.ts");
-    assert.deepEqual([0,1,2].map(n=>townSafety("level_1", 3, n).total), [48,53,58]);
-    assert.equal(townSafety("ruined", 3, 2).total,10);
-    assert.equal(townSafety("level_2", 0, 1).total,5);
-    assert.equal(townSafety("level_3", 15, 2).total,99);
+    assert.deepEqual([0,1,2].map(n=>townSafety("level_1", 3,n,40).total), [48,53,58]);
+    assert.equal(townSafety("ruined", 3,2,40).total,10);
+    assert.equal(townSafety("level_2", 0,1,40).total,5);
+    assert.equal(townSafety("level_3", 15,2,40).total,99);
   });
   test("balance migration keeps custom farm revenue and accounts for legacy debt", () => {
     for (const [level, income, expected] of [["ruined",0,0],["level_1",0,3],["level_2",0,6],["level_3",0,10],["level_3",2.5,2.5]]) {
@@ -726,16 +726,39 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
   test("guard proficiency affects patrol and a larger barracks preserves existing crews", () => {
     const { townSafety } = require("../lib/game-data.ts");
     const levels = ["level_1","level_2","level_3"];
-    assert.deepEqual(levels.map(l=>townSafety(l,5,0).total),[80,80,80]);
-    assert.deepEqual(levels.map(l=>townSafety(l,10,0).total),[80,90,90]);
+    assert.deepEqual(levels.map(l=>townSafety(l,5,0,40).total),[80,80,80]);
+    assert.deepEqual(levels.map(l=>townSafety(l,10,0,40).total),[80,90,90]);
     const guard=snapshot().citizens.find(c=>c.id===10);
     const patrol=(level,days,count)=>{
       const crew=Array.from({length:count},(_,i)=>({...guard,id:i,guardDays:days,traits:[{id:"team_player"}]}));
       const [b]=withWorkforce([{id:"barracks",level}],crew,true);
-      return townSafety(level,b.workers,0,b.effectiveWorkers).total;
+      return townSafety(level,b.workers,0,40,b.effectiveWorkers).total;
     };
     assert.deepEqual(levels.map(l=>patrol(l,0,5)),[76,76,76]);
     assert(patrol("level_1",60,3)>patrol("level_1",0,3));
+  });
+  test("population scales patrol coverage while palisade strength stays fixed",()=>{
+    const { townSafety }=require("../lib/game-data.ts");
+    assert.deepEqual([20,40,60,80,120].map(n=>townSafety("level_1",3,0,n).total),[64,48,38,32,24]);
+    assert.deepEqual([40,60,80].map(n=>townSafety("level_1",5,0,n).total),[80,64,53]);
+    assert.equal(townSafety("level_2",6,2,80).total,74);
+    assert.equal(townSafety("level_1",0,2,0).total,10);
+    assert.equal(townSafety("level_3",15,2,20).total,99);
+  });
+  test("settled patrol and Economy use present residents only and retain the prior watch",()=>{
+    const {buildEconomySnapshot}=require("../lib/economy.ts");
+    const state=snapshot();
+    state.city={...state.city,professionsEnabled:1,palisadeLevel:1};
+    state.citizens=Array.from({length:83},(_,i)=>({...state.citizens[0],id:i+1,buildingId:i<3?"barracks":null,
+      guardDays:5,draft:i===80?1:0,status:i===81?"dead":"healthy",away:i===82?1:0}));
+    const watch=s=>buildEconomySnapshot(s).buildings.find(b=>b.id==="barracks").service;
+    assert.match(watch(state),/37%.*80 residents/);
+    const first=simulateTime(state,"1492-01-02");
+    assert.equal(first.city.lastPatrol,32);
+    first.citizens.slice(40,80).forEach(c=>c.away=1);
+    assert.match(watch(first),/53%.*40 residents/);
+    assert.equal(first.city.lastPatrol,32);
+    assert.equal(simulateTime(first,"1492-01-03").city.lastPatrol,48);
   });
   test("settled patrol, debt and hunger agree for one jump and daily steps", () => {
     const { addDays } = require("../lib/harptos.ts");
@@ -745,13 +768,13 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
     state.citizens=state.citizens.filter(c=>c.id===10);
     state.buildings=state.buildings.filter(b=>["barracks","residential"].includes(b.id));
     const first=simulateTime(state,"1492-01-02");
-    assert.equal(first.city.lastPatrol,14);
+    assert.equal(first.city.lastPatrol,28);
     assert.equal(first.city.foodShortage,0.2);
     assert.equal(first.city.food,0);
     assert.equal(first.city.debtDays,1);
     assert.equal(buildEconomySnapshot(first).morale,-30);
     const second=simulateTime(first,"1492-01-03");
-    assert.equal(second.city.lastPatrol,16);
+    assert.equal(second.city.lastPatrol,31);
     assert.equal(buildEconomySnapshot(second).morale,-35);
     const settled=simulateTime({...first,city:{...first.city,food:0.2,gold:1}},"1492-01-03");
     assert.equal(settled.city.foodShortage,0);
@@ -785,7 +808,7 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
   await expectStatus(await advance("1492-01-03"),200);
   assert.equal(snapshot().city.foodShortage,shortagePreview.foodShortage);
   assert.equal(snapshot().city.debtDays,2);
-  assert.equal(snapshot().city.lastPatrol,16);
+  assert.equal(snapshot().city.lastPatrol,31);
   await expectStatus(await require("../app/api/admin/resources/route.ts").POST(request("/",{moraleTo:1,reason:"Festival"})),200);
   assert.equal(snapshot().city.gold,-2);
   assert.equal(snapshot().city.debtDays,2);
@@ -804,12 +827,23 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
     const town = {...snapshot().city,stormActive:1};
     for (const [level,penalty] of [["ruined",20],["level_1",15],["level_2",10],["level_3",5]]) {
       const sites=[{id:"settlers_camp",level},{id:"residential",level:"level_1"}];
-      assert.equal(cityConditions(town,sites,60,0,0).effectiveMorale,-20-Math.ceil(penalty/2));
+      assert.equal(cityConditions(town,sites,60,0,0).effectiveMorale,-20-penalty);
       assert.equal(cityConditions(town,sites,30,0,0).effectiveMorale,-20);
-      assert.equal(cityConditions(town,sites,31,0,0).effectiveMorale,-21);
+      assert.equal(cityConditions(town,sites,31,0,0).effectiveMorale,-20-Math.ceil(4*penalty/31));
       assert.equal(cityConditions(town,sites.slice(0,1),30,0,0).effectiveMorale,-20-penalty);
     }
     assert.equal(cityConditions(town,[],0,0,0).effectiveMorale,-20);
+  });
+  test("a quarter unhoused reaches the camp cap while smaller shortages ease gradually",()=>{
+    const { cityConditions } = require("../lib/resources.ts");
+    const town = {...snapshot().city,morale:-9,stormActive:1};
+    const sites = [{id:"settlers_camp",level:"level_1"},{id:"residential",level:"level_1"}];
+    const morale = n => cityConditions(town,sites,n,0,0).effectiveMorale;
+    assert.deepEqual([30,31,35,39,40,41,90].map(morale),[-29,-31,-38,-43,-44,-44,-44]);
+    for(const [level,penalty] of [["ruined",20],["level_1",15],["level_2",10],["level_3",5]]) {
+      sites[0].level=level;
+      assert.equal(morale(40),-29-penalty);
+    }
   });
   test("camp retains shelter until completion and upgrades in both simulation and economy", () => {
     const { buildEconomySnapshot } = require("../lib/economy.ts");

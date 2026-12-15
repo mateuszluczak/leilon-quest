@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { City } from "@/lib/schema";
+import { FULL_HOUSING_PENALTY_PERCENT } from "@/lib/game-data";
 import { clampMorale } from "@/lib/resources";
 
 interface ResourceManagerProps {
@@ -88,7 +89,7 @@ export default function ResourceManager({ city, moraleModifier, onAction }: Reso
         <div>
           <h3 className="text-sm font-bold text-stone-300 mb-1">Morale</h3>
           <p className="text-xs text-stone-500">
-            Base morale set by DM. Each missing grave costs 5 morale (up to 40). Housing penalties scale with the share of residents without homes. Missed meals cost 20 the next day. Debt costs 10 plus 5 per additional day (up to 40).
+            Base morale set by DM. Each missing grave costs 5 morale (up to 40). The housing penalty reaches its cap when {FULL_HOUSING_PENALTY_PERCENT}% of residents in town lack homes. Missed meals cost 20 the next day. Debt costs 10 plus 5 per additional day (up to 40).
           </p>
         </div>
 

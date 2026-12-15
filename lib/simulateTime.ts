@@ -26,7 +26,7 @@ export function simulateTime(initial: { city: City; buildings: Building[]; citiz
     const present = total - living.filter((c) => c.away === 1).length;
     const { effectiveMorale: morale } = cityConditions(city, active, present, dead, injured);
     const barracks = active.find(b => b.id === "barracks" && !b.upgradeEndDate);
-    const patrol = barracks ? townSafety(barracks.level as Level, barracks.workers, 0, barracks.effectiveWorkers).patrol : 0;
+    const patrol = barracks ? townSafety(barracks.level as Level, barracks.workers, 0, present, barracks.effectiveWorkers).patrol : 0;
     const daily = calculateDailyRates(active, total, 0, injured, morale, productionPercent, citizens.length ? foodBudget(citizens, active).total : undefined, city.materials);
     return { daily, patrol };
   }

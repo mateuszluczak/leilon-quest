@@ -1,5 +1,5 @@
 import {
-  BUILDING_BLUEPRINTS, campEffect, palisadeBonus, townSafety, MARKET_RATES, PALISADE_UPGRADE_COST, PREV_LEVEL,
+  BUILDING_BLUEPRINTS, campEffect, palisadeBonus, GUARD_SAFETY_CAP, MARKET_RATES, PALISADE_UPGRADE_COST, PREV_LEVEL,
   computeUpgradeCost, computeUpgradeDays, usesHelpers, type Level, type LevelStats,
 } from "./game-data";
 import { recoveryPercent } from "./traits";
@@ -61,7 +61,7 @@ function effects(id: string, level: Level, stats: LevelStats) {
     if (level === "level_2" || level === "level_3") result.push("Sell magic items to Aubrey at the table");
   }
   if (stats.graveCapacity) result.push(`${stats.graveCapacity} graves`, "−5 morale per missing grave, up to −40");
-  if (id === "barracks") result.push(`Up to ${townSafety(level, stats.workersMax, 0).patrol}% patrol safety`);
+  if (id === "barracks") result.push(`Up to ${GUARD_SAFETY_CAP[level]}% patrol safety`);
   if (stats.housingCapacity) result.push(`Housing for ${stats.housingCapacity}`);
   if (id === "temple") result.push(`${recoveryPercent(level)}% recovery chance`);
   if (id === "market") result.push(`Exchange ${MARKET_RATES[level]}:1`);

@@ -39,12 +39,13 @@ export type LevelStats = {
 };
 
 // Temporary shelter reduces the penalty without adding permanent homes.
+export const FULL_HOUSING_PENALTY_PERCENT = 25;
 export const HOUSING_PENALTY: Record<Level, number> = {
   ruined: 20, level_1: 15, level_2: 10, level_3: 5,
 };
 
 export function campEffect(level: Level) {
-  return `−${HOUSING_PENALTY[level]} morale at most, scaled by the share without housing`;
+  return `−${HOUSING_PENALTY[level]} morale at ${FULL_HOUSING_PENALTY_PERCENT}% or more unhoused, proportionally less below that`;
 }
 
 export function countsNotableOutput(id: string) {
@@ -206,7 +207,7 @@ export function computeUpgradeCost(
   };
 }
 
-const GUARD_SAFETY_CAP: Record<Level, number> = {
+export const GUARD_SAFETY_CAP: Record<Level, number> = {
   ruined: 0, level_1: 80, level_2: 90, level_3: 99,
 };
 
@@ -214,16 +215,21 @@ export function palisadeBonus(level: number) {
   return [0, 5, 10][level] ?? 0;
 }
 
-export function townSafety(level: Level, workers: number, palisadeLevel: number, effectiveWorkers = workers) {
+// Half the patrol workload is fixed (gates, docks, perimeter). The rest
+// scales with the population in town, with the original balance at 40.
+const PATROL_BASE_POPULATION = 40;
+
+export function townSafety(level: Level, workers: number, palisadeLevel: number, present: number, effectiveWorkers = workers) {
   const capacity = BUILDING_BLUEPRINTS.barracks[level].workersMax;
   const guards = Math.min(capacity, Math.max(0, workers));
-  const strength = guards ? Math.max(0, effectiveWorkers) : 0;
+  const workload = (1 + Math.max(0, present) / PATROL_BASE_POPULATION) / 2;
+  const strength = guards ? Math.max(0, effectiveWorkers) / workload : 0;
   const points = Math.min(5, strength) * 16
     + Math.min(5, Math.max(0, strength - 5)) * 2
     + Math.max(0, strength - 10) * 1.8;
   const patrol = Math.min(GUARD_SAFETY_CAP[level], Math.round(points));
   const palisade = palisadeBonus(palisadeLevel);
-  return { guards, capacity, patrol, palisade, total: Math.min(99, patrol + palisade) };
+  return { guards, capacity, patrol, palisade, workload, total: Math.min(99, patrol + palisade) };
 }
 
 export const PALISADE_UPGRADE_COST: Record<

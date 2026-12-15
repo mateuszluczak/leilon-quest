@@ -81,6 +81,7 @@ const BuildingContext = createContext({ guildTier: 0, availableMaterials: 0 });
 interface BuildingModalProps {
   guildTier: number;
   availableMaterials: number;
+  present: number;
   lastPatrol: number | null;
   palisadeLevel: number;
   building: BuildingWithNpcs;
@@ -101,6 +102,7 @@ interface BuildingModalProps {
 export default function BuildingModal({
   guildTier,
   availableMaterials,
+  present,
   lastPatrol,
   palisadeLevel,
   building,
@@ -186,7 +188,7 @@ export default function BuildingModal({
           ) : isGraveyard ? (
             <GraveyardPanel building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} locked={locked} />
           ) : isBarracks ? (
-            <BarracksPanel lastPatrol={lastPatrol} palisadeLevel={palisadeLevel} building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} locked={locked} />
+            <BarracksPanel present={present} lastPatrol={lastPatrol} palisadeLevel={palisadeLevel} building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} locked={locked} />
           ) : isMarket ? (
             <MarketPanel building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} locked={locked} />
           ) : (
@@ -1069,7 +1071,7 @@ const BARRACKS_TABS: { id: BarracksTab; label: string }[] = [
   { id: "safety",   label: "Town Safety" },
 ];
 
-function BarracksPanel({ lastPatrol, palisadeLevel, building, buildersCount = 0, freeWorkers = 0, cityDate = "", locked = false }: { lastPatrol: number | null; palisadeLevel: number; building: BuildingWithNpcs; buildersCount?: number; freeWorkers?: number; cityDate?: string; locked?: boolean }) {
+function BarracksPanel({ present, lastPatrol, palisadeLevel, building, buildersCount = 0, freeWorkers = 0, cityDate = "", locked = false }: { present: number; lastPatrol: number | null; palisadeLevel: number; building: BuildingWithNpcs; buildersCount?: number; freeWorkers?: number; cityDate?: string; locked?: boolean }) {
   const [tab, setTab] = useState<BarracksTab>("overview");
 
   return (
@@ -1077,7 +1079,7 @@ function BarracksPanel({ lastPatrol, palisadeLevel, building, buildersCount = 0,
       <TabBar tabs={BARRACKS_TABS} active={tab} onSelect={(id) => setTab(id as BarracksTab)} />
       <div style={{ flex: 1, overflowY: "auto", padding: "14px", background: P.bg }}>
         {tab === "overview" && <DefaultContent building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} workerLockReason={locked ? CITY_LOCK_REASON : null} />}
-        {tab === "safety"   && <TownSafety lastPatrol={lastPatrol} building={building} palisadeLevel={palisadeLevel} />}
+        {tab === "safety"   && <TownSafety present={present} lastPatrol={lastPatrol} building={building} palisadeLevel={palisadeLevel} />}
       </div>
     </>
   );
@@ -1136,9 +1138,9 @@ function getSafetyTier(safetyPct: number): SafetyTier {
   };
 }
 
-function TownSafety({ building, palisadeLevel, lastPatrol }: { building: BuildingWithNpcs; palisadeLevel: number; lastPatrol: number | null }) {
-  const { guards, capacity: max, patrol: nextPatrol, palisade } = townSafety(
-    building.level as Level, building.workers, palisadeLevel, building.upgradeEndDate ? 0 : building.effectiveWorkers,
+function TownSafety({ building, palisadeLevel, lastPatrol, present }: { present: number; building: BuildingWithNpcs; palisadeLevel: number; lastPatrol: number | null }) {
+  const { guards, capacity: max, patrol: nextPatrol, palisade, workload } = townSafety(
+    building.level as Level, building.workers, palisadeLevel, present, building.upgradeEndDate ? 0 : building.effectiveWorkers,
   );
   const patrol = lastPatrol ?? nextPatrol;
   const total = Math.min(99, patrol + palisade);
@@ -1175,6 +1177,9 @@ function TownSafety({ building, palisadeLevel, lastPatrol }: { building: Buildin
         {lastPatrol != null && <p style={{ fontSize: "12px", marginBottom: "6px" }}>
           Next watch with current crew · {Math.min(99, nextPatrol + palisade)}% including palisade
         </p>}
+        <p style={{ fontSize: "12px", marginBottom: "8px" }}>
+          {present} residents in town · {Math.round(workload * 100)}% patrol workload
+        </p>
         {/* Safety bar */}
         <div style={{
           height: "6px",
@@ -1208,7 +1213,7 @@ function TownSafety({ building, palisadeLevel, lastPatrol }: { building: Buildin
           <span style={{ fontWeight: 700, fontFamily: "var(--font-cinzel), serif", color: P.goldDark, letterSpacing: "0.06em" }}>
             DM Note —{" "}
           </span>
-          Town safety determines how the city responds to crime, threats, and hostile events. Guard experience and crew size determine patrol strength when the day ends. Additional guards have diminishing returns. Outcomes are resolved at the table.
+          Town safety determines how the city responds to crime, threats, and hostile events. Larger populations need more guards for the same coverage. Residents who are away do not count. Guard experience and crew size determine patrol strength when the day ends. Additional guards have diminishing returns. Outcomes are resolved at the table.
         </p>
       </div>
     </div>

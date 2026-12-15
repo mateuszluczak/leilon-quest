@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, type ReactNode } from "react";
-import { Castle, Building2, ChartColumn, ScrollText, Swords, Users } from "lucide-react";
+import { DraftingCompass, Building2, ChartColumn, ScrollText, Swords, Users } from "lucide-react";
 
 export type MobileSection = "city" | "citizens" | "economy" | "tech" | "quests" | "gazette";
 type Navigation = { active: MobileSection; onNavigate: (section: MobileSection) => void; mobile: boolean };
@@ -14,7 +14,7 @@ const sections = [
   { id: "city", label: "City", Icon: Building2 },
   { id: "citizens", label: "Citizens", Icon: Users },
   { id: "economy", label: "Economy", Icon: ChartColumn },
-  { id: "tech", label: "Guild", Icon: Castle },
+  { id: "tech", label: "Guild", Icon: DraftingCompass },
   { id: "quests", label: "Quests", Icon: Swords },
   { id: "gazette", label: "Gazette", Icon: ScrollText },
 ] as const;

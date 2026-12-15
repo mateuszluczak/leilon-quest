@@ -195,6 +195,7 @@ export default function CityView({ initial }: CityViewProps) {
           guildTier={guildTier}
           building={selectedBuilding}
           availableMaterials={snapshot.city.materials}
+          present={snapshot.housing.present}
           lastPatrol={snapshot.city.lastPatrol}
           palisadeLevel={snapshot.city.palisadeLevel}
           population={snapshot.population}

@@ -15,18 +15,55 @@ const names: Record<string, string> = {
   aubreys_shoppe: "Aubrey’s Particularities Shoppe",
 };
 
-const unlocks: Record<string, { at: Level; name: string }> = {
-  market: { at: "level_1", name: "Exchange" },
-  tower_of_talivar: { at: "level_1", name: "Decrees · 1 slot" },
-  smithy: { at: "level_3", name: "Enchantments" },
-  tavern: { at: "level_3", name: "Expeditions" },
-  barge_yard: { at: "level_2", name: "Trade contracts" },
+type Unlock = { name: string; description: string };
+const unlocks: Record<string, Partial<Record<Level, Unlock>>> = {
+  aubreys_shoppe: {
+    level_1: {
+      name: "Magic Item Store",
+      description: "Buy magic items from Aubrey’s shop. The selection changes every day.",
+    },
+    level_2: {
+      name: "Magic Item Buyback",
+      description: "Sell magic items you no longer need back to Aubrey.",
+    },
+  },
+  market: {
+    level_1: {
+      name: "Exchange",
+      description: "Buy and sell food and building materials at the local market.",
+    },
+  },
+  tower_of_talivar: {
+    level_1: {
+      name: "Decrees · 1 slot",
+      description: "Set the laws that shape how citizens live and work in Leilon.",
+    },
+  },
+  smithy: {
+    level_3: {
+      name: "Enchantments",
+      description: "Imbue equipment with magic to grant bonuses to its wearer.",
+    },
+  },
+  tavern: {
+    level_3: {
+      name: "Expeditions",
+      description: "Gather a party of citizens and send them beyond Leilon to bring back rewards.",
+    },
+  },
+  barge_yard: {
+    level_2: {
+      name: "Trade contracts",
+      description: "Send ships to other cities to trade Leilon’s resources for supplies.",
+    },
+  },
 };
 
 type Step = {
   tier: number;
   effects: string[];
   feature?: string;
+  description?: string;
   requirement: string | null;
   cost: { gold: number; materials: number; days: number } | null;
 };
@@ -58,7 +95,6 @@ function effects(id: string, level: Level, stats: LevelStats) {
   if (id === "aubreys_shoppe") {
     const stock = { ruined: 0, level_1: 3, level_2: 6, level_3: 9 }[level];
     result.push(`${stock} items in stock`);
-    if (level === "level_2" || level === "level_3") result.push("Sell magic items to Aubrey at the table");
   }
   if (stats.graveCapacity) result.push(`${stats.graveCapacity} graves`, "−5 morale per missing grave, up to −40");
   if (id === "barracks") result.push(`Up to ${GUARD_SAFETY_CAP[level]}% patrol safety`);
@@ -112,10 +148,11 @@ export function techTree({ buildings, city, mapSettings }: CitySnapshot): Branch
           stats.matsPerDay = b.matsPerDay;
         }
       }
+      const unlock = unlocks[id]?.[level];
       steps.push({
         tier, effects: effects(id, level, stats),
         requirement: tier > current + (b?.upgradeEndDate ? 1 : 0) ? guildRequirement(id, tier, guildTier) : null,
-        feature: unlocks[id]?.at === level ? unlocks[id].name : undefined,
+        feature: unlock?.name, description: unlock?.description,
         cost: base ? { ...computeUpgradeCost(base, builders), days: computeUpgradeDays(previous.upgradeDays, builders) } : null,
       });
     }

@@ -650,7 +650,9 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
     assert.deepEqual(branch("palisade").steps.map(s=>s.effects[1]),["+5 points to town safety","+10 points to town safety"]);
     const shop = branch("aubreys_shoppe").steps;
     assert.deepEqual(shop.map(s=>s.effects[0]),["3 items in stock","6 items in stock","9 items in stock"]);
-    assert.deepEqual(shop.map(s=>s.effects.some(e=>e.includes("Sell magic items"))),[false,true,true]);
+    assert.deepEqual(shop.map(s=>s.feature),["Magic Item Store","Magic Item Buyback",undefined]);
+    assert.match(shop[0].description,/selection changes every day/);
+    assert.match(shop[1].description,/back to Aubrey/);
     assert(shop.every(s=>s.cost?.gold>0 && s.cost.materials>0 && s.cost.days>0));
     assert.deepEqual(branch("settlers_camp").steps.map(s=>s.effects[0].split(" ")[0]),["−15","−10","−5"]);
     assert.equal(branch("fishery").steps.length,0);
@@ -663,6 +665,11 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
     assert.deepEqual(branch("market").steps.map(s=>s.feature),["Exchange",undefined,undefined]);
     assert.deepEqual(branch("market").steps.map(s=>s.effects.find(e=>e.startsWith("Exchange "))),["Exchange 2:1","Exchange 1.5:1","Exchange 1.25:1"]);
     assert.deepEqual(branch("tavern").steps.map(s=>s.feature),[undefined,undefined,"Expeditions"]);
+    const steps = branches.flatMap(b=>b.steps);
+    assert.equal(steps.filter(s=>s.description).length,7);
+    for(const step of steps) assert.equal(!!step.description,!!step.feature);
+    assert.match(branch("barge_yard").steps[1].description,/ships to other cities/);
+    assert.match(branch("market").steps[0].description,/local market/);
     assert.equal(branch("tavern").quest,"Find ale");
     assert.equal(branch("tavern").steps[1].cost.gold,157);
     assert.equal(branch("builders_guild").steps[1].cost.gold,160);

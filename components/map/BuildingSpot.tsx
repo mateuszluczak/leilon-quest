@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { buildingStatusLabel } from "@/lib/game-data";
 import type { BuildingWithNpcs } from "@/lib/types";
 
 const LEVEL_ORDER = ["ruined", "level_1", "level_2", "level_3"] as const;
@@ -212,7 +213,7 @@ export function BuildingNameplate({
           className="text-[7px] leading-tight"
           style={{ color: concealed ? "rgba(200,168,75,0.3)" : building.upgradeEndDate ? "#c8a030" : LEVEL_BADGE_COLOR[building.level] }}
         >
-          {concealed ? "Level ?" : building.upgradeEndDate ? "⚒ Building…" : LEVEL_BADGE[building.level]}
+          {concealed ? "Level ?" : buildingStatusLabel(building, building.upgradeEndDate ? "⚒ Building…" : LEVEL_BADGE[building.level])}
         </span>
       </div>
     </div>

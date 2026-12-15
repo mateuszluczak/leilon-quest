@@ -36,7 +36,7 @@ database = drizzle(sql, { schema });
 const { citizenRoleLabel, tradeLevel, withWorkforce, experienceOf } = require('../lib/trades.ts');
 const { simulateTime } = require('../lib/simulateTime.ts');
 const { calculateDailyRates } = require('../lib/resources.ts');
-const { BUILDING_BLUEPRINTS } = require('../lib/game-data.ts');
+const { BUILDING_BLUEPRINTS, buildingStatusLabel } = require('../lib/game-data.ts');
 const timeRoute = require('../app/api/admin/time/route.ts');
 const recordsRoute = require('../app/api/records/route.ts');
 const familyRoute = require('../app/api/admin/citizens/[id]/relationships/route.ts');
@@ -566,6 +566,23 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
       const [row]=withWorkforce([{...fish,workers:5,notableWorkers:2}],state.citizens,enabled);
       assert.equal(row.workers,0);assert.equal(row.notableWorkers,0);
       assert.equal(calculateDailyRates([row],0).food,0);
+    }
+  });
+  test('staffed locations close only when no active helper or notable remains', () => {
+    const { buildings, citizens } = snapshot();
+    const absent = citizens.filter(c => c.id === 1 || c.id === 4);
+    for (const id of ['aubreys_shoppe', 'tavern', 'pinchwit_farm', 'smithy']) {
+      const site = { ...buildings[0], id, level: 'level_2', upgradeEndDate: null };
+      const staff = absent.map(c => ({ ...c, buildingId: id }));
+      const [empty] = withWorkforce([site], staff, true);
+      assert.equal(buildingStatusLabel(empty, 'Level II'), 'Level II · Closed');
+      for (const person of staff) {
+        const [open] = withWorkforce([site], [{ ...person, away: 0 }], true);
+        assert.equal(buildingStatusLabel(open, 'Level II'), 'Level II');
+      }
+      assert.equal(buildingStatusLabel({ ...empty, level: 'ruined' }, 'Ruined'), 'Ruined');
+      assert.equal(buildingStatusLabel({ ...empty, upgradeEndDate: '1492-01-03' }, 'Building'), 'Building');
+      assert.equal(buildingStatusLabel({ ...empty, id: 'fishery' }, 'Level II'), 'Level II');
     }
   });
   await expectStatus(await markAway(1),200);

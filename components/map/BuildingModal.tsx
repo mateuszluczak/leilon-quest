@@ -16,7 +16,7 @@ import CivicHeader from "@/components/hud/CivicHeader";
 import { useIsMobile } from "@/lib/useMediaQuery";
 import type { BuildingWithNpcs } from "@/lib/types";
 import type { TownRecord } from "@/lib/schema";
-import { BUILDING_BLUEPRINTS, campEffect, townSafety, countsNotableOutput, usesHelpers, MARKET_RATES, NEXT_LEVEL, builderDiscount, computeUpgradeCost, computeUpgradeDays, type Level } from "@/lib/game-data";
+import { BUILDING_BLUEPRINTS, buildingStatusLabel, campEffect, townSafety, countsNotableOutput, usesHelpers, MARKET_RATES, NEXT_LEVEL, builderDiscount, computeUpgradeCost, computeUpgradeDays, type Level } from "@/lib/game-data";
 import { formatHarptosDate } from "@/lib/harptos";
 import { Lock, CheckCircle2, Hammer, Coins, Wrench, ChevronRight } from "lucide-react";
 
@@ -180,7 +180,7 @@ export default function BuildingModal({
         }}
       >
         <CivicHeader compact title={concealed ? "???" : building.name} register="Building register"
-          subtitle={concealed ? "Level ?" : LEVEL_LABEL[building.level]} onClose={onClose} />
+          subtitle={concealed ? "Level ?" : buildingStatusLabel(building, LEVEL_LABEL[building.level])} onClose={onClose} />
 
         <BuildingContext.Provider value={{ guildTier, availableMaterials }}>
           {isFishery ? (

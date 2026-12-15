@@ -1,5 +1,14 @@
 export type Level = "ruined" | "level_1" | "level_2" | "level_3";
 
+export function buildingStatusLabel(
+  building: Pick<import("./schema").Building, "id" | "level" | "upgradeEndDate" | "workers" | "notableWorkers">,
+  label: string,
+): string {
+  const needsStaff = building.id === "aubreys_shoppe" || usesHelpers(building.id);
+  if (!needsStaff || building.level === "ruined" || building.upgradeEndDate) return label;
+  return building.workers === 0 && building.notableWorkers === 0 ? `${label} · Closed` : label;
+}
+
 export const NEXT_LEVEL: Record<Level, Level | null> = {
   ruined: "level_1",
   level_1: "level_2",

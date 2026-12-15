@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Building2, ChevronRight, Coins, Hammer, Heart, House, MapPin, Search, Shield, Users, Wheat, Wrench } from "lucide-react";
 import type { BuildingWithNpcs, CitySnapshot } from "@/lib/types";
 import { POINTS_OF_INTEREST, type PointOfInterest } from "@/lib/points-of-interest";
-import { LEVEL_LABEL, BUILDING_BLUEPRINTS, type Level } from "@/lib/game-data";
+import { LEVEL_LABEL, BUILDING_BLUEPRINTS, buildingStatusLabel, type Level } from "@/lib/game-data";
 import { calculateDailyRates, debtPenalty } from "@/lib/resources";
 import { useMobileNavigation } from "@/components/hud/MobileNavigation";
 
@@ -80,7 +80,7 @@ export default function BuildingsList({ snapshot, onBuildingClick, onPoiClick, o
           return <button type="button" key={b.id} className="mobile-building-card" onClick={() => onBuildingClick(b)}>
             <span className="mobile-building-icon">{b.upgradeEndDate && !concealed ? <Wrench size={22} /> : <Building2 size={22} />}</span>
             <span className="mobile-building-info"><strong>{concealed ? "???" : b.name}</strong>
-              <small>{concealed ? "Unrevealed location" : b.upgradeEndDate ? "Under construction · production paused" : LEVEL_LABEL[b.level as Level]}</small>
+              <small>{concealed ? "Unrevealed location" : buildingStatusLabel(b, b.upgradeEndDate ? "Under construction · production paused" : LEVEL_LABEL[b.level as Level])}</small>
               {!concealed && capacity > 0 && <span className="mobile-building-staff"><Users size={13} />{b.workers} / {capacity} workers{!b.upgradeEndDate && vacancies > 0 && <em>{vacancies} open</em>}</span>}
               {!concealed && !b.upgradeEndDate && hasOutput && <span className="mobile-building-output">{(["gold", "materials", "food"] as const).filter((r) => rates[r] !== 0).map((r) => {
                 const Icon = r === "gold" ? Coins : r === "materials" ? Hammer : Wheat;

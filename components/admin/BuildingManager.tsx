@@ -1,5 +1,6 @@
 "use client";
 
+import { guildDowngradeBlocked, guildRequirement, tierOf } from "@/lib/guild";
 import { dailyCrewTotals } from "@/lib/resources";
 
 import { useEffect, useState } from "react";
@@ -7,11 +8,11 @@ import { Lock, CheckCircle2, Wrench } from "lucide-react";
 import type { BuildingWithNpcs, UpgradeQuest } from "@/lib/types";
 import type { City } from "@/lib/schema";
 import {
-  BUILDING_BLUEPRINTS,
+  BUILDING_BLUEPRINTS, campEffect,
   NEXT_LEVEL,
   PREV_LEVEL,
   LEVEL_LABEL,
-  PALISADE_UPGRADE_COST,
+  PALISADE_UPGRADE_COST, palisadeBonus,
   computeUpgradeCost,
   computeUpgradeDays,
   type Level,
@@ -54,7 +55,7 @@ export default function BuildingManager({
       />
 
       {/* Palisade — only show when not filtering */}
-      {!search.trim() && <PalisadeCard city={city} onAction={onAction} />}
+      {!search.trim() && <PalisadeCard guildTier={tierOf(buildings.find(b => b.id === "builders_guild")?.level)} city={city} onAction={onAction} />}
 
       {/* Buildings */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
@@ -78,16 +79,19 @@ export default function BuildingManager({
 }
 
 function PalisadeCard({
+  guildTier,
   city,
   onAction,
 }: {
+  guildTier: number;
   city: City;
   onAction: (url: string, body: object) => Promise<void>;
 }) {
   const level = city.palisadeLevel;
   const upgradeLabel = ["Ruined", "Level 1", "Level 2"][level];
   const cost = PALISADE_UPGRADE_COST[level];
-  const canUpgrade = level < 2 && !!cost && city.gold >= cost.gold && city.materials >= cost.materials;
+  const requirement = level < 2 ? guildRequirement("palisade", level + 1, guildTier) : null;
+  const canUpgrade = !requirement && level < 2 && !!cost && city.gold >= cost.gold && city.materials >= cost.materials;
   const cantAfford = level < 2 && !!cost && (city.gold < cost.gold || city.materials < cost.materials);
   const canDowngrade = level > 0;
 
@@ -100,16 +104,17 @@ function PalisadeCard({
             {upgradeLabel}
           </span>
         </div>
-        <span className="text-xs text-stone-500">Defensive fortification</span>
+        <span className="text-xs text-stone-500">Town safety +{palisadeBonus(level)} points</span>
       </div>
 
+      {requirement && <p className="mb-2 text-xs text-amber-300">{requirement}</p>}
       <div className="flex gap-2">
         {level < 2 && (
           <ActionButton
             label={`Upgrade → Lvl ${level + 1}`}
             cost={cost ?? undefined}
             disabled={!canUpgrade}
-            dimmed={cantAfford}
+            dimmed={!!requirement || cantAfford}
             onClick={() => onAction("/api/admin/buildings", { buildingId: "palisade", action: "upgrade" })}
           />
         )}
@@ -203,10 +208,14 @@ function BuildingCard({
   const prevLevel = PREV_LEVEL[currentLevel];
   const baseCost = bp[currentLevel].upgradeCost;
 
-  // Builder discount (not for the guild itself)
-  const buildersCount = building.id !== "builders_guild"
-    ? (() => { const guild = buildings.find((b) => b.id === "builders_guild"); return guild && guild.level !== "ruined" && !guild.upgradeEndDate && !(JSON.parse(city.hiddenBuildings) as string[]).includes(guild.id) ? guild.effectiveWorkers ?? guild.workers : 0; })()
-    : 0;
+  const guild = buildings.find(b => b.id === "builders_guild");
+  const requirement = nextLevel && !building.upgradeEndDate
+    ? guildRequirement(building.id, tierOf(nextLevel), tierOf(guild?.level)) : null;
+  const downgradeBlocked = building.id === "builders_guild" && prevLevel && !building.upgradeEndDate
+    && guildDowngradeBlocked(prevLevel, buildings, city.palisadeLevel);
+  const buildersCount = building.id !== "builders_guild" && guild && guild.level !== "ruined"
+    && !guild.upgradeEndDate && !(JSON.parse(city.hiddenBuildings) as string[]).includes(guild.id)
+    ? guild.effectiveWorkers ?? guild.workers : 0;
   const cost = baseCost && building.id !== "builders_guild"
     ? computeUpgradeCost(baseCost, buildersCount)
     : baseCost;
@@ -223,8 +232,9 @@ function BuildingCard({
   const baseDays = nextLevel ? bp[currentLevel].upgradeDays : 0;
   const daysIfStarted = nextLevel ? computeUpgradeDays(baseDays, buildersCount) : 0;
 
-  const canUpgrade = !!nextLevel && !!cost && city.gold >= cost.gold && city.materials >= cost.materials && !questBlocked && !isAnyUnderConstruction;
+  const canUpgrade = !requirement && !!nextLevel && !!cost && city.gold >= cost.gold && city.materials >= cost.materials && !questBlocked && !isAnyUnderConstruction;
   const cantAfford = !!nextLevel && !!cost && (city.gold < cost.gold || city.materials < cost.materials);
+  const crew = dailyCrewTotals(building, bp[currentLevel], city.materials);
   const nextStats = nextLevel ? bp[nextLevel] : null;
 
   return (
@@ -241,7 +251,7 @@ function BuildingCard({
         </div>
         {/* Current production */}
         {(() => {
-          const { output, food, materials, wages } = dailyCrewTotals(building, bp[currentLevel]);
+          const { output, gold, food, materials, wages, materialsUsed } = crew;
           const hasWorkerProd = bp[currentLevel].workersMax > 0;
           return (
             <div className="text-right text-xs text-stone-500 space-y-0.5">
@@ -250,6 +260,9 @@ function BuildingCard({
               {building.foodPerDay !== 0 && <div className={building.foodPerDay > 0 ? "text-orange-400" : "text-red-400"}>{building.foodPerDay > 0 ? "+" : ""}{building.foodPerDay} food/day</div>}
               {hasWorkerProd && output > 0 && (
                 <>
+                  {gold > 0 && <div className="text-amber-400">+{gold.toFixed(1)} gold/day (crew)</div>}
+                  {materialsUsed > 0 && <div className="text-red-400">−{materialsUsed.toFixed(1)} mats/day</div>}
+                  {crew.supplied < 1 && <div className="text-amber-400">Insufficient materials</div>}
                   {food > 0 && <div className="text-orange-400">+{food.toFixed(1)} food/day ({building.workers}w)</div>}
                   {materials > 0 && <div className="text-sky-400">+{materials.toFixed(1)} mats/day ({building.workers}w)</div>}
                   <div className="text-red-400/70">−{wages.toFixed(1)} gold wages</div>
@@ -258,7 +271,7 @@ function BuildingCard({
               {hasWorkerProd && output === 0 && (
                 <div className="text-stone-600 italic">No workers assigned</div>
               )}
-              {building.goldPerDay === 0 && building.matsPerDay === 0 && building.foodPerDay === 0 && !hasWorkerProd && (
+              {building.id === "settlers_camp" ? <div>{campEffect(currentLevel)}</div> : building.goldPerDay === 0 && building.matsPerDay === 0 && building.foodPerDay === 0 && !hasWorkerProd && (
                 <div className="italic">No production</div>
               )}
             </div>
@@ -273,8 +286,9 @@ function BuildingCard({
           {nextStats.goldPerDay > 0 && <span className="text-amber-400/80">+{nextStats.goldPerDay}g/day </span>}
           {nextStats.matsPerDay > 0 && <span className="text-sky-400/80">+{nextStats.matsPerDay}m/day </span>}
           {nextStats.foodPerDay > 0 && <span className="text-orange-400/80">+{nextStats.foodPerDay} food/day </span>}
-          {nextStats.workersMax > 0 && <span className="text-stone-400">up to {nextStats.workersMax} workers ({nextStats.foodPerWorker > 0 ? `+${nextStats.foodPerWorker} food` : `+${nextStats.matsPerWorker} mats`}/worker, −{nextStats.wagePerWorker}g wage)</span>}
-          {nextStats.workersMax === 0 && nextStats.goldPerDay === 0 && nextStats.matsPerDay === 0 && nextStats.foodPerDay === 0 && <span className="italic text-stone-500">No production</span>}
+          {nextStats.materialCostPerWorker && <span>−{nextStats.materialCostPerWorker} mats/worker · Crafting · </span>}
+          {nextStats.workersMax > 0 && <span className="text-stone-400">up to {nextStats.workersMax} workers ({nextStats.goldPerWorker ? `+${nextStats.goldPerWorker} gold` : nextStats.foodPerWorker > 0 ? `+${nextStats.foodPerWorker} food` : `+${nextStats.matsPerWorker} mats`}/worker, −{nextStats.wagePerWorker}g wage)</span>}
+          {building.id === "settlers_camp" ? <span>{campEffect(nextLevel)}</span> : nextStats.workersMax === 0 && nextStats.goldPerDay === 0 && nextStats.matsPerDay === 0 && nextStats.foodPerDay === 0 && <span className="italic text-stone-500">No production</span>}
         </div>
       )}
 
@@ -321,9 +335,11 @@ function BuildingCard({
         </div>
       )}
 
-      <QuestLinkEditor building={building} onAction={onAction} />
+      <QuestLinkEditor key={building.upgradeQuestId} building={building} onAction={onAction} />
 
       {/* Actions */}
+      {requirement && <p className="mb-2 text-xs text-amber-300">{requirement}</p>}
+      {downgradeBlocked && <p className="mb-2 text-xs text-stone-400">Downgrade blocked by other buildings.</p>}
       <div className="flex gap-2">
         {!underConstruction && nextLevel && (
           <ActionButton
@@ -335,7 +351,7 @@ function BuildingCard({
             }
             cost={cost ?? undefined}
             disabled={!canUpgrade}
-            dimmed={cantAfford || questBlocked || (isAnyUnderConstruction && !underConstruction)}
+            dimmed={!!requirement || cantAfford || questBlocked || (isAnyUnderConstruction && !underConstruction)}
             questTitle={questBlocked ? quest!.title : undefined}
             onClick={() => onAction("/api/admin/buildings", { buildingId: building.id, action: "upgrade" })}
           />
@@ -349,7 +365,7 @@ function BuildingCard({
             }}
           />
         )}
-        {!underConstruction && prevLevel !== null && (
+        {!downgradeBlocked && !underConstruction && prevLevel !== null && (
           <DangerButton
             label="↓"
             onClick={() => {
@@ -362,7 +378,7 @@ function BuildingCard({
 
       {/* Worker assignment for worker-based buildings */}
       {bp[currentLevel].workersMax > 0 && (
-        <WorkerEditor key={building.workers} building={building} stats={bp[currentLevel]} onAction={onAction} />
+        <WorkerEditor key={building.workers} building={building} stats={bp[currentLevel]} crew={crew} onAction={onAction} />
       )}
 
       <ResourceEditor building={building} onAction={onAction} />
@@ -395,8 +411,7 @@ function QuestLinkEditor({
     fetch("/api/quests")
       .then((r) => r.json())
       .then((d) => setQuests(d.quests ?? []));
-    setSelected(String(building.upgradeQuestId ?? ""));
-  }, [open, building.upgradeQuestId]);
+  }, [open]);
 
   async function save() {
     setSaving(true);
@@ -414,7 +429,10 @@ function QuestLinkEditor({
   return (
     <div className="mb-3">
       <button
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => {
+          if (!open) setSelected(String(building.upgradeQuestId ?? ""));
+          setOpen(!open);
+        }}
         className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-widest text-stone-600 hover:text-stone-400 transition"
       >
         <span>{open ? "▾" : "▸"}</span>
@@ -464,12 +482,14 @@ function QuestLinkEditor({
 }
 
 function WorkerEditor({
+  crew,
   building,
   stats,
   onAction,
 }: {
   building: BuildingWithNpcs;
   stats: LevelStats;
+  crew: ReturnType<typeof dailyCrewTotals>;
   onAction: (url: string, body: object) => Promise<void>;
 }) {
   const [workers, setWorkers] = useState(building.workers);
@@ -483,11 +503,13 @@ function WorkerEditor({
     setSaving(false);
   }
 
-  const { output, food, materials, wages } = dailyCrewTotals(building, stats);
+  const { output, gold, food, materials, wages, materialsUsed } = crew;
   const dailyProd = output > 0 || wages > 0
     ? [
+        gold > 0 && `+${gold.toFixed(1)} gold/day`,
         food > 0 && `+${food.toFixed(1)} food/day`,
         materials > 0 && `+${materials.toFixed(1)} mats/day`,
+        materialsUsed > 0 && `−${materialsUsed.toFixed(1)} mats/day`,
         wages > 0 && `-${wages.toFixed(1)} gold/day wages`,
       ].filter(Boolean).join(", ")
     : "No production";

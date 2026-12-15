@@ -6,8 +6,7 @@ import { NextResponse } from "next/server";
 import { and, eq, ne } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { city, buildings, citizens, population, quests } from "@/lib/schema";
-import { calculateDailyRates, computeEffectiveMorale } from "@/lib/resources";
-import { BUILDING_BLUEPRINTS, type Level } from "@/lib/game-data";
+import { calculateDailyRates, cityConditions } from "@/lib/resources";
 import { canWork } from "@/lib/names";
 import { isDmAuthenticated } from "@/lib/auth";
 import type { NotableCitizen } from "@/lib/types";
@@ -79,28 +78,14 @@ export async function GET() {
   const workable = allCitizens.filter((c) => canWork(c)).length;
   const assignedWorkers = allCitizens.filter((c) => c.buildingId !== null && canWork(c)).length;
 
-  const housingCapacity = activeBuildings.reduce((sum, b) => {
-    const bp = BUILDING_BLUEPRINTS[b.id];
-    return sum + (bp ? (bp[b.level as Level]?.housingCapacity ?? 0) : 0);
-  }, 0);
-  const graveCapacity = activeBuildings.reduce((sum, b) => {
-    const bp = BUILDING_BLUEPRINTS[b.id];
-    return sum + (bp ? (bp[b.level as Level]?.graveCapacity ?? 0) : 0);
-  }, 0);
   const deadCount = residents.filter(c => !c.draft && c.status === "dead").length;
-  const graveyardFull = graveCapacity > 0 && deadCount >= graveCapacity;
   const awayCount = allCitizens.filter((c) => c.away === 1).length;
-  const settlers = Math.max(0, (totalPop - awayCount) - housingCapacity);
   const stormActive = cityRow.stormActive === 1;
-  const effectiveMorale = computeEffectiveMorale(cityRow.morale, graveyardFull, settlers > 0, {
-    buildings: activeBuildings,
-    injuredCount: injured,
-    gold: cityRow.gold,
-    food: cityRow.food,
-    stormActive,
-  });
+  const { housing, moraleModifier, effectiveMorale } = cityConditions(
+    cityRow, activeBuildings, totalPop - awayCount, deadCount, injured,
+  );
 
-  const baseRates = calculateDailyRates(activeBuildings, totalPop, notableCount, injured, effectiveMorale, 100, residents.length ? foodBudget(residents, activeBuildings).total : undefined);
+  const baseRates = calculateDailyRates(activeBuildings, totalPop, notableCount, injured, effectiveMorale, 100, residents.length ? foodBudget(residents, activeBuildings).total : undefined, cityRow.materials);
   const dailyRates = {
     ...baseRates,
     working: assignedWorkers,
@@ -120,7 +105,7 @@ export async function GET() {
     buildings: buildingsWithNotables,
     population: { healthy, injured },
     dailyRates,
-    housing: { capacity: housingCapacity, settlers, graveCapacity, graveyardFull },
+    housing, moraleModifier,
     mapSettings,
   });
 }

@@ -218,6 +218,27 @@
       "when": 2050000000000,
       "tag": "0030_citizen_traits",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "6",
+      "when": 2060000000000,
+      "tag": "0031_economy_balance",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "6",
+      "when": 2070000000000,
+      "tag": "0032_farming_crafting",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "6",
+      "when": 2080000000000,
+      "tag": "0033_barge_yard_crew",
+      "breakpoints": true
     }
   ]
 }

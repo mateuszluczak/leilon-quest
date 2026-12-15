@@ -2,15 +2,15 @@
 
 import { useState } from "react";
 import type { City } from "@/lib/schema";
-import type { CitySnapshot } from "@/lib/types";
+import { clampMorale } from "@/lib/resources";
 
 interface ResourceManagerProps {
   city: City;
-  housing: CitySnapshot["housing"];
+  moraleModifier: number;
   onAction: (url: string, body: object) => Promise<void>;
 }
 
-export default function ResourceManager({ city, housing, onAction }: ResourceManagerProps) {
+export default function ResourceManager({ city, moraleModifier, onAction }: ResourceManagerProps) {
   const [gold, setGold] = useState(0);
   const [materials, setMaterials] = useState(0);
   const [food, setFood] = useState(0);
@@ -35,9 +35,7 @@ export default function ResourceManager({ city, housing, onAction }: ResourceMan
     setMoraleReason("");
   }
 
-  const graveyardPenalty = housing.graveyardFull ? 40 : 0;
-  const housingPenalty = housing.settlers > 0 ? 20 : 0;
-  const effectiveMorale = Math.max(-100, Math.min(100, moraleTarget - graveyardPenalty - housingPenalty));
+  const effectiveMorale = clampMorale(moraleTarget + moraleModifier);
 
   return (
     <div className="max-w-lg space-y-8">
@@ -90,7 +88,7 @@ export default function ResourceManager({ city, housing, onAction }: ResourceMan
         <div>
           <h3 className="text-sm font-bold text-stone-300 mb-1">Morale</h3>
           <p className="text-xs text-stone-500">
-            Base morale set by DM. Automatic penalties: graveyard full (−40), no housing (−20).
+            Base morale set by DM. Each missing grave costs 5 morale (up to 40). Housing penalties scale with the share of residents without homes. Missed meals cost 20 the next day. Debt costs 10 plus 5 per additional day (up to 40).
           </p>
         </div>
 
@@ -102,12 +100,12 @@ export default function ResourceManager({ city, housing, onAction }: ResourceMan
             </span>
             <span className="text-[10px] text-stone-500">Base</span>
           </div>
-          {(graveyardPenalty > 0 || housingPenalty > 0) && (
+          {moraleModifier !== 0 && (
             <div className="flex flex-col">
-              <span className="text-lg font-bold tabular-nums text-red-400">
-                −{graveyardPenalty + housingPenalty}
+              <span className={`text-lg font-bold tabular-nums ${moraleModifier < 0 ? "text-red-400" : "text-green-400"}`}>
+                {moraleModifier > 0 ? "+" : ""}{moraleModifier}
               </span>
-              <span className="text-[10px] text-stone-500">Penalties</span>
+              <span className="text-[10px] text-stone-500">Modifiers</span>
             </div>
           )}
           <div className="flex flex-col">

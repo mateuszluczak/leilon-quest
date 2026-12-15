@@ -2,9 +2,9 @@
 
 import { useState, useMemo, useEffect } from "react";
 import { useCityUpdate } from "@/lib/sseClient";
-import type { DailyRates, BuildingWithNpcs } from "@/lib/types";
+import type { CitySnapshot, DailyRates, BuildingWithNpcs } from "@/lib/types";
 import type { City } from "@/lib/schema";
-import { calculateDailyRates, computeEffectiveMorale } from "@/lib/resources";
+import { calculateDailyRates, debtPenalty } from "@/lib/resources";
 import {
   formatHarptosDate,
   harptosToDateStr,
@@ -16,22 +16,14 @@ interface TimeManagerProps {
   city: City;
   buildings: BuildingWithNpcs[];
   hiddenBuildings?: string[];
-  injured?: number;
+  effectiveMorale: number;
   stormActive?: boolean;
-  housing: { capacity: number; settlers: number; graveCapacity: number; graveyardFull: boolean };
+  housing: CitySnapshot["housing"];
   onAction: (url: string, body: object) => Promise<void>;
 }
 
-export default function TimeManager({ city, buildings, hiddenBuildings = [], injured = 0, stormActive = false, housing, onAction }: TimeManagerProps) {
+export default function TimeManager({ city, buildings, hiddenBuildings = [], effectiveMorale, stormActive = false, housing, onAction }: TimeManagerProps) {
   const activeBuildings = buildings.filter((b) => !hiddenBuildings.includes(b.id));
-  const graveyardFull = housing.graveyardFull;
-  const effectiveMorale = computeEffectiveMorale(city.morale, graveyardFull, housing.settlers > 0, {
-    buildings: activeBuildings,
-    injuredCount: injured,
-    gold: city.gold,
-    food: city.food,
-    stormActive,
-  });
   const parsed = parseHarptosDate(city.currentDate);
 
   const [pickerYear, setPickerYear] = useState(parsed.year);
@@ -52,7 +44,7 @@ export default function TimeManager({ city, buildings, hiddenBuildings = [], inj
   const firstDayProduction = override.date === city.currentDate ? override.percent : 100;
   const [previewVersion, setPreviewVersion] = useState(0);
   useCityUpdate(() => setPreviewVersion((version) => version + 1));
-  const [loadedPreview, setLoadedPreview] = useState<{ firstDayProduction: number; newDate: string; days: number; gold: number; materials: number; food: number; rates: DailyRates; accidents: { date: string; name: string }[]; source: string; version: number } | null>(null);
+  const [loadedPreview, setLoadedPreview] = useState<{ firstDayProduction: number; newDate: string; days: number; gold: number; materials: number; food: number; rates: DailyRates; foodShortage: number; debtDays: number; accidents: { date: string; name: string }[]; source: string; version: number } | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const source = JSON.stringify([city, buildings]);
   useEffect(() => {
@@ -193,6 +185,8 @@ export default function TimeManager({ city, buildings, hiddenBuildings = [], inj
             <p className="text-xs font-bold uppercase tracking-widest text-amber-500/70">
               After {preview.days} day{preview.days !== 1 ? "s" : ""}
             </p>
+            {preview.foodShortage > 0 && <p className="text-sm text-red-300">Food shortfall on the last day · {preview.foodShortage} food · −20 morale next day</p>}
+            {preview.debtDays > 0 && <p className="text-sm text-red-300">Days in debt · {preview.debtDays} · −{debtPenalty(city.gold + preview.gold, preview.debtDays)} morale</p>}
             {preview.accidents.map((accident, index) => (
               <p key={index} className="text-sm text-red-300">
                 {formatHarptosDate(accident.date)} · {accident.name} will be injured at work and leave their post.
@@ -200,9 +194,9 @@ export default function TimeManager({ city, buildings, hiddenBuildings = [], inj
             ))}
             {effectiveMorale !== 0 && (
               <p className={`text-xs italic ${effectiveMorale < 0 ? "text-red-400/80" : "text-green-400/80"}`}>
-                {effectiveMorale < 0 ? "⚠" : "✦"} Morale {effectiveMorale > 0 ? "+" : ""}{effectiveMorale}% — production {effectiveMorale < 0 ? "reduced" : "boosted"}
-                {graveyardFull && " (graveyard full: −40)"}
-                {housing.settlers > 0 && " (no housing: −20)"}
+                {effectiveMorale < 0 ? "⚠" : "✦"} Starting morale {effectiveMorale > 0 ? "+" : ""}{effectiveMorale}% — production {effectiveMorale < 0 ? "reduced" : "boosted"}
+                {housing.gravePenalty > 0 && ` (missing graves: −${housing.gravePenalty})`}
+                {housing.penalty > 0 && ` (housing shortage: −${housing.penalty})`}
                 {stormActive && " (storm: −20)"}
               </p>
             )}
@@ -283,7 +277,7 @@ export default function TimeManager({ city, buildings, hiddenBuildings = [], inj
           {activeBuildings
             .filter((b) => b.level !== "ruined" && !b.upgradeEndDate)
             .map((b) => {
-              const buildingRates = calculateDailyRates([b], 0, 0, 0, effectiveMorale, firstDayProduction);
+              const buildingRates = calculateDailyRates([b], 0, 0, 0, effectiveMorale, firstDayProduction, 0, city.materials);
               const netGold = buildingRates.gold;
               const mats = buildingRates.materials;
               const food = buildingRates.food;

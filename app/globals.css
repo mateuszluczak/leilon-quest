@@ -175,7 +175,7 @@ body {
   .citizen-traits .trait-emblem { flex-basis:32px; height:32px; }
 }
 .citizen-profile-pause { margin-bottom: 16px; color: #6b5035; font-size: 11px !important; }
-.citizen-profile-trade { padding: 13px 0; border-top: 1px solid rgba(139,106,48,0.12); }
+.citizen-profile-trade { padding: 9px 0; border-top: 1px solid rgba(139,106,48,0.12); }
 .citizen-profile-trade.is-primary { border-top: 0; }
 .citizen-profile-trade-row { display: flex; align-items: center; gap: 12px; }
 .citizen-profile-trade-icon { display: flex; align-items: center; justify-content: center; width: 38px; height: 38px; flex-shrink: 0; border-radius: 50%; color: #8b6a20; }
@@ -204,7 +204,7 @@ body {
 .citizen-experience-editor.is-parchment { --xp-ink: #2a1f0e; --xp-muted: #6b5035; --xp-line: var(--civic-border-strong); --xp-bg: var(--civic-surface-deep); --xp-field: var(--civic-surface); --xp-accent: #8b6a20; }
 .citizen-experience-editor h3 { font-size: 13px; margin-bottom: 6px; }
 .citizen-experience-editor p { color: var(--xp-muted); font-size: 11px; margin-top: 8px; }
-.citizen-experience-fields { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 12px; margin: 14px 0; }
+.citizen-experience-fields { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; margin: 14px 0; }
 .citizen-experience-fields label { display: block; color: var(--xp-muted); font-size: 11px; margin-bottom: 4px; }
 .citizen-experience-fields input, .citizen-experience-fields select { width: 100%; box-sizing: border-box; padding: 6px; border: 1px solid var(--xp-line); border-radius: 3px; background: var(--xp-field); color: var(--xp-ink); font-size: 12px; }
 .citizen-experience-fields select { margin-top: 5px; }
@@ -256,7 +256,7 @@ body {
 
 .citizen-profile-skills { display: grid; grid-template-columns: minmax(0,0.9fr) minmax(0,1.1fr); align-items: start; gap: 24px; }
 .citizen-profile-skill-list { min-width: 0; }
-.citizen-profile-skills .citizen-trade-radar { margin: 0; max-width: 340px; }
+.citizen-profile-skills .citizen-trade-radar { margin: 0; max-width: 340px; align-self: center; }
 @media (max-width: 640px) {
   .citizen-profile-skills { grid-template-columns: minmax(0,1fr); gap: 8px; }
   .citizen-profile-skills .citizen-trade-radar { width: 100%; margin-inline: auto; }
@@ -399,8 +399,9 @@ body {
 
 /* Mobile city workspace: persistent destinations, usable controls and one scroll area. */
 .city-view { height:100dvh; }
-.mobile-navigation { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); flex-shrink:0; padding:6px 6px max(6px,env(safe-area-inset-bottom)); background:#17110c; border-top:1px solid #c8a84b35; color:#b8aa91; }
-.mobile-navigation button { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; min-height:52px; border-radius:5px; font-family:var(--font-cinzel),serif; font-size:9px; letter-spacing:.02em; cursor:pointer; }
+.mobile-navigation { display:flex; flex-flow:row nowrap; width:100%; flex-shrink:0; padding:6px 6px max(6px,env(safe-area-inset-bottom)); background:#17110c; border-top:1px solid #c8a84b35; color:#b8aa91; }
+.mobile-navigation button { flex:1 1 0; min-width:0; white-space:nowrap; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; min-height:52px; border-radius:5px; font-family:var(--font-cinzel),serif; font-size:9px; letter-spacing:.02em; cursor:pointer; }
+@media(max-width:390px){.mobile-navigation button { font-size:clamp(7px,2.25vw,9px); letter-spacing:0; }}
 .mobile-navigation button[aria-current=page] { background:#c8a84b19; color:#ead299; }
 .mobile-navigation button:focus-visible { outline:2px solid #c8a84b; outline-offset:-2px; }
 .mobile-city-header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; flex-shrink:0; padding:calc(10px + env(safe-area-inset-top)) 16px 10px; background:#17110c; border-bottom:1px solid #c8a84b25; }

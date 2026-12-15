@@ -2,20 +2,20 @@ import type { Experience } from "@/lib/trades";
 import { TRADES, tradeLevel } from "@/lib/trades";
 
 export default function CitizenTradeRadar({ citizen, activeTradeId }: { citizen: Experience & { id: number }; activeTradeId: string | null }) {
-  const cx = 180, cy = 135, radius = 78;
+  const cx = 180, cy = 156, radius = 100;
   const point = (index: number, distance: number) => {
-    const angle = -Math.PI / 2 + index * Math.PI / 2;
+    const angle = -Math.PI / 2 + index * 2 * Math.PI / TRADES.length;
     return { x: cx + Math.cos(angle) * distance, y: cy + Math.sin(angle) * distance };
   };
   const polygon = (distance: number) => TRADES.map((_, index) => { const p = point(index, distance); return `${p.x},${p.y}`; }).join(" ");
   const values = TRADES.map((trade, index) => {
     const level = tradeLevel(citizen[trade.field]);
     const ratio = Math.max(0, Math.min(1, (level.efficiency - 0.9) / 0.25));
-    return { trade, level, point: point(index, radius * ratio), label: point(index, 115) };
+    return { trade, level, point: point(index, radius * ratio), label: point(index, 138) };
   });
   return (
     <figure className="citizen-trade-radar">
-      <svg viewBox="0 0 360 280" role="img" aria-labelledby={`trade-radar-title-${citizen.id} trade-radar-desc-${citizen.id}`}>
+      <svg viewBox="0 0 360 320" role="img" aria-labelledby={`trade-radar-title-${citizen.id} trade-radar-desc-${citizen.id}`}>
         <title id={`trade-radar-title-${citizen.id}`}>Trade proficiency radar</title>
         <desc id={`trade-radar-desc-${citizen.id}`}>{values.map(({ trade, level }) => `${trade.name}: ${level.name}, ${Math.round(level.efficiency * 100)} percent`).join(". ")}. Centre is 90 percent; outer ring is 115 percent.</desc>
         {[0.25, 0.5, 0.75, 1].map((ratio) => <polygon key={ratio} points={polygon(radius * ratio)} className="citizen-radar-grid" />)}

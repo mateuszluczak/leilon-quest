@@ -1,13 +1,15 @@
-import { BUILDING_BLUEPRINTS, type Level } from "./game-data";
+import { BUILDING_BLUEPRINTS, countsNotableOutput, usesHelpers, type Level } from "./game-data";
 import { ancestry, colleagues, decayInterval, efficiencyBonus, hasTrait, isWorker, luckyDay, wageFactor, type Resident } from "./traits";
 import type { Building, Citizen } from "./schema";
 import { canWork, citizenTypeLabel } from "./names";
 
 export const TRADES = [
-  { id: "construction", field: "constructionDays", idleField: "constructionIdleDays", name: "Construction", buildingId: "builders_guild", roleName: "Builder", icon: "hammer" },
-  { id: "fishing", field: "fishingDays", idleField: "fishingIdleDays", name: "Fishing", buildingId: "fishery", roleName: "Fisher", icon: "fish" },
-  { id: "woodcutting", field: "woodcuttingDays", idleField: "woodcuttingIdleDays", name: "Woodcutting", buildingId: "lumberyard", roleName: "Woodcutter", icon: "axe" },
-  { id: "guarding", field: "guardDays", idleField: "guardIdleDays", name: "Guard duty", buildingId: "barracks", roleName: "Guard", icon: "shield" },
+  { id: "construction", field: "constructionDays", idleField: "constructionIdleDays", name: "Construction", workplaces: ["builders_guild"], roleName: "Builder", icon: "hammer" },
+  { id: "fishing", field: "fishingDays", idleField: "fishingIdleDays", name: "Fishing", workplaces: ["fishery"], roleName: "Fisher", icon: "fish" },
+  { id: "woodcutting", field: "woodcuttingDays", idleField: "woodcuttingIdleDays", name: "Woodcutting", workplaces: ["lumberyard"], roleName: "Woodcutter", icon: "axe" },
+  { id: "guarding", field: "guardDays", idleField: "guardIdleDays", name: "Guard duty", workplaces: ["barracks"], roleName: "Guard", icon: "shield" },
+  { id: "farming", field: "farmingDays", idleField: "farmingIdleDays", name: "Farming", workplaces: ["pinchwit_farm"], roleName: "Farmer", icon: "sprout" },
+  { id: "crafting", field: "craftingDays", idleField: "craftingIdleDays", name: "Crafting", workplaces: ["smithy", "barge_yard", "tavern"], roleName: "Crafter", icon: "anvil" },
 ] as const;
 export type Trade = typeof TRADES[number];
 export type Experience = Pick<Citizen, Trade["field"]>;
@@ -28,18 +30,20 @@ export function nextTradeLevel(days: number) {
   return TRADE_LEVELS.find((level) => level.days > days) ?? null;
 }
 export function tradeForBuilding(buildingId: string | null) {
-  return TRADES.find((trade) => trade.buildingId === buildingId) ?? null;
+  return TRADES.find(trade => trade.workplaces.some(id => id === buildingId)) ?? null;
 }
 export function citizenRoleLabel(citizen: Pick<Citizen, "role" | "npcRole" | "age" | "race" | "status" | "buildingId">) {
   const type = citizenTypeLabel(citizen);
   if (citizen.role === "notable") return citizen.npcRole?.trim() || type;
   if (type !== "Citizen" || citizen.status === "dead") return type;
   if (citizen.role === "homemaker") return "Homemaker";
+  if (citizen.buildingId === "tavern") return "Helper";
+  if (citizen.buildingId === "barge_yard") return "Shipwright";
   return tradeForBuilding(citizen.buildingId)?.roleName ?? type;
 }
 
 export function experienceOf(citizen: Experience): Experience {
-  return { constructionDays: citizen.constructionDays, fishingDays: citizen.fishingDays, woodcuttingDays: citizen.woodcuttingDays, guardDays: citizen.guardDays };
+  return Object.fromEntries(TRADES.map(({ field }) => [field, citizen[field]])) as Experience;
 }
 
 export type WorkforceBuilding = Building & {
@@ -52,15 +56,20 @@ export function withWorkforce<T extends Building>(buildings: T[], citizens: Resi
     const crew = citizens.filter(c => c.buildingId === building.id && isWorker(c));
     const regular = crew.filter(canWork);
     const capacity = BUILDING_BLUEPRINTS[building.id]?.[building.level as Level]?.workersMax ?? 0;
-    const occupancy = capacity > 0 ? regular.length / capacity : null;
+    // Guards form watches of five. Empty bunks added by an upgrade must not
+    // remove a full watch's Team Player bonus or change its patrol strength.
+    const crewCapacity = building.id === "barracks" && capacity > 0
+      ? Math.max(1, Math.ceil(regular.length / 5)) * 5 : capacity;
+    const occupancy = crewCapacity > 0 ? regular.length / crewCapacity : null;
     const trade = enabled ? tradeForBuilding(building.id) : null;
     let effectiveWorkers = 0, effectiveNotables = 0, resilientOutput = 0, stubbornOutput = 0;
     for (const c of crew) {
       const notable = c.role === "notable";
+      if (notable && !countsNotableOutput(building.id)) continue;
       const level = trade && !notable ? tradeLevel(c[trade.field]) : null;
       const bonus = efficiencyBonus(c, crew, building.id, occupancy, (level?.days ?? 0) >= 15);
       let output = (level?.efficiency ?? 1) * (1 + bonus / 100);
-      if (ancestry(c) === "halfling" && date && luckyDay(c.id, date) && ["fishery", "lumberyard"].includes(building.id)) output *= 2;
+      if (ancestry(c) === "halfling" && date && luckyDay(c.id, date) && ["fishery", "lumberyard", "pinchwit_farm", "smithy"].includes(building.id)) output *= 2;
       if (hasTrait(c, "stubborn")) stubbornOutput += output;
       else if (ancestry(c) === "tiefling") resilientOutput += output;
       if (notable) effectiveNotables += output;
@@ -83,16 +92,20 @@ export function canPractise(citizen: Citizen, buildings: Building[], hidden: str
   if (!canWork(citizen) || citizen.draft === 1) return false;
   const trade = tradeForBuilding(citizen.buildingId);
   const workplace = buildings.find((b) => b.id === citizen.buildingId);
-  if (!trade || !workplace || workplace.level === "ruined" || workplace.upgradeEndDate || hidden.includes(workplace.id)) return false;
+  if (!workplace || workplace.level === "ruined" || workplace.upgradeEndDate || hidden.includes(workplace.id)) return false;
+  if (usesHelpers(workplace.id)) return BUILDING_BLUEPRINTS[workplace.id][workplace.level as Level].workersMax > 0;
+  if (!trade) return false;
   return trade.id !== "construction" || buildings.some((b) => b.upgradeEndDate !== null);
 }
 
 export function trainingStateOf(citizen: TrainingState): TrainingState {
-  return { ...experienceOf(citizen), constructionIdleDays: citizen.constructionIdleDays, fishingIdleDays: citizen.fishingIdleDays, woodcuttingIdleDays: citizen.woodcuttingIdleDays, guardIdleDays: citizen.guardIdleDays };
+  return Object.fromEntries(TRADES.flatMap(({ field, idleField }) => [
+    [field, citizen[field]], [idleField, citizen[idleField]],
+  ])) as TrainingState;
 }
 
 /** Called once per genuinely new calendar day, after production. */
-export function advancePracticeDay(citizen: Citizen, buildings: Building[], hidden: string[], crew: Citizen[] = []) {
+export function advancePracticeDay(citizen: Citizen, buildings: Building[], hidden: string[], crew: Citizen[] = [], practiceFraction = 1) {
   if (citizen.draft === 1 || citizen.status === "dead" || citizen.role === "notable") return;
   const practising = canPractise(citizen, buildings, hidden) ? tradeForBuilding(citizen.buildingId) : null;
   for (const trade of TRADES) {
@@ -103,7 +116,7 @@ export function advancePracticeDay(citizen: Citizen, buildings: Building[], hidd
       if (hasTrait(citizen, "slow_learner")) gain -= 25;
       if (colleagues(citizen, crew, "mentor")) gain += 25;
       if (hasTrait(citizen, "competitive") && crew.some(c => canWork(c) && c[trade.field] > citizen[trade.field])) gain += 25;
-      const credits = (citizen.practiceCredits[trade.id] ?? 0) + gain;
+      const credits = (citizen.practiceCredits[trade.id] ?? 0) + Math.round(gain * practiceFraction);
       citizen.practiceCredits = { ...citizen.practiceCredits, [trade.id]: credits % 100 };
       citizen[trade.field] += Math.floor(credits / 100);
       citizen[trade.idleField] = 0;

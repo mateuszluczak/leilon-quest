@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { debtPenalty } from "@/lib/resources";
 import type { City } from "@/lib/schema";
-import type { DailyRates } from "@/lib/types";
+import type { CitySnapshot, DailyRates } from "@/lib/types";
 import styles from "./CityHeader.module.css";
 import { formatHarptosDate } from "@/lib/harptos";
 import { Coins, Hammer, Heart, Home, Users, Wheat } from "lucide-react";
@@ -10,7 +11,7 @@ import { Coins, Hammer, Heart, Home, Users, Wheat } from "lucide-react";
 interface ResourceBarProps {
   city: City;
   dailyRates: DailyRates;
-  housing: { capacity: number; settlers: number; graveCapacity: number; graveyardFull: boolean };
+  housing: CitySnapshot["housing"];
   population: { healthy: number; injured: number };
   stormActive?: boolean;
 }
@@ -72,16 +73,16 @@ export default function ResourceBar({ city, dailyRates, housing, population, sto
       {/* Right: Population + Housing + Morale */}
       <div className={styles.group} style={{ justifyContent: "flex-start", paddingLeft: "20px" }}>
         <PopStat value={city.population} working={dailyRates.working} freePopulation={dailyRates.freePopulation} injured={population.injured} />
-        <HousingStat capacity={housing.capacity} settlers={housing.settlers} population={city.population} graveCapacity={housing.graveCapacity} graveyardFull={housing.graveyardFull} />
+        <HousingStat penalty={housing.penalty} capacity={housing.capacity} settlers={housing.settlers} population={housing.present} graveCapacity={housing.graveCapacity} gravePenalty={housing.gravePenalty} />
         <MoraleStat
           baseMorale={city.morale}
           effectiveMorale={dailyRates.effectiveMorale}
-          graveyardFull={housing.graveyardFull}
-          noHousing={housing.settlers > 0}
+          gravePenalty={housing.gravePenalty}
+          housingPenalty={housing.penalty}
           buildingBonus={dailyRates.buildingMoraleBonus}
           injuredCount={population.injured}
-          gold={city.gold}
-          food={city.food}
+          debt={debtPenalty(city.gold, city.debtDays)}
+          shortage={city.foodShortage}
           stormActive={stormActive}
         />
       </div>
@@ -106,12 +107,13 @@ function moraleColor(rates: DailyRates) {
 
 function GoldTooltip({ rates }: { rates: DailyRates }) {
   const grossBuildings = rates.goldFromBuildings;
-  const moraleDelta = grossBuildings * (rates.moraleMultiplier - 1);
-  const afterMorale = grossBuildings * rates.moraleMultiplier;
+  const afterMorale = rates.gold + rates.wages;
+  const moraleDelta = afterMorale - grossBuildings - rates.goldFromWorkers;
   const hasMorale = Math.abs(moraleDelta) > 0.05;
   return (
     <TooltipPanel title="Gold" desc="Town treasury. Funds construction and upgrades.">
       <TooltipRow label="From buildings" value={grossBuildings} signed color={grossBuildings >= 0 ? GREEN : RED} />
+      {rates.goldFromWorkers > 0 && <TooltipRow label="From workers" value={rates.goldFromWorkers} signed color={GREEN} />}
       {hasMorale && (
         <TooltipRowStr label={`Morale × ${moralePctText(rates)}`} value={signed(moraleDelta)} color={moraleColor(rates)} />
       )}
@@ -127,7 +129,7 @@ function GoldTooltip({ rates }: { rates: DailyRates }) {
 
 function MaterialsTooltip({ rates }: { rates: DailyRates }) {
   const grossPre = rates.materialsFromBuildings + rates.materialsFromWorkers;
-  const moraleDelta = rates.materials - grossPre;
+  const moraleDelta = rates.materials + rates.materialsUsed - grossPre;
   const hasMorale = Math.abs(moraleDelta) > 0.05;
   return (
     <TooltipPanel title="Materials" desc="Building supplies for construction and repairs.">
@@ -146,6 +148,7 @@ function MaterialsTooltip({ rates }: { rates: DailyRates }) {
         <TooltipRowStr label={`Morale × ${moralePctText(rates)}`} value={signed(moraleDelta)} color={moraleColor(rates)} />
       )}
       <Divider />
+      {rates.materialsUsed > 0 && <TooltipRow label="Barge Yard" value={-rates.materialsUsed} signed color={RED} />}
       <TooltipRow label="Net per day" value={rates.materials} signed color={rates.materials >= 0 ? GREEN : RED} />
     </TooltipPanel>
   );
@@ -289,7 +292,7 @@ function Tooltip({ children, content }: { children: React.ReactNode; content: Re
 
 /* ── Stat components ─────────────────────────────────────────────── */
 
-function HousingStat({ capacity, settlers, population, graveCapacity, graveyardFull }: { capacity: number; settlers: number; population: number; graveCapacity: number; graveyardFull?: boolean }) {
+function HousingStat({ penalty, capacity, settlers, population, graveCapacity, gravePenalty }: { penalty: number; capacity: number; settlers: number; population: number; graveCapacity: number; gravePenalty: number }) {
   const housed = Math.min(population, capacity);
   const isFull = settlers > 0;
   const color = isFull ? "#c07a3a" : "#7ab47a";
@@ -300,9 +303,9 @@ function HousingStat({ capacity, settlers, population, graveCapacity, graveyardF
         <TooltipRow label="Capacity" value={capacity} color="#c8a84b" />
         <TooltipRow label="Housed" value={housed} color="#7ab47a" />
         {settlers > 0 && <TooltipRow label="Settlers (no home)" value={settlers} color="#c07a3a" />}
-        {settlers > 0 && <TooltipRowStr label="Morale penalty" value="−20" color="#ef8980" />}
-        {graveCapacity > 0 && <TooltipRow label="Grave slots" value={graveCapacity} color={graveyardFull ? "#ef8980" : "rgba(200,180,140,0.55)"} />}
-        {graveyardFull && <TooltipRowStr label="Morale penalty" value="−40" color="#ef8980" />}
+        {settlers > 0 && <TooltipRowStr label="Morale penalty" value={`−${penalty}`} color="#ef8980" />}
+        {graveCapacity > 0 && <TooltipRow label="Grave slots" value={graveCapacity} color={gravePenalty ? "#ef8980" : "rgba(200,180,140,0.55)"} />}
+        {gravePenalty > 0 && <TooltipRowStr label="Morale penalty" value={`−${gravePenalty}`} color="#ef8980" />}
       </TooltipPanel>
     }>
       <div style={{ display: "flex", alignItems: "center", gap: "5px", cursor: "default" }}>
@@ -322,22 +325,22 @@ function HousingStat({ capacity, settlers, population, graveCapacity, graveyardF
   );
 }
 
-function MoraleStat({ baseMorale, effectiveMorale, graveyardFull, noHousing, buildingBonus, injuredCount, gold, food, stormActive }: {
+function MoraleStat({ baseMorale, effectiveMorale, gravePenalty, housingPenalty, buildingBonus, injuredCount, debt, shortage, stormActive }: {
   baseMorale: number;
   effectiveMorale: number;
-  graveyardFull: boolean;
-  noHousing: boolean;
+  gravePenalty: number;
+  housingPenalty: number;
   buildingBonus: number;
   injuredCount: number;
-  gold: number;
-  food: number;
+  debt: number;
+  shortage: number;
   stormActive?: boolean;
 }) {
   const color = effectiveMorale > 0 ? "#94ce8d" : effectiveMorale < 0 ? "#ef8980" : "#c7b492";
   const iconColor = effectiveMorale > 0 ? "#94ce8d" : effectiveMorale < 0 ? "#ef8980" : "#7a7a6a";
   const displayText = effectiveMorale > 0 ? `+${effectiveMorale}%` : `${effectiveMorale}%`;
   const injuredPenalty = injuredCount * 2;
-  const hasModifiers = graveyardFull || noHousing || buildingBonus !== 0 || injuredPenalty > 0 || food < 0 || gold < 0 || stormActive;
+  const hasModifiers = gravePenalty || housingPenalty > 0 || buildingBonus !== 0 || injuredPenalty > 0 || shortage > 0 || debt > 0 || stormActive;
 
   return (
     <Tooltip content={
@@ -347,11 +350,11 @@ function MoraleStat({ baseMorale, effectiveMorale, graveyardFull, noHousing, bui
       >
         <TooltipRow label="Base morale" value={baseMorale} signed color={baseMorale > 0 ? "#94ce8d" : baseMorale < 0 ? "#ef8980" : "rgba(200,180,140,0.55)"} />
         {buildingBonus > 0 && <TooltipRowStr label="Temple / Tavern" value={`+${buildingBonus}`} color="#94ce8d" />}
-        {graveyardFull && <TooltipRowStr label="Graveyard full" value="−40" color="#ef8980" />}
-        {noHousing && <TooltipRowStr label="No housing" value="−20" color="#ef8980" />}
+        {gravePenalty > 0 && <TooltipRowStr label="Missing graves" value={`−${gravePenalty}`} color="#ef8980" />}
+        {housingPenalty > 0 && <TooltipRowStr label="Housing shortage" value={`−${housingPenalty}`} color="#ef8980" />}
         {injuredPenalty > 0 && <TooltipRowStr label={`Injured (×${injuredCount})`} value={`−${injuredPenalty}`} color="#ef8980" />}
-        {food < 0 && <TooltipRowStr label="Food shortage" value="−20" color="#ef8980" />}
-        {gold < 0 && <TooltipRowStr label="Treasury deficit" value="−10" color="#ef8980" />}
+        {shortage > 0 && <TooltipRowStr label="Missed meals yesterday" value="−20" color="#ef8980" />}
+        {debt > 0 && <TooltipRowStr label="Treasury deficit" value={`−${debt}`} color="#ef8980" />}
         {stormActive && <TooltipRowStr label="Storm" value="−20" color="#ef8980" />}
         {hasModifiers && <TooltipRow label="Effective morale" value={effectiveMorale} signed color={color} />}
         <TooltipRowStr label="Production modifier" value={effectiveMorale >= 0 ? `+${effectiveMorale}%` : `${effectiveMorale}%`} color={color} />

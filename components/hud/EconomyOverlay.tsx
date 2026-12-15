@@ -30,7 +30,7 @@ export default function EconomyOverlay({ onClose }: { onClose: () => void }) {
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
   const [profileId, setProfileId] = useState<number | null>(null);
-  const [horizon, setHorizon] = useState(7);
+  const [horizon, setHorizon] = useState<7 | 30>(7);
   const load = useCallback(async () => {
     request.current?.abort();
     const controller = new AbortController();
@@ -82,9 +82,9 @@ export default function EconomyOverlay({ onClose }: { onClose: () => void }) {
           {data.history && <button type="button" className="economy-history-jump" onClick={() => historyRef.current?.scrollIntoView({ block: "start", behavior: "smooth" })}>View resource history ↓</button>}
           {!data.professionsEnabled && <p className="economy-note">Trade bonuses and experience progression are inactive. Production uses the current base rates; skill levels below show each resident’s training.</p>}
           <details className="economy-forecast-disclosure" open={!isMobile}><summary>Reserve outlook · 7 / 30 days</summary><section className="economy-forecast">
-            <div><h3>Reserve outlook</h3><p>Estimate with unchanged staffing, morale and rates. Projects, spending, skill changes and future luck rolls are excluded.</p></div>
-            <div className="economy-horizon" aria-label="Forecast period">{[7, 30].map((days) => <CivicFilter key={days} active={horizon === days} onClick={() => setHorizon(days)}>{days} days</CivicFilter>)}</div>
-            <div className="economy-projection">{RESOURCES.map((r) => <span key={r}>{r}<b className={data.stock[r] + data.rates[r] * horizon < 0 ? "economy-negative" : ""}>{number(data.stock[r] + data.rates[r] * horizon)}</b></span>)}</div>
+            <div><h3>Reserve outlook</h3><p>Fixed staffing and morale. The Barge Yard uses materials available at the start of each day. Projects, spending, skill changes and future luck rolls are excluded.</p></div>
+            <div className="economy-horizon" aria-label="Forecast period">{([7, 30] as const).map((days) => <CivicFilter key={days} active={horizon === days} onClick={() => setHorizon(days)}>{days} days</CivicFilter>)}</div>
+            <div className="economy-projection">{RESOURCES.map((r) => <span key={r}>{r}<b className={data.outlook[horizon][r] < 0 ? "economy-negative" : ""}>{number(data.outlook[horizon][r])}</b></span>)}</div>
           </section></details>
           <div className="economy-section-heading"><h3>Buildings & workplaces</h3><span>{data.buildings.length} in the ledger</span></div>
           <div className="economy-toolbar"><div className="economy-filters">{(["All", "Production", "Support", "Needs attention"] as Filter[]).map((value) => <CivicFilter key={value} active={filter === value} onClick={() => setFilter(value)}>{value}</CivicFilter>)}</div><label className="economy-search"><Search size={14} /><input aria-label="Search buildings" placeholder="Find a building…" value={query} onChange={(e) => setQuery(e.target.value)} /></label></div>
@@ -119,7 +119,7 @@ function BuildingRow({ building: b, expanded, enabled, onToggle, onCitizen }: { 
       <div className="economy-detail-facts"><span>Wages <b>{number(b.wages)} gold / day</b></span>{b.wagePerUnit && <span>Labour cost <b>{number(b.wagePerUnit.gold)} gold / {b.wagePerUnit.resource}</b></span>}{b.service && <span>{b.service}</span>}</div>
       {b.attention.length > 0 && <ul className="economy-alerts">{b.attention.map((message) => <li key={message}>{message}</li>)}</ul>}
       <div className="economy-crew-grid"><section><h4>{b.trade ? `${b.trade} · assigned residents` : "Assigned residents"}</h4>{b.workers.length ? b.workers.map((worker, i) => <Worker key={worker.id ?? `concealed-${i}`} worker={worker} onCitizen={onCitizen} />) : <p className="economy-note">{b.capacity > 0 ? "No residents assigned." : "This building’s output does not require worker positions."}</p>}</section>
-        {b.capacity > 0 && <section><h4>Available candidates</h4><p className="economy-note">Unassigned residents, ranked by relevant experience. Moving a specialist also changes their practice.</p>{b.candidates.length ? b.candidates.map((worker) => <Worker key={worker.id} worker={worker} onCitizen={onCitizen} />) : <p className="economy-note">{b.vacancies === 0 ? "No open active positions." : "No available candidates."}</p>}</section>}
+        {b.capacity > 0 && <section><h4>Available candidates</h4><p className="economy-note">{b.trade ? "Unassigned residents, ranked by relevant experience. Moving a specialist also changes their practice." : "Helpers need no specific trade. Existing skills can decay while helping."}</p>{b.candidates.length ? b.candidates.map((worker) => <Worker key={worker.id} worker={worker} onCitizen={onCitizen} />) : <p className="economy-note">{b.vacancies === 0 ? "No open active positions." : "No available candidates."}</p>}</section>}
       </div>
     </div>}
   </article>;

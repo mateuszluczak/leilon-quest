@@ -7,8 +7,7 @@ import { isDmAuthenticated } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { buildings, city, population, quests } from "@/lib/schema";
 import type { CitySnapshot } from "@/lib/types";
-import { calculateDailyRates, computeEffectiveMorale } from "@/lib/resources";
-import { BUILDING_BLUEPRINTS, type Level } from "@/lib/game-data";
+import { calculateDailyRates, cityConditions } from "@/lib/resources";
 import { canWork } from "@/lib/names";
 import AdminView from "@/components/admin/AdminView";
 
@@ -68,36 +67,22 @@ export default async function AdminPage() {
   const workable = allLivingCitizens.filter((c) => canWork(c)).length;
   const assignedWorkers = allLivingCitizens.filter((c) => c.buildingId !== null && canWork(c)).length;
 
-  const housingCapacity = activeBuildings.reduce((sum, b) => {
-    const bp = BUILDING_BLUEPRINTS[b.id];
-    return sum + (bp ? (bp[b.level as Level]?.housingCapacity ?? 0) : 0);
-  }, 0);
-  const graveCapacity = activeBuildings.reduce((sum, b) => {
-    const bp = BUILDING_BLUEPRINTS[b.id];
-    return sum + (bp ? (bp[b.level as Level]?.graveCapacity ?? 0) : 0);
-  }, 0);
   const deadCount = residents.filter(c => !c.draft && c.status === "dead").length;
-  const graveyardFull = graveCapacity > 0 && deadCount >= graveCapacity;
   const awayCount = allLivingCitizens.filter((c) => c.away === 1).length;
-  const settlers = Math.max(0, (totalPop - awayCount) - housingCapacity);
   const stormActive = cityRow.stormActive === 1;
-  const effectiveMorale = computeEffectiveMorale(cityRow.morale, graveyardFull, settlers > 0, {
-    buildings: activeBuildings,
-    injuredCount: injured,
-    gold: cityRow.gold,
-    food: cityRow.food,
-    stormActive,
-  });
+  const { housing, moraleModifier, effectiveMorale } = cityConditions(
+    cityRow, activeBuildings, totalPop - awayCount, deadCount, injured,
+  );
 
   const initial: CitySnapshot = {
     city: { ...cityRow, population: totalPop },
     buildings: buildingsWithNpcs,
     population: { healthy, injured },
     dailyRates: (() => {
-      const base = calculateDailyRates(activeBuildings, totalPop, notableCount, injured, effectiveMorale, 100, residents.length ? foodBudget(residents, activeBuildings).total : undefined);
+      const base = calculateDailyRates(activeBuildings, totalPop, notableCount, injured, effectiveMorale, 100, residents.length ? foodBudget(residents, activeBuildings).total : undefined, cityRow.materials);
       return { ...base, working: assignedWorkers, freePopulation: Math.max(0, workable - assignedWorkers) };
     })(),
-    housing: { capacity: housingCapacity, settlers, graveCapacity, graveyardFull },
+    housing, moraleModifier,
     mapSettings: {
       hiddenBuildings,
       concealedBuildings: JSON.parse(cityRow.concealedBuildings ?? "[]") as string[],

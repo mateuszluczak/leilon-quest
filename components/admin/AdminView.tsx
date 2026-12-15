@@ -194,14 +194,14 @@ export default function AdminView({ initial }: AdminViewProps) {
           />
         )}
         {activeTab === "resources" && (
-          <ResourceManager city={snapshot.city} housing={snapshot.housing} onAction={onAction} />
+          <ResourceManager city={snapshot.city} moraleModifier={snapshot.moraleModifier} onAction={onAction} />
         )}
         {activeTab === "time" && (
           <TimeManager
             city={snapshot.city}
             buildings={snapshot.buildings}
             hiddenBuildings={snapshot.mapSettings.hiddenBuildings}
-            injured={snapshot.population.injured}
+            effectiveMorale={snapshot.dailyRates.effectiveMorale}
             stormActive={snapshot.mapSettings.stormActive}
             housing={snapshot.housing}
             onAction={onAction}

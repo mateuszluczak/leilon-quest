@@ -74,6 +74,7 @@ export async function GET() {
         return [{
           id: b.id, name: b.name, capacity,
           workers: rawCitizens.filter((c) => c.buildingId === b.id && canWork(c)).length,
+          lacksMaterials: b.id === "barge_yard" && !cityRow?.materials,
           unavailableReason: b.upgradeEndDate ? "Under construction" : null,
         }];
       })

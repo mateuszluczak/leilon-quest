@@ -35,7 +35,7 @@ export async function GET(req: NextRequest) {
     city: cityRow, buildings: db.select().from(buildings).all(), citizens: roster(),
     fallbackPopulation: db.select().from(population).where(eq(population.id, 1)).get(),
   }, newDate, firstDayProduction);
-  return NextResponse.json({ newDate, firstDayProduction, days: preview.days, gold: preview.gold, materials: preview.materials, food: preview.food, rates: preview.rates, accidents: preview.accidents });
+  return NextResponse.json({ newDate, firstDayProduction, days: preview.days, gold: preview.gold, materials: preview.materials, food: preview.food, rates: preview.rates, foodShortage: preview.city.foodShortage, debtDays: preview.city.debtDays, accidents: preview.accidents });
 }
 
 export async function POST(req: NextRequest) {
@@ -53,6 +53,7 @@ export async function POST(req: NextRequest) {
     }, newDate, firstDayProduction);
     tx.update(city).set({
       currentDate: newDate, gold: simulated.city.gold, materials: simulated.city.materials,
+      foodShortage: simulated.city.foodShortage, debtDays: simulated.city.debtDays, lastPatrol: simulated.city.lastPatrol,
       food: simulated.city.food, experienceThroughDate: simulated.city.experienceThroughDate,
     }).where(eq(city.id, 1)).run();
     const fmt = (n: number) => `${n >= 0 ? "+" : ""}${n}`;

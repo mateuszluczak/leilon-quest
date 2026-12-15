@@ -1,7 +1,7 @@
 import { foodBudget, TRAITS } from "./traits";
 import type { Building, Citizen, City } from "./schema";
-import { BUILDING_BLUEPRINTS, builderDiscount, type Level } from "./game-data";
-import { calculateDailyRates, computeEffectiveMorale, type DailyRates } from "./resources";
+import { BUILDING_BLUEPRINTS, builderDiscount, townSafety, type Level } from "./game-data";
+import { calculateDailyRates, cityConditions, type DailyRates } from "./resources";
 import { canWork } from "./names";
 import { tradeForBuilding, tradeLevel, withWorkforce } from "./trades";
 
@@ -43,6 +43,7 @@ export type EconomySnapshot = {
   date: string;
   history?: import("./resource-history").ResourceHistory;
   stock: Record<Resource, number>;
+  outlook: Record<7 | 30, Record<Resource, number>>;
   rates: DailyRates;
   foodGroups: ReturnType<typeof foodBudget>["groups"];
   professionsEnabled: boolean;
@@ -71,15 +72,25 @@ export function buildEconomySnapshot(input: {
   const population = citizens.filter((c) => c.status !== "dead" && c.draft !== 1);
   const total = population.length || (input.fallbackPopulation?.healthy ?? 0) + (input.fallbackPopulation?.injured ?? 0);
   const injured = population.length ? population.filter((c) => c.status === "injured").length : input.fallbackPopulation?.injured ?? 0;
-  const housing = active.reduce((sum, b) => sum + (BUILDING_BLUEPRINTS[b.id]?.[b.level as Level]?.housingCapacity ?? 0), 0);
-  const graves = active.reduce((sum, b) => sum + (BUILDING_BLUEPRINTS[b.id]?.[b.level as Level]?.graveCapacity ?? 0), 0);
   const deceased = citizens.filter((c) => c.status === "dead" && !c.draft).length;
   const present = total - population.filter((c) => c.away === 1).length;
-  const morale = computeEffectiveMorale(city.morale, graves > 0 && deceased >= graves, present > housing, {
-    buildings: active, injuredCount: injured, gold: city.gold, food: city.food, stormActive: city.stormActive === 1,
-  });
+  const { effectiveMorale: morale } = cityConditions(city, active, present, deceased, injured);
   const food = foodBudget(citizens, active);
-  const rates = calculateDailyRates(active, total, population.filter((c) => c.role === "notable" && c.status === "healthy").length, injured, morale, 100, citizens.length ? food.total : undefined);
+  const notables = population.filter(c => c.role === "notable" && c.status === "healthy").length;
+  const forecastDay = (materials: number) => calculateDailyRates(
+    active, total, notables, injured, morale, 100, citizens.length ? food.total : undefined, materials,
+  );
+  const rates = forecastDay(city.materials);
+  // Keep the existing fixed-crew forecast, but never sell work for which there are no supplies.
+  const projected = { gold: city.gold, materials: city.materials, food: city.food };
+  const outlook = { 7: zero(), 30: zero() };
+  for (let day = 1; day <= 30; day++) {
+    const daily = day === 1 ? rates : forecastDay(projected.materials);
+    projected.gold = round(projected.gold + daily.gold);
+    projected.materials = Math.max(0, round(projected.materials + daily.materials));
+    projected.food = round(projected.food + daily.food);
+    if (day === 7 || day === 30) outlook[day] = { ...projected };
+  }
   rates.working = population.filter((c) => c.buildingId !== null && canWork(c)).length;
   rates.freePopulation = Math.max(0, population.filter(canWork).length - rates.working);
   const published = citizens.filter((c) => c.draft !== 1 && c.status !== "dead");
@@ -94,7 +105,7 @@ export function buildEconomySnapshot(input: {
     const trade = tradeForBuilding(building.id);
     const status = building.level === "ruined" ? "ruined" : building.upgradeEndDate ? "construction" : "active";
     const category = building.goldPerDay > 0 || building.matsPerDay > 0 || building.foodPerDay > 0 ||
-      (blueprint && Object.values(blueprint).some((s) => s.goldPerDay > 0 || s.matsPerDay > 0 || s.foodPerDay > 0 || s.matsPerWorker > 0 || s.foodPerWorker > 0)) ? "production" : "support";
+      (blueprint && Object.values(blueprint).some((s) => s.goldPerDay > 0 || s.matsPerDay > 0 || s.foodPerDay > 0 || (s.goldPerWorker ?? 0) > 0 || s.matsPerWorker > 0 || s.foodPerWorker > 0)) ? "production" : "support";
     const assigned = published.filter((c) => c.buildingId === building.id);
     const regular = assigned.filter(canWork);
     function worker(c: Citizen): EconomyWorker {
@@ -124,10 +135,13 @@ export function buildEconomySnapshot(input: {
     const crew = assigned.map(worker).sort((a, b) => Number(b.working) - Number(a.working) || a.name.localeCompare(b.name));
     const capacity = stats?.workersMax ?? 0;
     const vacancies = status === "active" ? Math.max(0, capacity - regular.length) : 0;
-    const candidates = trade && vacancies > 0 ? published.filter((c) => c.buildingId === null && c.concealed !== 1 && canWork(c))
-      .sort((a, b) => b[trade.field] - a[trade.field] || a.id - b.id).slice(0, 3).map(worker) : [];
-    const rowRates = calculateDailyRates([building], 0, 0, 0, morale);
+    const candidates = vacancies > 0 ? published.filter((c) => c.buildingId === null && c.concealed !== 1 && canWork(c))
+      .sort((a, b) => trade ? b[trade.field] - a[trade.field] || a.id - b.id : a.lastName.localeCompare(b.lastName)).slice(0, 3).map(worker) : [];
+    const rowRates = calculateDailyRates([building], 0, 0, 0, morale, 100, 0, city.materials);
     const attention: string[] = [];
+    if (status === "active" && stats?.materialCostPerWorker && regular.length * stats.materialCostPerWorker > city.materials) {
+      attention.push(city.materials > 0 ? "Low materials · shipbuilding reduced" : "No materials · shipbuilding paused, wages still due");
+    }
     if (status === "ruined") attention.push("Restoration needed");
     if (status === "construction") attention.push("Production paused during construction");
     if (vacancies > 0) attention.push(`${vacancies} open worker ${vacancies === 1 ? "position" : "positions"}`);
@@ -136,7 +150,10 @@ export function buildEconomySnapshot(input: {
     if (building.id === "builders_guild" && status === "active" && regular.length > 0 && !hasConstruction) attention.push("No active project; construction practice is paused");
     let service: string | null = null;
     if (building.id === "builders_guild" && status === "active") service = `${Math.round(builderDiscount(building.effectiveWorkers) * 100)}% construction cost/time discount`;
-    if (building.id === "barracks" && status === "active") service = "Guard duty · no resource production";
+    if (building.id === "barracks" && status === "active") {
+      const next = townSafety(building.level as Level, building.workers, city.palisadeLevel, building.effectiveWorkers);
+      service = `Next watch · ${next.total}% town safety including palisade`;
+    }
     let wagePerUnit: EconomyBuilding["wagePerUnit"] = null;
     if (rowRates.wages > 0 && rowRates.food > 0 && rowRates.materials === 0 && building.goldPerDay === 0) wagePerUnit = { resource: "food", gold: round(rowRates.wages / rowRates.food) };
     else if (rowRates.wages > 0 && rowRates.materials > 0 && rowRates.food === 0 && building.goldPerDay === 0) wagePerUnit = { resource: "materials", gold: round(rowRates.wages / rowRates.materials) };
@@ -154,7 +171,7 @@ export function buildEconomySnapshot(input: {
   }).sort((a, b) => a.name.localeCompare(b.name));
   const otherActivity = zero();
   for (const building of active.filter((b) => concealed.includes(b.id))) {
-    const value = calculateDailyRates([building], 0, 0, 0, morale);
+    const value = calculateDailyRates([building], 0, 0, 0, morale, 100, 0, city.materials);
     for (const resource of resources) otherActivity[resource] = round(otherActivity[resource] + value[resource]);
   }
   const rounding = zero();
@@ -163,7 +180,7 @@ export function buildEconomySnapshot(input: {
     rounding[resource] = round(rates[resource] - sum);
   }
   return {
-    foodGroups: food.groups, date: city.currentDate, stock: { gold: city.gold, materials: city.materials, food: city.food }, rates,
+    outlook, foodGroups: food.groups, date: city.currentDate, stock: { gold: city.gold, materials: city.materials, food: city.food }, rates,
     professionsEnabled: enabled, morale, freeWorkers: rates.freePopulation,
     buildings: rows, otherActivity, rounding,
   };

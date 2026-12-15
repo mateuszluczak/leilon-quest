@@ -86,7 +86,7 @@ export async function POST(req: NextRequest) {
   }
   db.update(city)
     .set({
-      gold: cityRow.gold + goldYield,
+      gold: cityRow.gold + goldYield, debtDays: cityRow.gold + goldYield < 0 ? cityRow.debtDays : 0,
       ...(resource === "materials"
         ? { materials: cityRow.materials - amount }
         : { food: cityRow.food - amount }),

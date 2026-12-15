@@ -35,7 +35,8 @@ export async function POST(req: NextRequest) {
 
   const cityRow = db.select().from(city).where(eq(city.id, 1)).get()!;
 
-  const newGold = Math.max(0, cityRow.gold + gold);
+  // An adjustment cannot create more debt or forgive an existing deficit.
+  const newGold = cityRow.gold + Math.max(gold, -Math.max(0, cityRow.gold));
   const newMaterials = Math.max(0, cityRow.materials + materials);
   const newFood = Math.max(0, cityRow.food + food);
   const newMorale = isMoraleChange
@@ -43,7 +44,7 @@ export async function POST(req: NextRequest) {
     : cityRow.morale;
 
   db.update(city)
-    .set({ gold: newGold, materials: newMaterials, food: newFood, morale: newMorale })
+    .set({ gold: newGold, debtDays: newGold < 0 ? cityRow.debtDays : 0, materials: newMaterials, food: newFood, morale: newMorale })
     .where(eq(city.id, 1))
     .run();
 

@@ -219,7 +219,7 @@ export function WorkLocationPicker({ citizen, assignment, lockReason, saving, er
     ...assignment.locations.map((location) => ({
       id: location.id as string | null,
       name: location.name,
-      detail: location.unavailableReason ?? `${location.workers} of ${location.capacity} positions filled${(() => { const trade = tradeForBuilding(location.id); return trade ? ` · ${tradeLevel(citizen[trade.field]).name} ${Math.round(tradeLevel(citizen[trade.field]).efficiency * 100)}%${professionsEnabled ? "" : " when enabled"}` : ""; })()}`,
+      detail: location.unavailableReason ?? `${location.workers} of ${location.capacity} positions filled${location.lacksMaterials ? " · No materials" : ""}${(() => { const trade = tradeForBuilding(location.id); return trade ? ` · ${tradeLevel(citizen[trade.field]).name} ${Math.round(tradeLevel(citizen[trade.field]).efficiency * 100)}%${professionsEnabled ? "" : " when enabled"}` : ""; })()}`,
       available: location.capacity - location.workers,
       blocked: !!location.unavailableReason || location.workers >= location.capacity,
     })),

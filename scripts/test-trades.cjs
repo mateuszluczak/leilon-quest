@@ -10,7 +10,7 @@ const originalLoad = Module._load;
 let database, dm = true, events = 0;
 Module._load = function (id, parent, main) {
   if (id === '@/lib/auth') return { isDmAuthenticated: async () => dm, isPlayerAuthenticated: async () => true };
-  if (id === '@/lib/db') return { db: database };
+  if (id === '@/lib/db' || (id === './db' && parent.filename === path.join(root,'lib/lock.ts'))) return { db: database };
   if (id === '@/lib/sseClient') return { usePortraitUrl: () => null, useCityUpdate: () => {} };
   if (id === '@/lib/sse') return { emitCityUpdate: () => events++ };
   if (id.startsWith('@/')) id = path.join(root, id.slice(2));
@@ -70,7 +70,7 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
 (async () => {
   test('additive migration preserves an independent production-shaped database',()=>{
     const legacy = new Database(':memory:');
-    const added = new Set(['traits','practice_credits','racial_override','professions_enabled','experience_through_date','construction_days','fishing_days','woodcutting_days','guard_days','construction_idle_days','fishing_idle_days','woodcutting_idle_days','guard_idle_days']);
+    const added = new Set(['farming_days','crafting_days','farming_idle_days','crafting_idle_days','traits','practice_credits','racial_override','professions_enabled','experience_through_date','construction_days','fishing_days','woodcutting_days','guard_days','construction_idle_days','fishing_idle_days','woodcutting_idle_days','guard_idle_days']);
     for (const name of ['city','citizens']) {
       const config=getTableConfig(schema[name]);
       legacy.exec(`CREATE TABLE "${config.name}" (${config.columns.filter(c=>!added.has(c.name)).map(c=>`"${c.name}" ${c.getSQLType()}${c.primary?' PRIMARY KEY':''}`).join(',')})`);
@@ -92,6 +92,10 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
     assert.equal(legacy.prepare('SELECT spouse_id FROM citizens WHERE id=999').get().spouse_id,1000);
     assert.equal(legacy.prepare('SELECT spouse_id FROM citizens WHERE id=1000').get().spouse_id,999);
     assert.equal(legacy.prepare('SELECT count(*) as n FROM citizen_parents').get().n,0);
+    legacy.exec("UPDATE citizens SET fishing_days=27,guard_idle_days=3 WHERE id=999");
+    legacy.exec(fs.readFileSync(path.join(root,"drizzle/migrations/0032_farming_crafting.sql"),"utf8"));
+    assert.deepEqual(legacy.prepare("SELECT fishing_days,guard_idle_days,farming_days,crafting_days,farming_idle_days,crafting_idle_days FROM citizens WHERE id=999").get(),
+      {fishing_days:27,guard_idle_days:3,farming_days:0,crafting_days:0,farming_idle_days:0,crafting_idle_days:0});
     legacy.close();
   });
   // The game view respects the city lock even with an active DM session.
@@ -178,7 +182,7 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
     const first=simulateTime(snapshot(),'1492-01-10');const rewind=simulateTime(first,'1492-01-01');const replay=simulateTime(rewind,'1492-01-10');
     assert.deepEqual(first.citizens,replay.citizens);assert.equal(replay.city.experienceThroughDate,'1492-01-10');
   });
-  const c=snapshot().citizens[0]; const expected=experienceOf(c);const experience={constructionDays:18,fishingDays:5,woodcuttingDays:0,guardDays:0};
+  const c=snapshot().citizens[0]; const expected=experienceOf(c);const experience={constructionDays:18,fishingDays:5,woodcuttingDays:0,guardDays:0,farmingDays:10,craftingDays:15};
   dm=false;await expectStatus(await experienceRoute.PATCH(request('/api/admin/citizens/1/experience',{experience,expectedExperience:expected}),{params:Promise.resolve({id:'1'})}),401);dm=true;
   await expectStatus(await experienceRoute.PATCH(request('/api/admin/citizens/1/experience',{experience:{...experience,fishingDays:-1},expectedExperience:expected}),{params:Promise.resolve({id:'1'})}),400);
   await expectStatus(await experienceRoute.PATCH(request('/api/admin/citizens/1/experience',{experience:{...experience,fishingDays:1.5},expectedExperience:expected}),{params:Promise.resolve({id:'1'})}),400);
@@ -299,6 +303,18 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
   const Profile=require('../components/hud/CitizenProfile.tsx').default;
   const html=renderToStaticMarkup(React.createElement(Profile,{citizen:{...snapshot().citizens.find(c=>c.id===2),buildingName:null,spouseName:null,relatives:[]},isDm:true,professionsEnabled:true,constructionName:null,workplaceAvailable:true,onClose:()=>{},onViewCitizen:()=>{}}));
   assert(!html.includes('Edit experience'));assert(!html.includes('Edit relationships'));assert(!html.includes('<form'));assert(html.includes('Guard duty'));assert(html.includes('Trade proficiency radar'));assert(html.includes('Centre is 90 percent'));checks++;
+  test("six distinct radar axes, current practice and DM inputs for both new trades",()=>{
+    const worker={...snapshot().citizens.find(c=>c.id===2),relatives:[],farmingDays:5,craftingDays:30};
+    const editor=require("../components/admin/CitizenExperienceEditor.tsx").default;
+    const fields=renderToStaticMarkup(React.createElement(editor,{citizen:worker}));
+    assert.equal((fields.match(/type="number"/g)||[]).length,6);
+    for(const [buildingId,name] of [["pinchwit_farm","Farming"],["smithy","Crafting"]]){
+      const output=renderToStaticMarkup(React.createElement(Profile,{citizen:{...worker,buildingId},professionsEnabled:true,workplaceAvailable:true}));
+      assert.equal(new Set([...output.matchAll(/<line [^>]*x2="([^"]+)" y2="([^"]+)"/g)].map(m=>[+m[1],+m[2]].map(Math.round).join(","))).size,6);
+      assert(output.includes("Currently practising") && !output.includes("does not train"));
+      assert(output.includes(`<h4>${name}</h4>`) && fields.includes(name+" · days"));
+    }
+  });
   test('roles follow the assigned workplace while preserving titles and non-worker categories',()=>{
     const worker={role:'citizen',race:'human',age:30,status:'healthy',buildingId:'barracks'};
     for(const [buildingId,title] of [['barracks','Guard'],['fishery','Fisher'],['builders_guild','Builder'],['lumberyard','Woodcutter'],[null,'Citizen']]) {
@@ -482,9 +498,9 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
   test('short days preserve negative building rates even when offset by another building',()=>{
     const buildings=[{...snapshot().buildings[0],id:'pinchwit_farm',workers:0,notableWorkers:0,foodPerDay:-2},
       {...snapshot().buildings[0],workers:0,notableWorkers:0,foodPerDay:8}];
-    assert.equal(calculateDailyRates(buildings,0,0,0,-20,0).food,-1.6);
-    assert.equal(calculateDailyRates(buildings,0,0,0,-20,25).food,0);
-    assert.equal(calculateDailyRates(buildings,0,0,0,-20,100).food,4.8);
+    assert.equal(calculateDailyRates(buildings,0,0,0,-20,0).food,-2);
+    assert.equal(calculateDailyRates(buildings,0,0,0,-20,25).food,-0.4);
+    assert.equal(calculateDailyRates(buildings,0,0,0,-20,100).food,4.4);
   });
   const partialBody={newDate:'1492-01-03',firstDayProduction:25};
   for(const firstDayProduction of [-1,101,0.5,null,'50']) {
@@ -573,6 +589,7 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
   assert.equal((await call('list_citizens', {limit:1})).nextOffset, 1);
   const guard = await call('get_citizen', {citizenId:10});
   assert.equal(guard.occupation,'Guard');
+  assert.deepEqual(guard.trades.map(t=>t.name),['Construction','Fishing','Woodcutting','Guard duty','Farming','Crafting']);
   assert(!('notes' in guard));
   assert.deepEqual((await call('get_citizen',{citizenId:5})).trades,[]);
   const person = { firstName:'Ada', lastName:'Rowan', race:'elf', gender:'female', age:35 };
@@ -618,6 +635,362 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
   await expectStatus(await adminMemories.POST(request('/',{content:'Hidden until published.'}),context(draft.id)),200);
   database.delete(citizens).where(eq(citizens.id,draft.id)).run();
   assert.equal(database.select().from(schema.citizenMemories).all().length,0);
+  reset();
+  test("tech tree includes missing plans, quest locks, guild discounts and special level caps", () => {
+    const { techTree } = require("../lib/tech-tree.ts");
+    const state = snapshot();
+    const tavern = state.buildings.find(b => b.id === "tavern");
+    tavern.upgradeQuest = {status:"active", title:"Find ale"};
+    state.buildings.push({id:"barge_yard",name:"Secret port",level:"level_3"});
+    const branches = techTree({...state, mapSettings:{hiddenBuildings:["barge_yard"],concealedBuildings:["fishery"]}});
+    const branch = id => branches.find(b=>b.id===id);
+    assert.equal(branches.length,Object.keys(BUILDING_BLUEPRINTS).length+1);
+    assert(!branches.some(b=>b.steps.some(s=>s.effects.some(e=>e.startsWith("Trains ")))));
+    assert(branch("barge_yard").steps.every(s=>s.effects.includes("−2 materials each")));
+    assert.deepEqual(branch("palisade").steps.map(s=>s.effects[1]),["+5 points to town safety","+10 points to town safety"]);
+    const shop = branch("aubreys_shoppe").steps;
+    assert.deepEqual(shop.map(s=>s.effects[0]),["3 items in stock","6 items in stock","9 items in stock"]);
+    assert.deepEqual(shop.map(s=>s.effects.some(e=>e.includes("Sell magic items"))),[false,true,true]);
+    assert(shop.every(s=>s.cost?.gold>0 && s.cost.materials>0 && s.cost.days>0));
+    assert.deepEqual(branch("settlers_camp").steps.map(s=>s.effects[0].split(" ")[0]),["−15","−10","−5"]);
+    assert.equal(branch("fishery").steps.length,0);
+    assert.equal(branch("barge_yard").current,0);
+    assert.deepEqual(branch("barge_yard").steps.map(s=>s.feature),[undefined,"Trade contracts",undefined]);
+    const tower = branch("tower_of_talivar").steps;
+    assert.deepEqual(tower.map(s=>s.feature),["Decrees · 1 slot",undefined,undefined]);
+    assert.deepEqual(tower.slice(1).map(s=>s.effects[0]),["+1 decree slot · 2 total","+1 decree slot · 3 total"]);
+    assert.deepEqual(branch("smithy").steps.map(s=>s.feature),[undefined,undefined,"Enchantments"]);
+    assert.deepEqual(branch("market").steps.map(s=>s.feature),["Exchange",undefined,undefined]);
+    assert.deepEqual(branch("market").steps.map(s=>s.effects.find(e=>e.startsWith("Exchange "))),["Exchange 2:1","Exchange 1.5:1","Exchange 1.25:1"]);
+    assert.deepEqual(branch("tavern").steps.map(s=>s.feature),[undefined,undefined,"Expeditions"]);
+    assert.equal(branch("tavern").quest,"Find ale");
+    assert.equal(branch("tavern").steps[1].cost.gold,157);
+    assert.equal(branch("builders_guild").steps[1].cost.gold,160);
+  });
+  database.update(city).set({materials:3000}).run();
+  const changeLevel = (buildingId, action = "upgrade") =>
+    adminBuildings.PATCH(request("/api/admin/buildings", { buildingId, action }));
+  const guildTree = id => require("../lib/tech-tree.ts").techTree({
+    ...snapshot(), mapSettings: {hiddenBuildings: [], concealedBuildings: []},
+  }).find(b => b.id === id);
+  assert.equal(guildTree("builders_guild").steps[1].requirement, null);
+  assert.equal(guildTree("residential").steps[2].requirement, null);
+  assert.equal(guildTree("fishery").steps[1].requirement, "Requires Builders' Guild level II.");
+  const beforeBlockedUpgrade = snapshot();
+  await expectStatus(await changeLevel("fishery"), 409);
+  assert.deepEqual(snapshot(), beforeBlockedUpgrade);
+  await expectStatus(await changeLevel("palisade"), 200);
+  await expectStatus(await changeLevel("builders_guild"), 200);
+  await expectStatus(await changeLevel("palisade"), 409);
+  assert.ok(guildTree("palisade").steps[1].requirement);
+  const guildFinish = guildTree("builders_guild").finish;
+  await expectStatus(await advance(guildFinish), 200);
+  assert.equal(guildTree("fishery").steps[1].requirement, null);
+  assert.ok(guildTree("fishery").steps[2].requirement);
+  await expectStatus(await changeLevel("builders_guild", "downgrade"), 409);
+  database.update(buildings).set({level:"level_1"}).where(eq(buildings.id,"residential")).run();
+  await expectStatus(await changeLevel("fishery"), 200);
+  await expectStatus(await changeLevel("builders_guild", "downgrade"), 409);
+  await expectStatus(await changeLevel("fishery", "cancel_upgrade"), 200);
+  await expectStatus(await changeLevel("palisade"), 200);
+  await expectStatus(await changeLevel("builders_guild", "downgrade"), 409);
+  await expectStatus(await changeLevel("palisade", "downgrade"), 200);
+  await expectStatus(await changeLevel("builders_guild", "downgrade"), 200);
+  reset();
+  test("palisade safety adds to guards even with ruined barracks and caps at 99%", () => {
+    const { townSafety } = require("../lib/game-data.ts");
+    assert.deepEqual([0,1,2].map(n=>townSafety("level_1", 3, n).total), [48,53,58]);
+    assert.equal(townSafety("ruined", 3, 2).total,10);
+    assert.equal(townSafety("level_2", 0, 1).total,5);
+    assert.equal(townSafety("level_3", 15, 2).total,99);
+  });
+  test("balance migration keeps custom farm revenue and accounts for legacy debt", () => {
+    for (const [level, income, expected] of [["ruined",0,0],["level_1",0,3],["level_2",0,6],["level_3",0,10],["level_3",2.5,2.5]]) {
+      const old = new Database(":memory:");
+      old.exec("CREATE TABLE city(gold REAL); INSERT INTO city VALUES (-5); CREATE TABLE buildings(id TEXT,level TEXT,gold_per_day REAL)");
+      old.prepare("INSERT INTO buildings VALUES ('pinchwit_farm',?,?)").run(level,income);
+      old.exec(fs.readFileSync(path.join(root,"drizzle/migrations/0031_economy_balance.sql"),"utf8"));
+      assert.deepEqual(old.prepare("SELECT * FROM city").get(),{gold:-5,debt_days:1,food_shortage:0,last_patrol:null});
+      assert.equal(old.prepare("SELECT gold_per_day FROM buildings").get().gold_per_day,expected);
+      old.close();
+    }
+  });
+  test("only missing graves reduce morale, including when there is no cemetery", () => {
+    const { cityConditions } = require("../lib/resources.ts");
+    for (const dead of [0,9,10,11,36]) {
+      const penalties = ["ruined","level_1","level_2","level_3"].map(level =>
+        cityConditions(snapshot().city,[{id:"graveyard",level}],0,dead,0).housing.gravePenalty);
+      assert.deepEqual(penalties,[0,10,20,35].map(cap => Math.min(40,5*Math.max(0,dead-cap))));
+    }
+  });
+  test("guard proficiency affects patrol and a larger barracks preserves existing crews", () => {
+    const { townSafety } = require("../lib/game-data.ts");
+    const levels = ["level_1","level_2","level_3"];
+    assert.deepEqual(levels.map(l=>townSafety(l,5,0).total),[80,80,80]);
+    assert.deepEqual(levels.map(l=>townSafety(l,10,0).total),[80,90,90]);
+    const guard=snapshot().citizens.find(c=>c.id===10);
+    const patrol=(level,days,count)=>{
+      const crew=Array.from({length:count},(_,i)=>({...guard,id:i,guardDays:days,traits:[{id:"team_player"}]}));
+      const [b]=withWorkforce([{id:"barracks",level}],crew,true);
+      return townSafety(level,b.workers,0,b.effectiveWorkers).total;
+    };
+    assert.deepEqual(levels.map(l=>patrol(l,0,5)),[76,76,76]);
+    assert(patrol("level_1",60,3)>patrol("level_1",0,3));
+  });
+  test("settled patrol, debt and hunger agree for one jump and daily steps", () => {
+    const { addDays } = require("../lib/harptos.ts");
+    const { buildEconomySnapshot } = require("../lib/economy.ts");
+    const state=snapshot();
+    state.city={...state.city,gold:0,food:0,professionsEnabled:1};
+    state.citizens=state.citizens.filter(c=>c.id===10);
+    state.buildings=state.buildings.filter(b=>["barracks","residential"].includes(b.id));
+    const first=simulateTime(state,"1492-01-02");
+    assert.equal(first.city.lastPatrol,14);
+    assert.equal(first.city.foodShortage,0.2);
+    assert.equal(first.city.food,0);
+    assert.equal(first.city.debtDays,1);
+    assert.equal(buildEconomySnapshot(first).morale,-30);
+    const second=simulateTime(first,"1492-01-03");
+    assert.equal(second.city.lastPatrol,16);
+    assert.equal(buildEconomySnapshot(second).morale,-35);
+    const settled=simulateTime({...first,city:{...first.city,food:0.2,gold:1}},"1492-01-03");
+    assert.equal(settled.city.foodShortage,0);
+    assert.equal(settled.city.debtDays,0);
+    assert.equal(buildEconomySnapshot(settled).morale,0);
+    const month=simulateTime(state,"1492-01-31");
+    let step=state;
+    for(let i=0;i<30;i++)step=simulateTime(step,addDays(step.city.currentDate,1));
+    assert.deepEqual(month.city,step.city);
+    assert.equal(buildEconomySnapshot(month).morale,-60);
+  });
+  test("farm feed stays fixed across morale, partial days and automatic goat sales", () => {
+    for(const [tier,income,feed] of [[1,3,2],[2,6,4],[3,10,7]]) {
+      const level="level_"+tier;
+      const farm={...BUILDING_BLUEPRINTS.pinchwit_farm[level],level,id:"pinchwit_farm",workers:0};
+      for(const morale of [-100,0,40]) {
+        const day=calculateDailyRates([farm],0,0,0,morale,100,0);
+        assert.equal(day.food,-feed);
+        assert.equal(day.gold,Math.round(income*(100+morale))/100);
+        assert.equal(calculateDailyRates([farm],0,0,0,morale,0,0).gold,0);
+      }
+    }
+  });
+  reset();
+  database.update(city).set({gold:0,food:0,professionsEnabled:1}).run();
+  database.delete(citizens).where(require("drizzle-orm").ne(citizens.id,10)).run();
+  database.delete(buildings).where(eq(buildings.id,"tavern")).run();
+  const shortagePreview=await (await timeRoute.GET(new NextRequest("http://localhost/api/admin/time?newDate=1492-01-03"))).json();
+  assert.equal(shortagePreview.foodShortage,0.2);
+  assert.equal(snapshot().city.debtDays,0);
+  await expectStatus(await advance("1492-01-03"),200);
+  assert.equal(snapshot().city.foodShortage,shortagePreview.foodShortage);
+  assert.equal(snapshot().city.debtDays,2);
+  assert.equal(snapshot().city.lastPatrol,16);
+  await expectStatus(await require("../app/api/admin/resources/route.ts").POST(request("/",{moraleTo:1,reason:"Festival"})),200);
+  assert.equal(snapshot().city.gold,-2);
+  assert.equal(snapshot().city.debtDays,2);
+  const marketRoute=require("../app/api/market/route.ts");
+  database.insert(buildings).values({id:"market",name:"Market",level:"level_3"}).run();
+  const trade=(action,amount)=>marketRoute.POST(request("/",{action,resource:"materials",amount}));
+  await expectStatus(await trade("sell",5),200);
+  assert.equal(snapshot().city.gold,2);
+  assert.equal(snapshot().city.debtDays,0);
+  await expectStatus(await trade("buy",1),200);
+  assert.equal(snapshot().city.gold,0);
+  await expectStatus(await trade("sell",1),400);
+  reset();
+  test("camp reduces only the housing penalty, without adding homes or cancelling storm effects", () => {
+    const { cityConditions } = require("../lib/resources.ts");
+    const town = {...snapshot().city,stormActive:1};
+    for (const [level,penalty] of [["ruined",20],["level_1",15],["level_2",10],["level_3",5]]) {
+      const sites=[{id:"settlers_camp",level},{id:"residential",level:"level_1"}];
+      assert.equal(cityConditions(town,sites,60,0,0).effectiveMorale,-20-Math.ceil(penalty/2));
+      assert.equal(cityConditions(town,sites,30,0,0).effectiveMorale,-20);
+      assert.equal(cityConditions(town,sites,31,0,0).effectiveMorale,-21);
+      assert.equal(cityConditions(town,sites.slice(0,1),30,0,0).effectiveMorale,-20-penalty);
+    }
+    assert.equal(cityConditions(town,[],0,0,0).effectiveMorale,-20);
+  });
+  test("camp retains shelter until completion and upgrades in both simulation and economy", () => {
+    const { buildEconomySnapshot } = require("../lib/economy.ts");
+    const state=snapshot();
+    state.buildings=state.buildings.filter(b=>b.id!=="residential");
+    state.buildings.push({...state.buildings[0],id:"settlers_camp",level:"level_1",upgradeEndDate:"1492-01-02"});
+    const before=buildEconomySnapshot(state).rates.effectiveMorale;
+    const after=simulateTime(state,"1492-01-02");
+    assert.equal(after.rates.effectiveMorale,before);
+    assert.equal(buildEconomySnapshot(after).rates.effectiveMorale,before+5);
+    assert.equal(simulateTime(after,"1492-01-03").rates.effectiveMorale,before+5);
+    after.city.hiddenBuildings='["settlers_camp"]';
+    assert.equal(buildEconomySnapshot(after).rates.effectiveMorale,before-5);
+  });
+  test("helpers add output without duplicating the proprietor or paying absent workers", () => {
+    const people=snapshot().citizens;
+    for (const [id,resource,amount] of [["tavern","gold",2],["pinchwit_farm","food",5],["smithy","materials",4]]) {
+      const plans=BUILDING_BLUEPRINTS[id];
+      assert.deepEqual(Object.values(plans).map(s=>s.workersMax),id==="pinchwit_farm" ? [0,0,2,4] : [0,0,1,2]);
+      const {goldPerDay,foodPerDay,matsPerDay}=plans.level_2;
+      const site={id,level:"level_2",goldPerDay,foodPerDay,matsPerDay};
+      const crew=[people[0],people[3],people[6]].map(c=>({...c,buildingId:id,farmingDays:5,craftingDays:5}));
+      const staffed=withWorkforce([site],crew,true);
+      assert.equal(citizenRoleLabel(crew[0]),{tavern:"Helper",pinchwit_farm:"Farmer",smithy:"Crafter"}[id]);
+      const rates=calculateDailyRates(staffed,0);
+      assert.equal(rates.wages,1);
+      const base=calculateDailyRates(withWorkforce([site],[],true),0);
+      assert.equal(rates[resource]-base[resource],amount-(resource==="gold"?1:0));
+      assert.equal(calculateDailyRates(staffed,0,0,0,0,0).wages,1);
+      assert.equal(calculateDailyRates([{...staffed[0],upgradeEndDate:"1492-01-05"}],0).wages,0);
+    }
+  });
+  test("helper shifts reveal traits, apply wages and respect Lucky and partial production", () => {
+    const { luckyDay } = require("../lib/traits.ts");
+    const state = snapshot();
+    let id=1;
+    while (id<10000 && !luckyDay(id,state.city.currentDate)) id++;
+    assert(id<10000);
+    const helper={...state.citizens[0],id,buildingId:"smithy",craftingDays:5,race:"halfling",traits:[{id:"greedy",days:2,revealed:false}]};
+    const site={...state.buildings[0],id:"smithy",level:"level_2",matsPerDay:10,foodPerDay:0};
+    const sites=withWorkforce([site],[helper],true,state.city.currentDate);
+    const rates=calculateDailyRates(sites,0,0,0,0,50);
+    assert.equal(rates.materials,9);
+    assert.equal(rates.wages,1.2);
+    const result=simulateTime({...state,buildings:[site],citizens:[helper]},"1492-01-02");
+    assert.equal(result.citizens[0].traits[0].revealed,true);
+  });
+  await expectStatus(await changeWorkplace("tavern"),409);
+  database.update(buildings).set({level:"level_2",goldPerDay:10}).where(eq(buildings.id,"tavern")).run();
+  await expectStatus(await changeWorkplace("tavern"),200);
+  const secondHelper = () => workplaceRoute.PATCH(request("/api/citizens",{citizenId:2,buildingId:"tavern"}));
+  await expectStatus(await secondHelper(),409);
+  database.update(buildings).set({level:"level_3",goldPerDay:16}).where(eq(buildings.id,"tavern")).run();
+  await expectStatus(await secondHelper(),200);
+  await expectStatus(await adminBuildings.PATCH(request("/",{buildingId:"tavern",action:"downgrade"})),409);
+  reset();
+  test("the yard migration removes legacy flat income without replacing custom DM rates",()=>{
+    const old=new Database(":memory:");
+    old.exec("CREATE TABLE buildings(id TEXT,level TEXT,gold_per_day REAL)");
+    for(const [tier,income] of [[1,6],[2,12],[3,20],[2,8]]) {
+      old.prepare("INSERT INTO buildings VALUES ('barge_yard',?,?)").run("level_"+tier,income);
+    }
+    old.exec(fs.readFileSync(path.join(root,"drizzle/migrations/0033_barge_yard_crew.sql"),"utf8"));
+    assert.deepEqual(old.prepare("SELECT gold_per_day FROM buildings ORDER BY rowid").pluck().all(),[0,0,0,8]);
+    old.close();
+  });
+  const craftState=(id,tier,count,materials,days=5)=>{
+    const state=snapshot();
+    const level="level_"+tier;
+    const {goldPerDay,matsPerDay,foodPerDay}=BUILDING_BLUEPRINTS[id][level];
+    const site={...state.buildings[0],id,name:id,level,goldPerDay,matsPerDay,foodPerDay,notableWorkers:0,workers:count};
+    const workers=Array.from({length:count},(_,i)=>({...state.citizens[0],id:i+1,race:"human",buildingId:id,craftingDays:days}));
+    return {city:{...state.city,materials,professionsEnabled:1},buildings:[site,state.buildings.find(b=>b.id==="residential")],citizens:workers};
+  };
+  test("tavern, smithy and yard share Crafting with no extra radar axis",()=>{
+    const {TRADES,tradeForBuilding}=require("../lib/trades.ts");
+    assert.equal(TRADES.length,6);
+    for(const id of ["tavern","smithy","barge_yard"]){
+      assert.equal(tradeForBuilding(id).id,"crafting");
+      const state=craftState(id,2,1,100,4);
+      const next=simulateTime(state,"1492-01-02");
+      assert.equal(next.citizens[0].craftingDays,5);
+      if(id==="tavern"){
+        assert.equal(next.rates.goldFromWorkers,1.8);
+        assert.equal(simulateTime(next,"1492-01-03").rates.goldFromWorkers,2);
+      }
+    }
+  });
+  test("shipwrights need opening stock, earn wages and cannot duplicate income through notables",()=>{
+    for (const tier of [1,2,3]){
+      const n=tier*2;
+      assert.equal(BUILDING_BLUEPRINTS.barge_yard["level_"+tier].workersMax,n);
+      const state=craftState("barge_yard",tier,n,2*n);
+      state.citizens.push({...state.citizens[0],id:99,role:"notable"});
+      const day=simulateTime(state,"1492-01-02");
+      assert.equal(day.gold,n*(3+tier));
+      assert.equal(day.materials,-2*n);
+      assert.equal(day.city.materials,0);
+      assert.equal(day.citizens[0].craftingDays,6);
+      const idle=simulateTime(day,"1492-01-03");
+      assert.equal(idle.gold,-n);
+      assert.equal(idle.citizens[0].craftingDays,6);
+      assert.equal(idle.citizens[0].craftingIdleDays,1);
+      const empty=simulateTime({...state,citizens:state.citizens.slice(-1)},"1492-01-02");
+      assert.equal(empty.gold,0);assert.equal(empty.materials,0);
+    }
+  });
+  test("short shifts, material shortage, protected morale and outlook use the same shipyard costs",()=>{
+    const {buildEconomySnapshot}=require("../lib/economy.ts");
+    const state=craftState("barge_yard",1,2,2);
+    const limited=simulateTime(state,"1492-01-02");
+    assert.deepEqual([limited.gold,limited.materials,limited.citizens[0].practiceCredits.crafting],[3,-2,55]);
+    const quarter=simulateTime(state,"1492-01-02",25);
+    assert.deepEqual([quarter.gold,quarter.materials],[0.5,-1]);
+    const paused=simulateTime(state,"1492-01-02",0);
+    assert.deepEqual([paused.gold,paused.materials],[-2,0]);
+    const report=buildEconomySnapshot(state);
+    const row=report.buildings.find(b=>b.id==="barge_yard");
+    assert.equal(row.trade,"Crafting");assert.equal(row.category,"production");
+    assert.deepEqual(row.production,{gold:3,materials:-2,food:0});
+    assert.equal(report.outlook[7].gold,simulateTime(state,"1492-01-08").city.gold);
+    assert.equal(report.outlook[30].materials,0);
+    state.city.morale=-50;
+    state.citizens.forEach(c=>c.traits=[{id:"stubborn",days:5,revealed:true}]);
+    assert.equal(simulateTime(state,"1492-01-02").gold,3);
+  });
+  test("materials produced during a day supply the following shift only",()=>{
+    const state=craftState("barge_yard",1,1,0);
+    state.buildings.push(craftState("smithy",1,0,0).buildings[0]);
+    const one=simulateTime(state,"1492-01-02");
+    const two=simulateTime(one,"1492-01-03");
+    assert.deepEqual([one.gold,one.materials,two.gold,two.materials],[-1,5,4,3]);
+    assert.deepEqual(two.city,simulateTime(state,"1492-01-03").city);
+    state.buildings[0].upgradeEndDate="1492-01-04";
+    assert.equal(simulateTime(state,"1492-01-03").gold,0);
+  });
+  test("full farms cover feed and wages with two or four trained helpers",()=>{
+    for(const [level,count,gold,food] of [["level_2",2,4,6],["level_3",4,6,13]]){
+      const id="pinchwit_farm";
+      const site={...BUILDING_BLUEPRINTS[id][level],id,level};
+      const crew=Array.from({length:count},(_,i)=>({...snapshot().citizens[0],id:i+1,buildingId:id,farmingDays:5}));
+      const rates=calculateDailyRates(withWorkforce([site],crew,true),0);
+      assert.deepEqual([rates.wages,rates.gold,rates.food],[count,gold,food]);
+    }
+  });
+  test("farming and crafting proficiency scale only helper output",()=>{
+    for(const [id,field,resource,each] of [["pinchwit_farm","farmingDays","food",5],["smithy","craftingDays","materials",4]]){
+      const {goldPerDay,foodPerDay,matsPerDay}=BUILDING_BLUEPRINTS[id].level_2;
+      const site={id,level:"level_2",goldPerDay,foodPerDay,matsPerDay};
+      const base=resource==="food"?foodPerDay:matsPerDay;
+      for(const [days,efficiency] of [[0,0.9],[5,1],[60,1.15]]){
+        const helper={...snapshot().citizens[0],buildingId:id,[field]:days};
+        const rates=calculateDailyRates(withWorkforce([site],[helper],true),0);
+        assert.equal(rates[resource],Math.round((base+each*efficiency)*100)/100);
+        assert.equal(rates.gold,goldPerDay-1);
+        assert.equal(calculateDailyRates(withWorkforce([site],[helper],false),0)[resource],base+each);
+      }
+    }
+  });
+  database.update(city).set({professionsEnabled:1}).run();
+  for(const [id,workerId] of [["pinchwit_farm",1],["smithy",2]]){
+    const {goldPerDay,foodPerDay,matsPerDay}=BUILDING_BLUEPRINTS[id].level_2;
+    database.insert(buildings).values({id,name:id,level:"level_2",goldPerDay,foodPerDay,matsPerDay}).run();
+    database.update(citizens).set({buildingId:id,farmingDays:4,craftingDays:4}).where(eq(citizens.id,workerId)).run();
+  }
+  await expectStatus(await advance("1492-01-08"),200);
+  const trained=snapshot();
+  const farmer=trained.citizens.find(c=>c.id===1);
+  const crafter=trained.citizens.find(c=>c.id===2);
+  assert.deepEqual([farmer.farmingDays,farmer.craftingDays,crafter.farmingDays,crafter.craftingDays],[11,3,3,11]);
+  for (const trade of ["Crafting","Farming"]) assert(database.select().from(townRecords).all().some(r=>r.description.includes("Trained in "+trade)));
+  test("farm and smithy training pauses when slots are unavailable",()=>{
+    for(const worker of [farmer,crafter]){
+      const site=trained.buildings.find(b=>b.id===worker.buildingId);
+      for(const changes of [{level:"level_1"},{upgradeEndDate:"1492-01-11"}]){
+        const result=simulateTime({...trained,buildings:[{...site,...changes}],citizens:[worker]},"1492-01-09");
+        assert.deepEqual(experienceOf(result.citizens[0]),experienceOf(worker));
+      }
+    }
+  });
+  reset();
   test("deceased citizens share one graveyard label regardless of past assignments", () => {
     const { citizenLocationLabel } = require("../lib/names.ts");
     for (const buildingName of ["Graveyard", null, "Fishery"]) {

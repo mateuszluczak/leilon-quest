@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Coins, Wheat, Axe, Fish, Hammer, Shield, Heart, Users } from "lucide-react";
+import { Coins, Wheat, Axe, Fish, Hammer, Shield, Heart, Users, Sprout, Anvil } from "lucide-react";
 import { usePortraitUrl } from "@/lib/sseClient";
 import { canWork, citizenLocationLabel } from "@/lib/names";
 import CivicModal from "./CivicModal";
@@ -14,7 +14,7 @@ import { citizenRoleLabel, TRADES, tradeForBuilding, tradeLevel, nextTradeLevel 
 import { CitizenActions, WorkLocationPicker, useWorkplace } from "./CitizenActions";
 import type { CitizenAssignmentOptions, CitizenWithDetails } from "@/lib/types";
 
-const icons = { construction: Hammer, fishing: Fish, woodcutting: Axe, guarding: Shield };
+const icons = { construction: Hammer, fishing: Fish, woodcutting: Axe, guarding: Shield, farming: Sprout, crafting: Anvil };
 export default function CitizenProfile({ citizen, assignment, onRefresh, professionsEnabled, isDm = false, constructionName, workplaceAvailable, onClose, onViewCitizen }: {
   citizen: CitizenWithDetails;
   assignment: CitizenAssignmentOptions | null;
@@ -35,8 +35,9 @@ export default function CitizenProfile({ citizen, assignment, onRefresh, profess
   const currentTrade = tradeForBuilding(citizen.buildingId);
   const primaryTrade = currentTrade ?? [...TRADES].sort((a, b) => citizen[b.field] - citizen[a.field])[0];
   const orderedTrades = [primaryTrade, ...TRADES.filter((t) => t.id !== primaryTrade.id)];
-  const practising = professionsEnabled && workplaceAvailable && canWork(citizen) && !!currentTrade && (currentTrade.id !== "construction" || !!constructionName);
-  const pauseReason = !professionsEnabled ? "Trade bonuses and experience progression are currently inactive." : !canWork(citizen) ? "Practice paused — this citizen is not available for work." : !currentTrade || !workplaceAvailable ? "Assign an available workplace to practise a trade." : !practising ? "Practice paused — construction experience grows during active building projects." : null;
+  const lacksMaterials = assignment?.locations.find(b => b.id === citizen.buildingId)?.lacksMaterials;
+  const practising = !lacksMaterials && professionsEnabled && workplaceAvailable && canWork(citizen) && !!currentTrade && (currentTrade.id !== "construction" || !!constructionName);
+  const pauseReason = !professionsEnabled ? "Trade bonuses and experience progression are currently inactive." : !canWork(citizen) ? "Practice paused — this citizen is not available for work." : !currentTrade || !workplaceAvailable ? "Assign an available workplace to practise a trade." : lacksMaterials ? "Crafting practice paused until the Barge Yard has materials." : !practising ? "Practice paused — construction experience grows during active building projects." : null;
 
   return (
     <CivicModal title={name} register="Citizen profile" closeLabel="Close citizen profile"

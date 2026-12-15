@@ -10,6 +10,9 @@ export const city = sqliteTable("city", {
   materials: integer("materials").notNull().default(0),
   population: integer("population").notNull().default(0),
   food: integer("food").notNull().default(0),
+  foodShortage: real("food_shortage").notNull().default(0),
+  debtDays: integer("debt_days").notNull().default(0),
+  lastPatrol: integer("last_patrol"), // null until the first watch is settled
   palisadeLevel: integer("palisade_level").notNull().default(0), // 0=ruined, 1, 2
   totalDeceased: integer("total_deceased").notNull().default(0),
   morale: integer("morale").notNull().default(0), // base morale set by DM, -100 to 100
@@ -110,10 +113,14 @@ export const citizens = sqliteTable("citizens", {
   fishingDays: integer("fishing_days").notNull().default(0),
   woodcuttingDays: integer("woodcutting_days").notNull().default(0),
   guardDays: integer("guard_days").notNull().default(0),
+  farmingDays: integer("farming_days").notNull().default(0),
+  craftingDays: integer("crafting_days").notNull().default(0),
   constructionIdleDays: integer("construction_idle_days").notNull().default(0),
   fishingIdleDays: integer("fishing_idle_days").notNull().default(0),
   woodcuttingIdleDays: integer("woodcutting_idle_days").notNull().default(0),
   guardIdleDays: integer("guard_idle_days").notNull().default(0),
+  farmingIdleDays: integer("farming_idle_days").notNull().default(0),
+  craftingIdleDays: integer("crafting_idle_days").notNull().default(0),
   // Notable citizen fields (populated when role = "notable")
   portrait: text("portrait"),        // filename served at /api/portraits/<name>
   description: text("description"),  // narrative flavour text

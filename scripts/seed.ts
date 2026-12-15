@@ -89,8 +89,8 @@ const buildingData = [
   },
   {
     id: "pinchwit_farm", name: "Pinchwit Farm", level: "level_1",
-    goldPerDay: 0, matsPerDay: 0, foodPerDay: -2, spriteSize: 333, spriteHeight: 196, workers: 0,
-    description: "Home to Pinchwit Wigglehoof and her prized herd of goats. The animals require daily feeding but are occasionally sold at market for a tidy profit.",
+    goldPerDay: 3, matsPerDay: 0, foodPerDay: -2, spriteSize: 333, spriteHeight: 196, workers: 0,
+    description: "Home to Pinchwit Wigglehoof and her prized herd of goats.",
     mapX: 489, mapY: 664,
   },
   {
@@ -108,7 +108,7 @@ const buildingData = [
   {
     id: "settlers_camp", name: "Settlers' Camp", level: "level_1",
     goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, spriteSize: 60, workers: 0,
-    description: "A sprawl of tents and makeshift shelters housing those who have not yet found permanent lodging. Can house up to 20 citizens at Level I, and 100 at Level II.",
+    description: "A sprawl of tents and makeshift shelters housing those who have not yet found permanent lodging.",
     mapX: 800, mapY: 800,
   },
   {

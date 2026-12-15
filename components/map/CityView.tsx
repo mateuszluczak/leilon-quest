@@ -8,6 +8,7 @@ import type { BuildingWithNpcs, CitySnapshot } from "@/lib/types";
 import ResourceBar from "@/components/hud/ResourceBar";
 import ActionBanners from "@/components/hud/ActionBanners";
 import GazetteOverlay from "@/components/hud/GazetteOverlay";
+import TechTreeOverlay from "@/components/hud/TechTreeOverlay";
 import EconomyOverlay from "@/components/hud/EconomyOverlay";
 import CitizensOverlay from "@/components/hud/CitizensOverlay";
 import QuestBoardOverlay from "@/components/hud/QuestBoardOverlay";
@@ -17,6 +18,7 @@ import MusicPlayer from "@/components/hud/MusicPlayer";
 import type { PointOfInterest } from "@/lib/points-of-interest";
 import LocationModal from "./LocationModal";
 import CityMap from "./CityMap";
+import { tierOf } from "@/lib/guild";
 import BuildingModal from "./BuildingModal";
 import BuildingsList from "./BuildingsList";
 import PalisadeModal from "./PalisadeModal";
@@ -85,6 +87,8 @@ export default function CityView({ initial }: CityViewProps) {
     setAnchorRect(null);
   }, []);
 
+  const guild = snapshot.buildings.find(b => b.id === "builders_guild");
+  const guildTier = tierOf(guild?.level);
   const mapSettings = snapshot.mapSettings ?? {
     hiddenBuildings: [] as string[],
     concealedBuildings: [] as string[],
@@ -127,6 +131,7 @@ export default function CityView({ initial }: CityViewProps) {
             onGazetteOpen={() => navigate("gazette")}
             onCitizensOpen={() => navigate("citizens")}
             onQuestsOpen={() => navigate("quests")}
+            onTechOpen={() => navigate("tech")}
             onEconomyOpen={() => navigate("economy")}
           />
 
@@ -161,6 +166,8 @@ export default function CityView({ initial }: CityViewProps) {
         />
       )}
 
+      {activeSection === "tech" && <TechTreeOverlay snapshot={snapshot} onClose={() => navigate("city")} />}
+
       {activeSection === "economy" && <EconomyOverlay onClose={() => navigate("city")} />}
 
       {activeSection === "quests" && (
@@ -174,6 +181,7 @@ export default function CityView({ initial }: CityViewProps) {
 
       {(palisadeAnchor || palisadeOpen) && (
         <PalisadeModal
+          guildTier={guildTier}
           level={snapshot.city.palisadeLevel}
           anchorRect={palisadeAnchor}
           onClose={() => { setPalisadeAnchor(null); setPalisadeOpen(false); }}
@@ -184,9 +192,14 @@ export default function CityView({ initial }: CityViewProps) {
 
       {selectedBuilding && (isMobile || anchorRect) && (
         <BuildingModal
+          guildTier={guildTier}
           building={selectedBuilding}
+          availableMaterials={snapshot.city.materials}
+          lastPatrol={snapshot.city.lastPatrol}
+          palisadeLevel={snapshot.city.palisadeLevel}
           population={snapshot.population}
-          buildersCount={(() => { const guild = snapshot.buildings.find((b) => b.id === "builders_guild"); return guild && guild.level !== "ruined" && !guild.upgradeEndDate && !snapshot.mapSettings.hiddenBuildings.includes(guild.id) ? guild.effectiveWorkers ?? guild.workers : 0; })()}
+          buildersCount={guild && guildTier > 0 && !guild.upgradeEndDate && !mapSettings.hiddenBuildings.includes(guild.id)
+            ? guild.effectiveWorkers ?? guild.workers : 0}
           freeWorkers={snapshot.dailyRates.freePopulation}
           cityDate={snapshot.city.currentDate}
           constructionName={snapshot.buildings.find((b) => b.upgradeEndDate)?.name ?? null}

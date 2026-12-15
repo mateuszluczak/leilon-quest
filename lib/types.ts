@@ -33,7 +33,8 @@ export type CitySnapshot = {
   buildings: BuildingWithNpcs[];
   population: Pick<Population, "healthy" | "injured">;
   dailyRates: DailyRates;
-  housing: { capacity: number; settlers: number; graveCapacity: number; graveyardFull: boolean };
+  housing: ReturnType<typeof import("./resources").cityConditions>["housing"];
+  moraleModifier: number;
   mapSettings: MapSettings;
 };
 
@@ -47,7 +48,7 @@ export type CitizenWithDetails = Citizen & {
 };
 
 export type CitizenAssignmentOptions = {
-  locations: { id: string; name: string; workers: number; capacity: number; unavailableReason: string | null }[];
+  locations: { id: string; name: string; workers: number; capacity: number; lacksMaterials?: boolean; unavailableReason: string | null }[];
   locked: boolean;
   constructionName: string | null;
 };

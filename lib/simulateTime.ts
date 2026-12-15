@@ -1,7 +1,7 @@
 import type { Building, City } from "./schema";
-import { BUILDING_BLUEPRINTS, NEXT_LEVEL, type Level } from "./game-data";
+import { BUILDING_BLUEPRINTS, NEXT_LEVEL, townSafety, type Level } from "./game-data";
 import { addDays } from "./harptos";
-import { calculateDailyRates, computeEffectiveMorale, daysBetween } from "./resources";
+import { calculateDailyRates, cityConditions, daysBetween } from "./resources";
 import { DISCOVERY_DAYS, foodBudget, isWorker, workplaceAccident, TRAITS, type Resident } from "./traits";
 import { advancePracticeDay, canPractise, withWorkforce } from "./trades";
 
@@ -22,36 +22,43 @@ export function simulateTime(initial: { city: City; buildings: Building[]; citiz
     const total = living.length || (initial.fallbackPopulation?.healthy ?? 0) + (initial.fallbackPopulation?.injured ?? 0);
     const injured = living.length ? living.filter((c) => c.status === "injured").length : initial.fallbackPopulation?.injured ?? 0;
     const active = withWorkforce(buildings.filter((b) => !hidden.includes(b.id)), citizens, enabled, date);
-    const housing = active.reduce((sum, b) => sum + (BUILDING_BLUEPRINTS[b.id]?.[b.level as Level]?.housingCapacity ?? 0), 0);
-    const graves = active.reduce((sum, b) => sum + (BUILDING_BLUEPRINTS[b.id]?.[b.level as Level]?.graveCapacity ?? 0), 0);
     const dead = citizens.filter((c) => c.status === "dead" && c.draft !== 1).length;
     const present = total - living.filter((c) => c.away === 1).length;
-    const morale = computeEffectiveMorale(city.morale, graves > 0 && dead >= graves, present > housing, {
-      buildings: active, injuredCount: injured, gold: city.gold, food: city.food, stormActive: city.stormActive === 1,
-    });
-    return calculateDailyRates(active, total, 0, injured, morale, productionPercent, citizens.length ? foodBudget(citizens, active).total : undefined);
+    const { effectiveMorale: morale } = cityConditions(city, active, present, dead, injured);
+    const barracks = active.find(b => b.id === "barracks" && !b.upgradeEndDate);
+    const patrol = barracks ? townSafety(barracks.level as Level, barracks.workers, 0, barracks.effectiveWorkers).patrol : 0;
+    const daily = calculateDailyRates(active, total, 0, injured, morale, productionPercent, citizens.length ? foodBudget(citizens, active).total : undefined, city.materials);
+    return { daily, patrol };
   }
   const initialRates = rates(city.currentDate, firstDayProduction);
   const round = (n: number) => Math.round(n * 10000) / 10000;
   for (let day = 0; day < days; day++) {
     const date = addDays(initial.city.currentDate, day);
     const nextDate = addDays(date, 1);
-    const daily = day === 0 ? initialRates : rates(date);
+    const { daily, patrol } = day === 0 ? initialRates : rates(date);
+    city.lastPatrol = patrol;
     city.gold = round(city.gold + daily.gold);
+    city.debtDays = city.gold < 0 ? city.debtDays + 1 : 0;
     city.materials = round(Math.max(0, city.materials + daily.materials));
-    city.food = round(Math.max(0, city.food + daily.food));
+    // Round before comparing, so using the exact last portion does not trigger hunger.
+    const foodBalance = round(city.food + daily.food);
+    city.foodShortage = Math.max(0, -foodBalance);
+    city.food = Math.max(0, foodBalance);
     // Credit practice only once per elapsed day, after that day's production.
     if (date >= (initial.city.experienceThroughDate ?? initial.city.currentDate)) {
       // Snapshot the crew before anyone earns XP. Competitive must be independent of row order.
+      const supplied = daily.materialsNeeded ? daily.materialsUsed / daily.materialsNeeded : 0;
+      const inactive = supplied ? hidden : [...hidden, "barge_yard"];
       const workers = citizens.filter(c => c.buildingId && isWorker(c)).map(c => ({ ...c }));
       for (const citizen of citizens) {
         const crew = workers.filter(c => c.buildingId === citizen.buildingId);
-        if (enabled) advancePracticeDay(citizen, buildings, hidden, crew);
-        const production = day === 0 ? firstDayProduction : 100;
+        const share = citizen.buildingId === "barge_yard" ? supplied : 1;
+        if (enabled) advancePracticeDay(citizen, buildings, inactive, crew, share);
+        const production = (day === 0 ? firstDayProduction : 100) * share;
         if (!production || !citizen.buildingId || !citizen.traits.length) continue;
         const working = citizen.role === "notable"
-          ? isWorker(citizen) && buildings.some(b => b.id === citizen.buildingId && !hidden.includes(b.id) && b.level !== "ruined" && !b.upgradeEndDate)
-          : canPractise(citizen, buildings, hidden);
+          ? isWorker(citizen) && buildings.some(b => b.id === citizen.buildingId && !inactive.includes(b.id) && b.level !== "ruined" && !b.upgradeEndDate)
+          : canPractise(citizen, buildings, inactive);
         if (!working) continue;
         // Resolve injuries after today's shift, before tomorrow's staffing and morale.
         if (workplaceAccident(citizen, date, production)) {
@@ -87,7 +94,7 @@ export function simulateTime(initial: { city: City; buildings: Building[]; citiz
   city.currentDate = toDate;
   if (days > 0 && toDate > (city.experienceThroughDate ?? "")) city.experienceThroughDate = toDate;
   return {
-    city, buildings, citizens, completed, discoveries, accidents, days, rates: initialRates,
+    city, buildings, citizens, completed, discoveries, accidents, days, rates: initialRates.daily,
     gold: round(city.gold - starting.gold), materials: round(city.materials - starting.materials), food: round(city.food - starting.food),
   };
 }

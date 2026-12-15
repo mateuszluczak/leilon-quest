@@ -7,13 +7,13 @@ export async function GET() {
   const totalDeceased = db
     .select({ n: sql<number>`count(*)` })
     .from(citizens)
-    .where(eq(citizens.status, "dead"))
+    .where(and(eq(citizens.status, "dead"), eq(citizens.draft, 0)))
     .get()?.n ?? 0;
 
   const deceasedNotables = db
     .select()
     .from(citizens)
-    .where(and(eq(citizens.status, "dead"), eq(citizens.role, "notable")))
+    .where(and(eq(citizens.status, "dead"), eq(citizens.draft, 0), eq(citizens.role, "notable")))
     .all()
     .map((c) => ({
       id: c.id,

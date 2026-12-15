@@ -1,6 +1,6 @@
-import type { Building } from "./schema";
+import type { Building, City } from "./schema";
 import type { WorkforceBuilding } from "./trades";
-import { BUILDING_BLUEPRINTS, FOOD_PER_POPULATION, type Level, type LevelStats } from "./game-data";
+import { BUILDING_BLUEPRINTS, FOOD_PER_POPULATION, HOUSING_PENALTY, countsNotableOutput, type Level, type LevelStats } from "./game-data";
 
 /** Parse an in-game date string "YYYY-MM-DD" into a Date object. */
 function parseGameDate(date: string): Date {
@@ -15,48 +15,46 @@ export function daysBetween(fromDate: string, toDate: string): number {
   return Math.floor(ms / (1000 * 60 * 60 * 24));
 }
 
-/**
- * Compute the effective morale after applying all automatic modifiers:
- * - Building bonuses (temple/tavern level 2+): +10 / +20
- * - Full graveyard: -40
- * - No housing (settlers > 0): -20
- * - Injured citizens: -2 per injured
- * - Negative food: -20
- * - Negative gold: -10
- * - Storm active: -20
- * Result is clamped to [-100, 100].
- */
-export function computeEffectiveMorale(
-  baseMorale: number,
-  graveyardFull: boolean,
-  noHousing: boolean,
-  extras: {
-    buildings?: Building[];
-    injuredCount?: number;
-    gold?: number;
-    food?: number;
-    stormActive?: boolean;
-  } = {},
-): number {
-  const { buildings = [], injuredCount = 0, gold = 0, food = 0, stormActive = false } = extras;
+export function burialPenalty(unburied: number) {
+  return Math.min(40, Math.max(0, unburied) * 5);
+}
 
-  let buildingBonus = 0;
+export function debtPenalty(gold: number, days: number) {
+  return gold < 0 ? Math.min(40, 10 + Math.max(0, days - 1) * 5) : 0;
+}
+
+export function clampMorale(value: number) {
+  return Math.max(-100, Math.min(100, value));
+}
+
+// All projections use completed capacity, even during a housing or cemetery upgrade.
+export function cityConditions(
+  city: Pick<City, "gold" | "morale" | "stormActive" | "foodShortage" | "debtDays">,
+  buildings: Pick<Building, "id" | "level" | "upgradeEndDate">[],
+  present: number, dead: number, injured: number,
+) {
+  let capacity = 0, graveCapacity = 0, bonus = 0;
+  let maxHousingPenalty = HOUSING_PENALTY.ruined;
   for (const b of buildings) {
-    if (b.level === "ruined" || b.upgradeEndDate) continue;
-    const bp = BUILDING_BLUEPRINTS[b.id];
-    if (!bp) continue;
-    buildingBonus += bp[b.level as Level]?.moraleBonus ?? 0;
+    const level = b.level as Level;
+    const stats = BUILDING_BLUEPRINTS[b.id]?.[level];
+    if (!stats) continue;
+    capacity += stats.housingCapacity;
+    graveCapacity += stats.graveCapacity ?? 0;
+    if (b.id === "settlers_camp") maxHousingPenalty = HOUSING_PENALTY[level];
+    if (!b.upgradeEndDate) bonus += stats.moraleBonus ?? 0;
   }
-
-  const penalty =
-    (graveyardFull ? 40 : 0) +
-    (noHousing ? 20 : 0) +
-    injuredCount * 2 +
-    (food < 0 ? 20 : 0) +
-    (gold < 0 ? 10 : 0) +
-    (stormActive ? 20 : 0);
-
-  return Math.max(-100, Math.min(100, baseMorale + buildingBonus - penalty));
+  const settlers = Math.max(0, present - capacity);
+  const penalty = present ? Math.ceil(maxHousingPenalty * settlers / present) : 0;
+  const unburied = Math.max(0, dead - graveCapacity);
+  const gravePenalty = burialPenalty(unburied);
+  const hunger = city.foodShortage > 0 ? 20 : 0;
+  const debt = debtPenalty(city.gold, city.debtDays);
+  const moraleModifier = bonus - penalty - gravePenalty - injured * 2 - hunger - debt - (city.stormActive ? 20 : 0);
+  return {
+    housing: { capacity, settlers, penalty, graveCapacity, unburied, gravePenalty, present },
+    moraleModifier, effectiveMorale: clampMorale(city.morale + moraleModifier),
+  };
 }
 
 export interface DailyRates {
@@ -73,22 +71,31 @@ export interface DailyRates {
   // Per-resource breakdown — pre-morale gross figures so the UI can show
   // "Buildings + Workers, then morale modifier, then wages/consumption = net".
   goldFromBuildings: number;
+  goldFromWorkers: number;
   materialsFromBuildings: number;
   materialsFromWorkers: number;
+  materialsUsed: number;
+  materialsNeeded: number;
   foodFromBuildings: number;
   foodFromWorkers: number;
   moraleMultiplier: number; // (100 + effectiveMorale) / 100
 }
 
 /** Crew totals before morale and partial production. Notables work for free. */
-export function dailyCrewTotals(b: WorkforceBuilding, stats: LevelStats) {
+export function dailyCrewTotals(b: WorkforceBuilding, stats: LevelStats, availableMaterials: number, fraction = 1) {
   const wagePerWorker = b.wagePerWorker ?? stats.wagePerWorker;
   const matsPerWorker = b.matsPerWorker ?? stats.matsPerWorker;
   const foodPerWorker = b.foodPerWorker ?? stats.foodPerWorker;
-  const output = (b.effectiveWorkers ?? b.workers) + (b.effectiveNotables ?? b.notableWorkers ?? 0);
+  const notableOutput = countsNotableOutput(b.id) ? b.effectiveNotables ?? b.notableWorkers ?? 0 : 0;
+  // Only opening stock can be used. Proficiency changes revenue, not input cost.
+  const materialsNeeded = (stats.materialCostPerWorker ?? 0) * b.workers * fraction;
+  const materialsUsed = Math.min(materialsNeeded, Math.max(0, availableMaterials));
+  const supplied = materialsNeeded > 0 ? materialsUsed / materialsNeeded : 1;
+  const output = (b.effectiveWorkers ?? b.workers) + notableOutput;
   return {
-    output, wagePerWorker, matsPerWorker, foodPerWorker,
+    output, wagePerWorker, matsPerWorker, foodPerWorker, materialsNeeded, materialsUsed, supplied,
     wages: (b.wageUnits ?? b.workers) * wagePerWorker,
+    gold: output * (stats.goldPerWorker ?? 0) * supplied,
     materials: output * matsPerWorker,
     food: output * foodPerWorker,
   };
@@ -115,16 +122,21 @@ export function calculateDailyRates(
   effectiveMorale: number = 0,
   productionPercent = 100,
   consumption?: number,
+  availableMaterials = 0,
 ): DailyRates {
   let wages = 0;
   let totalWorkers = 0;
-  let protectedFood = 0, protectedMaterials = 0;
+  let protectedGold = 0, protectedFood = 0, protectedMaterials = 0;
   let buildingMoraleBonus = 0;
 
   // Pre-morale gross totals — bookkeeping for the breakdown.
   let goldFromBuildings = 0;
+  let goldFromWorkers = 0;
   let materialsFromBuildings = 0;
   let materialsFromWorkers = 0;
+  let materialsUsed = 0;
+  let materialsNeeded = 0;
+  let fixedFeed = 0;
   let foodFromBuildings = 0;
   let foodFromWorkers = 0;
 
@@ -144,17 +156,22 @@ export function calculateDailyRates(
     goldFromBuildings += output(b.goldPerDay);
     materialsFromBuildings += output(b.matsPerDay);
     foodFromBuildings += output(b.foodPerDay);
+    if (b.id === "pinchwit_farm") fixedFeed += Math.min(0, b.foodPerDay);
     buildingMoraleBonus += stats?.moraleBonus ?? 0;
 
     // Worker production and wages (DB overrides take precedence over blueprint defaults)
     const notableWorkers = (b as { notableWorkers?: number }).notableWorkers ?? 0;
     const totalAssigned = b.workers + notableWorkers;
     if (totalAssigned > 0) {
-      const crew = dailyCrewTotals(b, stats);
+      const crew = dailyCrewTotals(b, stats, availableMaterials - materialsUsed, fraction);
+      materialsUsed += crew.materialsUsed;
+      materialsNeeded += crew.materialsNeeded;
       wages += crew.wages;
       // Cancel morale on Stubborn output and half the penalty on other tieflings.
       const exempt = (b.stubbornOutput ?? 0) + (effectiveMorale < 0 ? (b.resilientOutput ?? 0) / 2 : 0);
       const correction = -effectiveMorale / 100 * exempt * fraction;
+      protectedGold += correction * (stats.goldPerWorker ?? 0) * crew.supplied;
+      goldFromWorkers += output(crew.gold);
       protectedFood += correction * Math.max(0, crew.foodPerWorker);
       protectedMaterials += correction * Math.max(0, crew.matsPerWorker);
       materialsFromWorkers += output(crew.materials);
@@ -166,12 +183,12 @@ export function calculateDailyRates(
   const foodConsumption = consumption ?? Math.ceil(population / FOOD_PER_POPULATION);
 
   // Morale affects production. Wages and population consumption are unaffected.
-  const goldGross = goldFromBuildings * moraleMultiplier;
+  const goldGross = (goldFromBuildings + goldFromWorkers) * moraleMultiplier + protectedGold;
   const materialsGross = (materialsFromBuildings + materialsFromWorkers) * moraleMultiplier + protectedMaterials;
-  const foodGross = (foodFromBuildings + foodFromWorkers) * moraleMultiplier + protectedFood;
+  const foodGross = (foodFromBuildings + foodFromWorkers - fixedFeed) * moraleMultiplier + fixedFeed + protectedFood;
 
   const gold = goldGross - wages;
-  const materials = materialsGross;
+  const materials = materialsGross - materialsUsed;
   const food = foodGross - foodConsumption;
 
   const freePopulation = Math.max(0, population - injured - totalWorkers - npcCount);
@@ -190,8 +207,11 @@ export function calculateDailyRates(
     effectiveMorale,
     buildingMoraleBonus,
     goldFromBuildings: r1(goldFromBuildings),
+    goldFromWorkers: r1(goldFromWorkers),
     materialsFromBuildings: r1(materialsFromBuildings),
     materialsFromWorkers: r1(materialsFromWorkers),
+    materialsUsed: r1(materialsUsed),
+    materialsNeeded: r1(materialsNeeded),
     foodFromBuildings: r1(foodFromBuildings),
     foodFromWorkers: r1(foodFromWorkers),
     moraleMultiplier,

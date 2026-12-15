@@ -1,7 +1,8 @@
 "use client";
 
+import { guildRequirement } from "@/lib/guild";
 import { Coins, Hammer } from "lucide-react";
-import { PALISADE_UPGRADE_COST } from "@/lib/game-data";
+import { palisadeBonus, PALISADE_UPGRADE_COST } from "@/lib/game-data";
 import LocationModal from "./LocationModal";
 
 const P = {
@@ -25,19 +26,25 @@ const LEVEL_DESCRIPTION: Record<number, string> = {
 };
 
 interface PalisadeModalProps {
+  guildTier: number;
   level: number;
   /** Required for desktop anchored positioning; omitted on mobile (fullscreen). */
   anchorRect?: DOMRect | null;
   onClose: () => void;
 }
 
-export default function PalisadeModal({ level, anchorRect, onClose }: PalisadeModalProps) {
+export default function PalisadeModal({ guildTier, level, anchorRect, onClose }: PalisadeModalProps) {
   const cost = PALISADE_UPGRADE_COST[level];
+  const requirement = cost && guildRequirement("palisade", level + 1, guildTier);
   return (
     <LocationModal title="Palisade" register="City defences" subtitle={LEVEL_LABEL[level]}
       description={LEVEL_DESCRIPTION[level]} anchorRect={anchorRect} onClose={onClose}>
+      <p style={{ marginBottom: "12px", color: P.inkFaded }}>
+        Town safety +{palisadeBonus(level)} points{cost && ` · Next level +${palisadeBonus(level + 1)} points`}
+      </p>
       {cost && (
         <div>
+          {requirement && <p style={{ marginBottom: "6px" }}>{requirement}</p>}
           <div style={{
             display: "flex", alignItems: "center", gap: "6px",
             marginBottom: "6px",

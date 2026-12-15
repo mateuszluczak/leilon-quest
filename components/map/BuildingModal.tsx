@@ -3,9 +3,10 @@
 import QuestText from "@/components/hud/QuestText";
 import type { LinkedQuest as Quest } from "@/lib/quest-mentions";
 import { recoveryPercent } from "@/lib/traits";
-import { dailyCrewTotals } from "@/lib/resources";
+import { burialPenalty, dailyCrewTotals } from "@/lib/resources";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { guildRequirement, tierOf } from "@/lib/guild";
+import { createContext, useContext, useCallback, useEffect, useRef, useState } from "react";
 import { useCityUpdate, usePortraitUrl } from "@/lib/sseClient";
 import CivicFilter from "@/components/hud/CivicFilter";
 import CitizenProfileViewer from "@/components/hud/CitizenProfileViewer";
@@ -13,7 +14,7 @@ import CivicHeader from "@/components/hud/CivicHeader";
 import { useIsMobile } from "@/lib/useMediaQuery";
 import type { BuildingWithNpcs } from "@/lib/types";
 import type { TownRecord } from "@/lib/schema";
-import { BUILDING_BLUEPRINTS, MARKET_RATES, NEXT_LEVEL, builderDiscount, computeUpgradeCost, computeUpgradeDays, type Level } from "@/lib/game-data";
+import { BUILDING_BLUEPRINTS, campEffect, townSafety, countsNotableOutput, usesHelpers, MARKET_RATES, NEXT_LEVEL, builderDiscount, computeUpgradeCost, computeUpgradeDays, type Level } from "@/lib/game-data";
 import { formatHarptosDate } from "@/lib/harptos";
 import { Lock, CheckCircle2, Hammer, Coins, Wrench, ChevronRight } from "lucide-react";
 
@@ -75,7 +76,13 @@ function calcPosition(
 }
 
 /* ─── Modal shell ────────────────────────────────────────────── */
+const BuildingContext = createContext({ guildTier: 0, availableMaterials: 0 });
+
 interface BuildingModalProps {
+  guildTier: number;
+  availableMaterials: number;
+  lastPatrol: number | null;
+  palisadeLevel: number;
   building: BuildingWithNpcs;
   population?: { healthy: number; injured: number };
   buildersCount?: number;
@@ -92,6 +99,10 @@ interface BuildingModalProps {
 }
 
 export default function BuildingModal({
+  guildTier,
+  availableMaterials,
+  lastPatrol,
+  palisadeLevel,
   building,
   population,
   buildersCount = 0,
@@ -167,29 +178,30 @@ export default function BuildingModal({
         <CivicHeader compact title={concealed ? "???" : building.name} register="Building register"
           subtitle={concealed ? "Level ?" : LEVEL_LABEL[building.level]} onClose={onClose} />
 
-        {/* Body */}
-        {isFishery ? (
-          <FisheryPanel building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} locked={locked} />
-        ) : isTemple ? (
-          <TemplePanel building={building} population={population} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} locked={locked} />
-        ) : isGraveyard ? (
-          <GraveyardPanel building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} locked={locked} />
-        ) : isBarracks ? (
-          <BarracksPanel building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} locked={locked} />
-        ) : isMarket ? (
-          <MarketPanel building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} locked={locked} />
-        ) : (
-          <div style={{ flex: 1, overflowY: "auto", padding: "14px", background: P.bg }}>
-            <DefaultContent
-              building={building}
-              buildersCount={isBuildersGuild ? 0 : buildersCount}
-              freeWorkers={freeWorkers}
-              cityDate={cityDate}
-              workerLockReason={locked ? CITY_LOCK_REASON : null}
-              workerDecreaseLockReason={isBuildersGuild && constructionName ? `Builders are locked while ${constructionName} is under construction.` : null}
-            />
-          </div>
-        )}
+        <BuildingContext.Provider value={{ guildTier, availableMaterials }}>
+          {isFishery ? (
+            <FisheryPanel building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} locked={locked} />
+          ) : isTemple ? (
+            <TemplePanel building={building} population={population} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} locked={locked} />
+          ) : isGraveyard ? (
+            <GraveyardPanel building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} locked={locked} />
+          ) : isBarracks ? (
+            <BarracksPanel lastPatrol={lastPatrol} palisadeLevel={palisadeLevel} building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} locked={locked} />
+          ) : isMarket ? (
+            <MarketPanel building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} locked={locked} />
+          ) : (
+            <div style={{ flex: 1, overflowY: "auto", padding: "14px", background: P.bg }}>
+              <DefaultContent
+                building={building}
+                buildersCount={isBuildersGuild ? 0 : buildersCount}
+                freeWorkers={freeWorkers}
+                cityDate={cityDate}
+                workerLockReason={locked ? CITY_LOCK_REASON : null}
+                workerDecreaseLockReason={isBuildersGuild && constructionName ? `Builders are locked while ${constructionName} is under construction.` : null}
+              />
+            </div>
+          )}
+        </BuildingContext.Provider>
       </div>
     </>
   );
@@ -209,6 +221,8 @@ function DefaultContent({ building, buildersCount = 0, freeWorkers = 0, cityDate
 
   // Upgrade cost for next level
   const nextLevel = NEXT_LEVEL[building.level as Level];
+  const { guildTier } = useContext(BuildingContext);
+  const requirement = nextLevel && guildRequirement(building.id, tierOf(nextLevel), guildTier);
   const baseCost = nextLevel ? bp?.[building.level as Level]?.upgradeCost ?? null : null;
   const finalCost = baseCost && buildersCount > 0 ? computeUpgradeCost(baseCost, buildersCount) : baseCost;
   const discountPct = baseCost && buildersCount > 0
@@ -232,8 +246,18 @@ function DefaultContent({ building, buildersCount = 0, freeWorkers = 0, cityDate
   return (
     <div style={{ color: P.ink }}>
       <p style={{ fontSize: "13px", lineHeight: 1.6, fontStyle: "italic", color: P.inkFaded, margin: "0 0 12px" }}>
-        {building.description}
+        {building.id === "settlers_camp"
+          ? building.description.replace(/ Can house up to (20|60) citizens at Level I, and 100 at Level II\.$/, "")
+          : building.id === "pinchwit_farm"
+            ? building.description.replace(" The animals require daily feeding but are occasionally sold at market for a tidy profit.", "")
+            : building.description}
       </p>
+      {building.id === "pinchwit_farm" && building.level !== "ruined" && (
+        <p style={{ marginBottom: "12px" }}>Goat sales earn gold each day. The herd consumes a fixed amount of feed regardless of morale.</p>
+      )}
+      {building.id === "settlers_camp" && (
+        <p style={{ marginBottom: "12px" }}>{campEffect(building.level as Level)}. The camp provides no permanent housing.</p>
+      )}
 
       {/* Under-construction banner */}
       {underConstruction && (
@@ -338,6 +362,7 @@ function DefaultContent({ building, buildersCount = 0, freeWorkers = 0, cityDate
       {nextLevel && finalCost && !underConstruction && (
         <div style={{ marginBottom: "12px" }}>
           <Section title="Upgrade Cost">
+            {requirement && <p style={{ marginBottom: "6px", color: P.ink }}>{requirement}</p>}
             <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "5px" }}>
                 <Coins size={13} color="#8b6a20" />
@@ -421,7 +446,7 @@ function WorkerSection({
   /** Blocks both buttons (e.g. DM-imposed city lock). */
   lockReason?: string | null;
 }) {
-  const workerLabel = building.id === "barracks" ? "Guards" : "Workers";
+  const workerLabel = usesHelpers(building.id) ? "Helpers" : building.id === "barracks" ? "Guards" : "Workers";
   const [workers, setWorkers] = useState(building.workers);
   const [saving, setSaving] = useState(false);
   const notableWorkers = building.notableWorkers ?? 0;
@@ -438,7 +463,8 @@ function WorkerSection({
     setSaving(false);
   }, [building.id, stats.workersMax]);
 
-  const crew = dailyCrewTotals(building, stats);
+  const { availableMaterials } = useContext(BuildingContext);
+  const crew = dailyCrewTotals(building, stats, availableMaterials);
 
   return (
     <div style={{
@@ -489,7 +515,7 @@ function WorkerSection({
       </div>
 
       {/* Notable workers note */}
-      {notableWorkers > 0 && (
+      {notableWorkers > 0 && countsNotableOutput(building.id) && (
         <div style={{
           display: "flex", alignItems: "center", gap: "5px",
           marginBottom: "8px",
@@ -505,11 +531,23 @@ function WorkerSection({
         </div>
       )}
 
+      {stats.materialCostPerWorker && (
+        <p style={{ fontSize: "12px", marginBottom: "8px", color: P.ink }}>
+          Crafting · Each trained shipwright earns {stats.goldPerWorker} gold using {stats.materialCostPerWorker} materials per day.
+          {crew.supplied < 1 && <strong style={{ display: "block", color: "#8b3020" }}>
+            {crew.materialsUsed ? "Limited supplies" : "Production paused"} · {crew.materialsUsed} of {crew.materialsNeeded} materials available. Wages still apply.
+          </strong>}
+        </p>
+      )}
       {/* Production and wages */}
       <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+        {!!stats.goldPerWorker && (
+          <ParchStat label="Gold" value={productionPerDay(crew.gold)} color={crew.gold > 0 ? "#8b6a20" : P.inkFaded} />
+        )}
         {crew.foodPerWorker > 0 && (
           <ParchStat label="Food" value={productionPerDay(crew.food)} color={crew.output > 0 ? "#8b4a18" : P.inkFaded} />
         )}
+        {stats.materialCostPerWorker && <ParchStat label="Materials used" value={productionPerDay(-crew.materialsUsed)} color="#8b3020" />}
         {crew.matsPerWorker > 0 && (
           <ParchStat label="Materials" value={productionPerDay(crew.materials)} color={crew.output > 0 ? "#3a6a7a" : P.inkFaded} />
         )}
@@ -635,12 +673,13 @@ function GraveyardPanel({ building, buildersCount = 0, freeWorkers = 0, cityDate
               const bp = BUILDING_BLUEPRINTS[building.id];
               const graveCapacity = bp?.[building.level as Level]?.graveCapacity ?? 0;
               const deceased = data?.totalDeceased ?? 0;
-              const isFull = graveCapacity > 0 && deceased >= graveCapacity;
+              const missing = Math.max(0, deceased - graveCapacity);
+              const isFull = missing > 0;
               return (
                 <div style={{ marginBottom: "14px" }}>
                   <Section title="Citizens Lost">
                     <div style={{ display: "flex", gap: "10px" }}>
-                      <PopStat label="Interred" value={deceased} color={isFull ? "#8b3020" : "#6b4535"} />
+                      <PopStat label="Interred" value={Math.min(deceased, graveCapacity)} color={isFull ? "#8b3020" : "#6b4535"} />
                       {graveCapacity > 0 && (
                         <PopStat label="Grave Slots" value={graveCapacity} color={isFull ? "#8b3020" : P.inkFaded} />
                       )}
@@ -648,10 +687,10 @@ function GraveyardPanel({ building, buildersCount = 0, freeWorkers = 0, cityDate
                     {isFull && (
                       <div style={{ marginTop: "8px" }}>
                         <p style={{ fontSize: "11px", fontStyle: "italic", color: "#8b3020", margin: "0 0 4px" }}>
-                          The graveyard is full. Expand it to make room for more.
+                          {missing} without a grave. Expand the graveyard to make room.
                         </p>
                         <p style={{ fontSize: "11px", fontStyle: "italic", color: "#8b3020", margin: 0 }}>
-                          Morale penalty: −40 to city morale, reducing all production.
+                          −{burialPenalty(missing)} morale · −5 per missing grave, up to −40.
                         </p>
                       </div>
                     )}
@@ -775,12 +814,6 @@ function MarketPanel({ building, buildersCount = 0, freeWorkers = 0, cityDate = 
 type TradeAction = "buy" | "sell";
 type TradeResource = "materials" | "food";
 
-const RATE_LABEL: Record<number, string> = {
-  2:   "2 gold per unit — sell 2 units per gold",
-  1.5: "1.5 gold per unit — sell 1.5 units per gold",
-  1:   "1 gold per unit — fair trade",
-};
-
 function MarketTrading({ building, locked = false }: { building: BuildingWithNpcs; locked?: boolean }) {
   const [resources, setResources] = useState<{ gold: number; materials: number; food: number } | null>(null);
   const [action, setAction]       = useState<TradeAction>("buy");
@@ -816,7 +849,7 @@ function MarketTrading({ building, locked = false }: { building: BuildingWithNpc
 
   const canAfford = action === "buy"
     ? (resources?.gold ?? 0) >= (goldCost ?? 0)
-    : (resource === "materials" ? (resources?.materials ?? 0) : (resources?.food ?? 0)) >= amount;
+    : (goldYield ?? 0) > 0 && (resource === "materials" ? (resources?.materials ?? 0) : (resources?.food ?? 0)) >= amount;
 
   const adjustAmount = (delta: number) => setAmount((a) => Math.max(1, a + delta));
 
@@ -1036,7 +1069,7 @@ const BARRACKS_TABS: { id: BarracksTab; label: string }[] = [
   { id: "safety",   label: "Town Safety" },
 ];
 
-function BarracksPanel({ building, buildersCount = 0, freeWorkers = 0, cityDate = "", locked = false }: { building: BuildingWithNpcs; buildersCount?: number; freeWorkers?: number; cityDate?: string; locked?: boolean }) {
+function BarracksPanel({ lastPatrol, palisadeLevel, building, buildersCount = 0, freeWorkers = 0, cityDate = "", locked = false }: { lastPatrol: number | null; palisadeLevel: number; building: BuildingWithNpcs; buildersCount?: number; freeWorkers?: number; cityDate?: string; locked?: boolean }) {
   const [tab, setTab] = useState<BarracksTab>("overview");
 
   return (
@@ -1044,7 +1077,7 @@ function BarracksPanel({ building, buildersCount = 0, freeWorkers = 0, cityDate 
       <TabBar tabs={BARRACKS_TABS} active={tab} onSelect={(id) => setTab(id as BarracksTab)} />
       <div style={{ flex: 1, overflowY: "auto", padding: "14px", background: P.bg }}>
         {tab === "overview" && <DefaultContent building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} workerLockReason={locked ? CITY_LOCK_REASON : null} />}
-        {tab === "safety"   && <TownSafety building={building} />}
+        {tab === "safety"   && <TownSafety lastPatrol={lastPatrol} building={building} palisadeLevel={palisadeLevel} />}
       </div>
     </>
   );
@@ -1056,13 +1089,6 @@ type SafetyTier = {
   borderColor: string;
   bg: string;
   description: string;
-};
-
-// Maximum safety % achievable at each barracks level
-const SAFETY_CAP: Record<string, number> = {
-  level_1: 80,
-  level_2: 90,
-  level_3: 99,
 };
 
 function getSafetyTier(safetyPct: number): SafetyTier {
@@ -1110,22 +1136,13 @@ function getSafetyTier(safetyPct: number): SafetyTier {
   };
 }
 
-function TownSafety({ building }: { building: BuildingWithNpcs }) {
-  const bp = BUILDING_BLUEPRINTS[building.id];
-  const stats = bp?.[building.level as Level];
-  const max = stats?.workersMax ?? 0;
-  const guards = building.workers;
-  const cap = SAFETY_CAP[building.level] ?? 0;
-  const fillPct = max > 0 && guards > 0 ? Math.round((guards / max) * cap) : 0;
-  const tier = getSafetyTier(fillPct);
-
-  if (building.level === "ruined") {
-    return (
-      <p style={{ fontSize: "12px", fontStyle: "italic", color: P.inkFaded, margin: 0 }}>
-        The barracks lies in ruins. No guards can be posted here.
-      </p>
-    );
-  }
+function TownSafety({ building, palisadeLevel, lastPatrol }: { building: BuildingWithNpcs; palisadeLevel: number; lastPatrol: number | null }) {
+  const { guards, capacity: max, patrol: nextPatrol, palisade } = townSafety(
+    building.level as Level, building.workers, palisadeLevel, building.upgradeEndDate ? 0 : building.effectiveWorkers,
+  );
+  const patrol = lastPatrol ?? nextPatrol;
+  const total = Math.min(99, patrol + palisade);
+  const tier = getSafetyTier(total);
 
   return (
     <div style={{ color: P.ink }}>
@@ -1145,13 +1162,19 @@ function TownSafety({ building }: { building: BuildingWithNpcs }) {
             letterSpacing: "0.06em",
             color: tier.color,
           }}>
-            {tier.label}
+            {tier.label} · {total}%
           </span>
           <span style={{ fontSize: "10px", color: P.inkFaded, fontStyle: "italic" }}>
-            {guards} of {max} guard{max !== 1 ? "s" : ""} posted
+            {max ? `${guards} of ${max} guards posted` : "Barracks in ruins"}
           </span>
         </div>
 
+        <p style={{ fontSize: "12px", marginBottom: "6px" }}>
+          {lastPatrol == null ? "Projected patrol" : "Last watch"} {patrol}% · Palisade +{palisade} points{patrol + palisade > total && " · Capped at 99%"}
+        </p>
+        {lastPatrol != null && <p style={{ fontSize: "12px", marginBottom: "6px" }}>
+          Next watch with current crew · {Math.min(99, nextPatrol + palisade)}% including palisade
+        </p>}
         {/* Safety bar */}
         <div style={{
           height: "6px",
@@ -1162,7 +1185,7 @@ function TownSafety({ building }: { building: BuildingWithNpcs }) {
         }}>
           <div style={{
             height: "100%",
-            width: `${fillPct}%`,
+            width: `${total}%`,
             borderRadius: "3px",
             background: `linear-gradient(90deg, ${tier.color}99, ${tier.color})`,
             transition: "width 0.3s ease",
@@ -1170,7 +1193,7 @@ function TownSafety({ building }: { building: BuildingWithNpcs }) {
         </div>
 
         <p style={{ fontSize: "12px", lineHeight: 1.6, color: P.inkFaded, margin: 0, fontStyle: "italic" }}>
-          {tier.description}
+          {!patrol && palisade ? "The palisade offers some protection, but no guards patrol the streets." : tier.description}
         </p>
       </div>
 
@@ -1185,7 +1208,7 @@ function TownSafety({ building }: { building: BuildingWithNpcs }) {
           <span style={{ fontWeight: 700, fontFamily: "var(--font-cinzel), serif", color: P.goldDark, letterSpacing: "0.06em" }}>
             DM Note —{" "}
           </span>
-          Town safety determines how the city responds to crime, threats, and hostile events. Increase guard count to improve the safety tier. Outcomes are resolved at the table.
+          Town safety determines how the city responds to crime, threats, and hostile events. Guard experience and crew size determine patrol strength when the day ends. Additional guards have diminishing returns. Outcomes are resolved at the table.
         </p>
       </div>
     </div>

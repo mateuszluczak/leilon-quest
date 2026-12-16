@@ -859,7 +859,9 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
     assert.deepEqual(branch("market").steps.map(s=>s.effects.find(e=>e.startsWith("Exchange "))),["Exchange 2:1","Exchange 1.5:1","Exchange 1.25:1"]);
     assert.deepEqual(branch("tavern").steps.map(s=>s.feature),[undefined,undefined,"Expeditions"]);
     const steps = branches.flatMap(b=>b.steps);
-    assert.equal(steps.filter(s=>s.description).length,7);
+    assert.deepEqual(branch("builders_guild").steps.map(s=>s.feature),[undefined,undefined,"Parallel Construction"]);
+    assert.match(branch("builders_guild").steps[2].description,/while another is still underway/);
+    assert.equal(steps.filter(s=>s.description).length,8);
     for(const step of steps) assert.equal(!!step.description,!!step.feature);
     assert.match(branch("barge_yard").steps[1].description,/ships to other cities/);
     assert.match(branch("market").steps[0].description,/local market/);

@@ -18,6 +18,12 @@ const names: Record<string, string> = {
 
 type Unlock = { name: string; description: string };
 const unlocks: Record<string, Partial<Record<Level, Unlock>>> = {
+  builders_guild: {
+    level_3: {
+      name: "Parallel Construction",
+      description: "Start a new construction project while another is still underway.",
+    },
+  },
   aubreys_shoppe: {
     level_1: {
       name: "Magic Item Store",

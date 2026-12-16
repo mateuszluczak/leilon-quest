@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Building2, ChevronRight, Coins, Hammer, Heart, House, MapPin, Search, Shield, Users, Wheat, Wrench } from "lucide-react";
 import type { BuildingWithNpcs, CitySnapshot } from "@/lib/types";
 import { POINTS_OF_INTEREST, type PointOfInterest } from "@/lib/points-of-interest";
-import { LEVEL_LABEL, BUILDING_BLUEPRINTS, buildingStatusLabel, type Level } from "@/lib/game-data";
+import { PALISADE_UPGRADES, LEVEL_LABEL, BUILDING_BLUEPRINTS, buildingStatusLabel, type Level } from "@/lib/game-data";
 import { calculateDailyRates, debtPenalty } from "@/lib/resources";
 import { useMobileNavigation } from "@/components/hud/MobileNavigation";
 
@@ -69,7 +69,7 @@ export default function BuildingsList({ snapshot, onBuildingClick, onPoiClick, o
       <p className="mobile-building-caption">Daily output after wages & morale. Tap a location for details.</p>
       <div className="mobile-building-list">
         {showPalisade && <button type="button" className="mobile-building-card" onClick={onPalisadeClick}>
-          <span className="mobile-building-icon"><Shield size={22} /></span><span className="mobile-building-info"><strong>Palisade</strong><small>{city.palisadeLevel === 0 ? "Ruined" : `Level ${city.palisadeLevel}`} · City defences</small></span><ChevronRight size={18} />
+          <span className="mobile-building-icon"><Shield size={22} /></span><span className="mobile-building-info"><strong>Palisade</strong><small>{city.palisadeLevel === 0 ? "Ruined" : `Level ${city.palisadeLevel} · ${PALISADE_UPGRADES[city.palisadeLevel - 1].name}`}</small></span><ChevronRight size={18} />
         </button>}
         {rows.map((b) => {
           const concealed = mapSettings.concealedBuildings.includes(b.id);

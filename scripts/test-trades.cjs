@@ -836,7 +836,11 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
     assert.equal(branches.length,Object.keys(BUILDING_BLUEPRINTS).length+1);
     assert(!branches.some(b=>b.steps.some(s=>s.effects.some(e=>e.startsWith("Trains ")))));
     assert(branch("barge_yard").steps.every(s=>s.effects.includes("−2 materials each")));
-    assert.deepEqual(branch("palisade").steps.map(s=>s.effects[1]),["+5 points to town safety","+10 points to town safety"]);
+    assert.deepEqual(branch("palisade").steps.map(s=>s.effects),[
+      ["Wooden walls & watchposts","+5 points to town safety"],
+      ["Fixed Palisade","+10 points to town safety"],
+      ["Gates","+15 points to town safety"],
+    ]);
     const shop = branch("aubreys_shoppe").steps;
     assert.deepEqual(shop.map(s=>s.effects[0]),["3 items in stock","6 items in stock","9 items in stock"]);
     assert.deepEqual(shop.map(s=>s.feature),["Magic Item Store","Magic Item Buyback",undefined]);
@@ -893,9 +897,21 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
   await expectStatus(await changeLevel("palisade", "downgrade"), 200);
   await expectStatus(await changeLevel("builders_guild", "downgrade"), 200);
   reset();
+  database.update(city).set({palisadeLevel:2, materials:1920, gold:640}).run();
+  database.update(buildings).set({level:"level_2"}).where(eq(buildings.id,"builders_guild")).run();
+  await expectStatus(await changeLevel("palisade"),409);
+  database.update(buildings).set({level:"level_3"}).where(eq(buildings.id,"builders_guild")).run();
+  await expectStatus(await changeLevel("palisade"),200);
+  const gates = snapshot().city;
+  assert.deepEqual([gates.palisadeLevel,gates.gold,gates.materials],[3,0,0]);
+  await expectStatus(await changeLevel("palisade"),400);
+  await expectStatus(await changeLevel("builders_guild","downgrade"),409);
+  await expectStatus(await changeLevel("palisade","downgrade"),200);
+  assert.equal(snapshot().city.palisadeLevel,2);
+  reset();
   test("palisade safety adds to guards even with ruined barracks and caps at 99%", () => {
     const { townSafety } = require("../lib/game-data.ts");
-    assert.deepEqual([0,1,2].map(n=>townSafety("level_1", 3,n,40).total), [48,53,58]);
+    assert.deepEqual([0,1,2,3].map(n=>townSafety("level_1", 3,n,40).total), [48,53,58,63]);
     assert.equal(townSafety("ruined", 3,2,40).total,10);
     assert.equal(townSafety("level_2", 0,1,40).total,5);
     assert.equal(townSafety("level_3", 15,2,40).total,99);

@@ -10,6 +10,7 @@ const LEVEL_LABEL: Record<number, string> = {
   0: "Ruined",
   1: "Level I",
   2: "Level II",
+  3: "Level III",
 };
 
 // Mirrors BuildingNameplate's ruined / leveled colour scheme so the palisade
@@ -18,12 +19,14 @@ const LEVEL_NAME_COLOR: Record<number, string> = {
   0: "#8b4535",
   1: "#d0bc88",
   2: "#c8a84b",
+  3: "#f0d484",
 };
 
 const LEVEL_BADGE_COLOR: Record<number, string> = {
   0: "#5a2820",
   1: "#8aaa78",
   2: "#c8a84b",
+  3: "#f0d484",
 };
 
 interface PalisadeNameplateProps {

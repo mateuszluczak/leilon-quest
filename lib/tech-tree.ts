@@ -1,5 +1,5 @@
 import {
-  BUILDING_BLUEPRINTS, campEffect, palisadeBonus, GUARD_SAFETY_CAP, MARKET_RATES, PALISADE_UPGRADE_COST, PREV_LEVEL,
+  BUILDING_BLUEPRINTS, campEffect, GUARD_SAFETY_CAP, MARKET_RATES, PALISADE_UPGRADES, PREV_LEVEL,
   computeUpgradeCost, computeUpgradeDays, usesHelpers, type Level, type LevelStats,
 } from "./game-data";
 import { recoveryPercent } from "./traits";
@@ -165,9 +165,9 @@ export function techTree({ buildings, city, mapSettings }: CitySnapshot): Branch
   }
   branches.push({
     id: "palisade", name: "Palisade", current: city.palisadeLevel,
-    steps: ["Wooden walls & watchposts", "Reinforced stone bastions"].map((effect, i) => ({
+    steps: PALISADE_UPGRADES.map(({ name, safety, cost }, i) => ({
       requirement: i >= city.palisadeLevel ? guildRequirement("palisade", i + 1, guildTier) : null,
-      tier: i + 1, effects: [effect, `+${palisadeBonus(i + 1)} points to town safety`], cost: { ...PALISADE_UPGRADE_COST[i]!, days: 0 },
+      tier: i + 1, effects: [name, `+${safety} points to town safety`], cost: { ...cost, days: 0 },
     })),
   });
   return branches;

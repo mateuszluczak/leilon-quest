@@ -11,7 +11,7 @@ import {
   NEXT_LEVEL,
   PREV_LEVEL,
   LEVEL_LABEL,
-  PALISADE_UPGRADE_COST,
+  PALISADE_UPGRADES,
   computeUpgradeCost,
   computeUpgradeDays,
   type Level,
@@ -343,7 +343,8 @@ function handlePalisade(action: "upgrade" | "downgrade") {
 
   if (action === "upgrade") {
     const nextLevel = cityRow.palisadeLevel + 1;
-    if (nextLevel > 2) {
+    const cost = PALISADE_UPGRADES[cityRow.palisadeLevel]?.cost;
+    if (!cost) {
       return NextResponse.json(
         { error: "Palisade is already at maximum level" },
         { status: 400 }
@@ -354,7 +355,6 @@ function handlePalisade(action: "upgrade" | "downgrade") {
     const requirement = guildRequirement("palisade", nextLevel, tierOf(guild?.level));
     if (requirement) return NextResponse.json({ error: requirement }, { status: 409 });
 
-    const cost = PALISADE_UPGRADE_COST[cityRow.palisadeLevel]!;
     if (cityRow.gold < cost.gold || cityRow.materials < cost.materials) {
       return NextResponse.json(
         {

@@ -222,8 +222,15 @@ export const GUARD_SAFETY_CAP: Record<Level, number> = {
   ruined: 0, level_1: 80, level_2: 90, level_3: 99,
 };
 
+// Indexed by the current level. Each entry describes the next upgrade.
+export const PALISADE_UPGRADES = [
+  { name: "Wooden walls & watchposts", safety: 5, cost: { gold: 160, materials: 480 } },
+  { name: "Fixed Palisade", safety: 10, cost: { gold: 320, materials: 960 } },
+  { name: "Gates", safety: 15, cost: { gold: 640, materials: 1920 } },
+] as const;
+
 export function palisadeBonus(level: number) {
-  return [0, 5, 10][level] ?? 0;
+  return PALISADE_UPGRADES[level - 1]?.safety ?? 0;
 }
 
 // Half the patrol workload is fixed (gates, docks, perimeter). The rest
@@ -242,12 +249,3 @@ export function townSafety(level: Level, workers: number, palisadeLevel: number,
   const palisade = palisadeBonus(palisadeLevel);
   return { guards, capacity, patrol, palisade, workload, total: Math.min(99, patrol + palisade) };
 }
-
-export const PALISADE_UPGRADE_COST: Record<
-  number,
-  { gold: number; materials: number } | null
-> = {
-  0: { gold: 160, materials: 480 },
-  1: { gold: 320, materials: 960 },
-  2: null,
-};

@@ -1,8 +1,8 @@
 "use client";
 
-import { guildRequirement } from "@/lib/guild";
+import { guildRequirement, numerals } from "@/lib/guild";
 import { Coins, Hammer } from "lucide-react";
-import { palisadeBonus, PALISADE_UPGRADE_COST } from "@/lib/game-data";
+import { palisadeBonus, PALISADE_UPGRADES } from "@/lib/game-data";
 import LocationModal from "./LocationModal";
 
 const P = {
@@ -11,18 +11,11 @@ const P = {
   border: "rgba(139,106,48,0.25)",
 };
 
-const LEVEL_LABEL: Record<number, string> = {
-  0: "Ruined",
-  1: "Level I",
-  2: "Level II",
-};
-
-
-
 const LEVEL_DESCRIPTION: Record<number, string> = {
   0: "The palisade is in ruins — gaps and rotted timbers leave Leilon exposed. Travelers wander in unchallenged.",
-  1: "A sturdy wooden palisade rings the city. Watchposts guard the gates and a moderate threat is held at bay.",
-  2: "Reinforced timber and stone bastions form a formidable defensive line. Few enemies risk an assault on Leilon.",
+  1: "Watchposts overlook the wooden walls. Gaps remain where the old timbers gave way.",
+  2: "Fresh timbers close the gaps in the palisade. Only the roads into Leilon remain open.",
+  3: "Heavy wooden gates guard the roads into Leilon. At dusk, the watch bars them for the night.",
 };
 
 interface PalisadeModalProps {
@@ -34,13 +27,14 @@ interface PalisadeModalProps {
 }
 
 export default function PalisadeModal({ guildTier, level, anchorRect, onClose }: PalisadeModalProps) {
-  const cost = PALISADE_UPGRADE_COST[level];
+  const next = PALISADE_UPGRADES[level];
+  const cost = next?.cost;
   const requirement = cost && guildRequirement("palisade", level + 1, guildTier);
   return (
-    <LocationModal title="Palisade" register="City defences" subtitle={LEVEL_LABEL[level]}
+    <LocationModal title="Palisade" register="City defences" subtitle={level ? `Level ${numerals[level]} · ${PALISADE_UPGRADES[level - 1].name}` : "Ruined"}
       description={LEVEL_DESCRIPTION[level]} anchorRect={anchorRect} onClose={onClose}>
       <p style={{ marginBottom: "12px", color: P.inkFaded }}>
-        Town safety +{palisadeBonus(level)} points{cost && ` · Next level +${palisadeBonus(level + 1)} points`}
+        Town safety +{palisadeBonus(level)} points{next && ` · ${next.name} +${next.safety} points total`}
       </p>
       {cost && (
         <div>

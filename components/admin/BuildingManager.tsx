@@ -1,6 +1,6 @@
 "use client";
 
-import { guildDowngradeBlocked, guildRequirement, tierOf } from "@/lib/guild";
+import { guildDowngradeBlocked, guildRequirement, levels, tierOf } from "@/lib/guild";
 import { dailyCrewTotals } from "@/lib/resources";
 
 import { useEffect, useState } from "react";
@@ -12,7 +12,7 @@ import {
   NEXT_LEVEL,
   PREV_LEVEL,
   LEVEL_LABEL,
-  PALISADE_UPGRADE_COST, palisadeBonus,
+  PALISADE_UPGRADES, palisadeBonus,
   computeUpgradeCost,
   computeUpgradeDays,
   type Level,
@@ -88,11 +88,11 @@ function PalisadeCard({
   onAction: (url: string, body: object) => Promise<void>;
 }) {
   const level = city.palisadeLevel;
-  const upgradeLabel = ["Ruined", "Level 1", "Level 2"][level];
-  const cost = PALISADE_UPGRADE_COST[level];
-  const requirement = level < 2 ? guildRequirement("palisade", level + 1, guildTier) : null;
-  const canUpgrade = !requirement && level < 2 && !!cost && city.gold >= cost.gold && city.materials >= cost.materials;
-  const cantAfford = level < 2 && !!cost && (city.gold < cost.gold || city.materials < cost.materials);
+  const upgradeLabel = level ? `Level ${level} · ${PALISADE_UPGRADES[level - 1].name}` : "Ruined";
+  const next = PALISADE_UPGRADES[level];
+  const cost = next?.cost;
+  const requirement = next ? guildRequirement("palisade", level + 1, guildTier) : null;
+  const cantAfford = !!cost && (city.gold < cost.gold || city.materials < cost.materials);
   const canDowngrade = level > 0;
 
   return (
@@ -100,7 +100,7 @@ function PalisadeCard({
       <div className="mb-3 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <span className="font-bold text-stone-200">Palisade</span>
-          <span className={`rounded px-2 py-0.5 text-xs font-semibold ${level === 0 ? LEVEL_BADGE.ruined : level === 1 ? LEVEL_BADGE.level_1 : LEVEL_BADGE.level_2}`}>
+          <span className={`rounded px-2 py-0.5 text-xs font-semibold ${LEVEL_BADGE[levels[level]]}`}>
             {upgradeLabel}
           </span>
         </div>
@@ -109,11 +109,11 @@ function PalisadeCard({
 
       {requirement && <p className="mb-2 text-xs text-amber-300">{requirement}</p>}
       <div className="flex gap-2">
-        {level < 2 && (
+        {next && (
           <ActionButton
-            label={`Upgrade → Lvl ${level + 1}`}
+            label={`Upgrade → Lvl ${level + 1} · ${next.name}`}
             cost={cost ?? undefined}
-            disabled={!canUpgrade}
+            disabled={!!requirement || cantAfford}
             dimmed={!!requirement || cantAfford}
             onClick={() => onAction("/api/admin/buildings", { buildingId: "palisade", action: "upgrade" })}
           />

@@ -52,6 +52,7 @@ export async function GET() {
   const stats = {
     total:    living.length,
     healthy,
+    exhausted: living.filter(c => c.status === "exhausted").length,
     injured,
     deceased,
     away,
@@ -111,7 +112,7 @@ export async function PATCH(req: NextRequest) {
     if (cityRow.locked === 1) return reject(CITY_LOCKED_MESSAGE, 423);
     const citizen = tx.select().from(citizens).where(eq(citizens.id, citizenId)).get();
     if (!citizen || (!isDm && citizen.draft === 1)) return reject("Citizen not found", 404);
-    if (!canWork(citizen)) return reject("Only healthy, present citizens of working age can be assigned.");
+    if (!canWork(citizen)) return reject("Only present, uninjured citizens of working age can be assigned.");
     if (citizen.buildingId === buildingId) return null;
 
     const allBuildings = tx.select().from(buildings).all();

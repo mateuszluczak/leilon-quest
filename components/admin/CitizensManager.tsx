@@ -42,6 +42,7 @@ interface CitizenRow extends Experience, Pick<Citizen, "traits" | "racialOverrid
 interface CitizenStats {
   total: number;
   healthy: number;
+  exhausted: number;
   injured: number;
   deceased: number;
   working: number;
@@ -57,7 +58,7 @@ interface CitizensManagerProps {
   onAction: (url: string, body: object) => Promise<void>;
 }
 
-type FilterTab = "all" | "living" | "can_work" | "working" | "idle" | "injured" | "notable" | "away" | "other" | "deceased";
+type FilterTab = "all" | "living" | "can_work" | "working" | "idle" | "exhausted" | "injured" | "notable" | "away" | "other" | "deceased";
 
 const FILTER_TABS: { id: FilterTab; label: string }[] = [
   { id: "all",      label: "All" },
@@ -65,6 +66,7 @@ const FILTER_TABS: { id: FilterTab; label: string }[] = [
   { id: "can_work", label: "Can Work" },
   { id: "working",  label: "Working" },
   { id: "idle",     label: "Idle" },
+  { id: "exhausted",  label: "Exhausted" },
   { id: "injured",  label: "Injured" },
   { id: "notable",  label: "Notable" },
   { id: "away",     label: "Away" },
@@ -87,6 +89,7 @@ function matchesFilter(citizen: CitizenRow, tab: FilterTab): boolean {
     case "can_work": return canWork(citizen);
     case "working":  return canWork(citizen) && citizen.buildingId !== null;
     case "idle":     return canWork(citizen) && citizen.buildingId === null;
+    case "exhausted":  return citizen.status === "exhausted";
     case "injured":  return citizen.status === "injured";
     case "notable":  return citizen.role === "notable" && !dead;
     case "away":     return citizen.away === 1 && !dead;
@@ -352,6 +355,7 @@ export default function CitizensManager({ buildings, cityDate: _cityDate, onActi
         <div className="flex flex-wrap gap-2">
           <StatPill label="Living"     value={stats.total}      accent="text-stone-200" />
           <StatPill label="Healthy"    value={stats.healthy}    accent="text-green-400" />
+          <StatPill label="Exhausted"    value={stats.exhausted}    accent="text-amber-400" />
           <StatPill label="Injured"    value={stats.injured}    accent="text-red-400" />
           <StatPill label="Deceased"   value={stats.deceased}   accent="text-stone-500" />
           <StatPill label="Working"  value={stats.working}  accent="text-amber-400" />
@@ -654,12 +658,17 @@ function CitizenRowCard({
               ? "bg-stone-800/60 text-stone-600"
               : citizen.away
               ? "bg-sky-950/60 text-sky-400"
+              : citizen.status === "exhausted"
+              ? "bg-amber-950/60 text-amber-400"
               : citizen.status === "healthy"
               ? "bg-green-950/60 text-green-400"
               : "bg-red-950/60 text-red-400"
           }`}>
-            {isDead ? "Deceased" : citizen.away ? "Away" : citizen.status === "healthy" ? "Healthy" : "Injured"}
+            {isDead ? "Deceased" : citizen.away ? "Away" : citizen.status === "healthy" ? "Healthy" : citizen.status === "exhausted" ? "Exhausted" : "Injured"}
           </span>
+          {!!citizen.away && citizen.status === "exhausted" && (
+            <span className="inline-block rounded-full bg-amber-950/60 px-2 py-0.5 text-xs font-semibold text-amber-400">Exhausted</span>
+          )}
         </div>
 
         {/* Assignment */}
@@ -734,7 +743,7 @@ function CitizenRowCard({
               )}
 
               {/* Mark Injured / Mark Healthy */}
-              {citizen.status === "healthy" && (
+              {(citizen.status === "healthy" || citizen.status === "exhausted") && (
                 <button
                   onClick={() => act({ action: "set_status", status: "injured" })}
                   className="rounded border border-red-900/50 px-2 py-1 text-xs text-red-500 transition hover:border-red-700 hover:text-red-300"
@@ -742,7 +751,7 @@ function CitizenRowCard({
                   Mark Injured
                 </button>
               )}
-              {citizen.status === "injured" && (
+              {(citizen.status === "injured" || citizen.status === "exhausted") && (
                 <button
                   onClick={() => act({ action: "set_status", status: "healthy" })}
                   className="rounded border border-green-900/50 px-2 py-1 text-xs text-green-500 transition hover:border-green-700 hover:text-green-300"
@@ -772,6 +781,13 @@ function CitizenRowCard({
                   <>
                     <div className="fixed inset-0 z-10" onClick={() => setAdvMenuOpen(false)} />
                     <div className="absolute right-0 top-full mt-1 z-20 w-48 rounded-xl border border-stone-700/60 bg-stone-900 shadow-xl overflow-hidden py-1">
+                      {citizen.status === "healthy" && (
+                        <AdvMenuItem
+                          label="Mark Exhausted"
+                          onClick={() => act({ action: "set_status", status: "exhausted" })}
+                          color="text-amber-400"
+                        />
+                      )}
                       <AdvMenuItem
                         label={citizen.draft ? "Publish" : "Move to Drafts"}
                         onClick={() => act({ action: "set_draft", draft: !citizen.draft })}

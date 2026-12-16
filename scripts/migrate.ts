@@ -45,7 +45,8 @@ sqlite.exec(`
     SELECT COUNT(*) FROM citizens
     WHERE citizens.building_id = buildings.id
       AND citizens.role = 'notable'
-      AND citizens.status = 'healthy'
+      AND citizens.status IN ('healthy', 'exhausted')
+      AND citizens.draft = 0
       AND citizens.away = 0
   )
 `);

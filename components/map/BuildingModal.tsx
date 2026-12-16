@@ -14,7 +14,7 @@ import CivicFilter from "@/components/hud/CivicFilter";
 import CitizenProfileViewer from "@/components/hud/CitizenProfileViewer";
 import CivicHeader from "@/components/hud/CivicHeader";
 import { useIsMobile } from "@/lib/useMediaQuery";
-import type { BuildingWithNpcs } from "@/lib/types";
+import type { BuildingWithNpcs, CitySnapshot } from "@/lib/types";
 import type { TownRecord } from "@/lib/schema";
 import { BUILDING_BLUEPRINTS, buildingStatusLabel, isBuildingClosed, campEffect, townSafety, countsNotableOutput, usesHelpers, MARKET_RATES, NEXT_LEVEL, builderDiscount, computeUpgradeCost, computeUpgradeDays, type Level } from "@/lib/game-data";
 import { formatHarptosDate } from "@/lib/harptos";
@@ -87,7 +87,7 @@ interface BuildingModalProps {
   lastPatrol: number | null;
   palisadeLevel: number;
   building: BuildingWithNpcs;
-  population?: { healthy: number; injured: number };
+  population?: CitySnapshot["population"];
   buildersCount?: number;
   freeWorkers?: number;
   cityDate?: string;
@@ -617,7 +617,7 @@ function TemplePanel({
   locked = false,
 }: {
   building: BuildingWithNpcs;
-  population?: { healthy: number; injured: number };
+  population?: CitySnapshot["population"];
   buildersCount?: number;
   freeWorkers?: number;
   cityDate?: string;
@@ -1232,13 +1232,13 @@ function Infirmary({
   population,
   buildingLevel = "ruined",
 }: {
-  population?: { healthy: number; injured: number };
+  population?: CitySnapshot["population"];
   buildingLevel?: string;
 }) {
   if (!population) {
     return <p style={{ fontSize: "13px", fontStyle: "italic", color: P.inkFaded }}>Population data unavailable.</p>;
   }
-  const total = population.healthy + population.injured;
+  const total = population.healthy + population.injured + population.exhausted;
   const healPct = recoveryPercent(buildingLevel);
   const deathPct = 100 - healPct;
 
@@ -1249,6 +1249,7 @@ function Infirmary({
       </p>
       <div style={{ display: "flex", gap: "10px", marginBottom: "12px" }}>
         <PopStat label="Healthy" value={population.healthy} color="#3a6a3a" />
+        {population.exhausted > 0 && <PopStat label="Exhausted" value={population.exhausted} color="#805519" />}
         <PopStat label="Injured" value={population.injured} color="#8b3020" />
         <PopStat label="Total"   value={total}              color={P.ink}   />
       </div>

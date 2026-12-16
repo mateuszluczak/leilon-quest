@@ -300,7 +300,7 @@ body {
 .population-work li,.population-ages { display:flex; align-items:center; gap:8px; }
 .population-work li i { width:9px; height:9px; border-radius:50%; }
 .population-work b { margin-left:auto; }
-.population-ages { border-top:1px solid var(--civic-border); padding-top:8px; justify-content:space-between; flex-wrap:wrap; }
+.population-ages { justify-content:space-between; flex-wrap:wrap; }
 .population-ages b { margin-left:4px; }
 @media(max-width:767px) {
   .population-columns { grid-template-columns:1fr; gap:18px; }
@@ -347,7 +347,6 @@ body {
 .economy-error { font-size:13px; padding:12px; border:1px solid #993c2b55; margin-bottom:16px; color:#993c2b; }
 .economy-error button { text-decoration:underline; margin-left:6px; }
 @media(max-width:767px) {
- .economy-body { padding:16px; }
  .economy-resources { grid-template-columns:1fr; gap:8px; }
  .economy-resource { padding:12px 14px; }
  .economy-stock { font-size:25px; justify-content:space-between; }

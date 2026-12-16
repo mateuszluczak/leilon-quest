@@ -64,7 +64,7 @@ export function campaignServer() {
     annotations: read,
     inputSchema: z.strictObject({
       query: z.string().trim().max(120).default(""),
-      status: z.enum(["living", "healthy", "injured", "dead", "all"]).default("all"),
+      status: z.enum(["living", "healthy", "exhausted", "injured", "dead", "all"]).default("all"),
       draft: z.boolean().optional(), away: z.boolean().optional(), ...page,
     }),
   }, ({ query, status, draft, away, offset, limit }) => result(() => {

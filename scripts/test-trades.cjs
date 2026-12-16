@@ -9,7 +9,7 @@ const ts = require('typescript');
 const originalLoad = Module._load;
 let database, dm = true, events = 0;
 Module._load = function (id, parent, main) {
-  if (id === './PopulationLedger.module.css') return { distribution: 'distribution' };
+  if (id === './PopulationLedger.module.css') return { distribution: 'distribution', histogram: 'histogram' };
   if (id === '@/lib/auth') return { isDmAuthenticated: async () => dm, isPlayerAuthenticated: async () => true };
   if (id === '@/lib/db' || (id === './db' && parent.filename === path.join(root,'lib/lock.ts'))) return { db: database };
   if (id === '@/lib/sseClient') return { usePortraitUrl: () => null, useCityUpdate: () => {} };
@@ -146,6 +146,49 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
   const beforeInvalidRace = snapshot();
   await expectStatus(await editRace('invalid'), 400);
   assert.deepEqual(snapshot(), beforeInvalidRace);
+
+  reset();
+  test('exhaustion scales individual output after training, preserving wages and other workers', () => {
+    const state = snapshot();
+    const fish = {...state.buildings.find(b => b.id === 'fishery'), foodPerWorker:20, foodPerDay:0};
+    const worker = state.citizens.find(c => c.id === 1);
+    const notable = state.citizens.find(c => c.id === 4);
+    const tired = c => ({...c, status:'exhausted'});
+    const rates = crew => calculateDailyRates(withWorkforce([fish], crew, true),0,0,0,-20,50,0);
+    const full = rates([worker]);
+    assert(full.food > 0);
+    assert.equal(rates([tired(worker)]).food, full.food / 4);
+    assert.equal(rates([tired(worker)]).wages, full.wages);
+    assert.equal(rates([tired(notable)]).food, rates([notable]).food / 4);
+    assert.equal(rates([tired(worker), notable]).foodFromWorkers, full.foodFromWorkers / 4 + rates([notable]).foodFromWorkers);
+  });
+  {
+    const exhaust = id => citizenRoute.PATCH(request('/api/admin/citizens/'+id, {
+      action:'set_status', status:'exhausted'
+    }), {params:Promise.resolve({id:String(id)})});
+    const resident = () => snapshot().citizens.find(c => c.id === 1);
+    dm = false;
+    await expectStatus(await exhaust(1),401);
+    dm = true;
+    await expectStatus(await exhaust(6),409);
+    await expectStatus(await exhaust(1),200);
+    assert.equal(resident().buildingId,'fishery');
+    assert.equal(snapshot().buildings.find(b => b.id === 'fishery').workers,1);
+    dm = false;
+    const listed = await (await workplaceRoute.GET()).json();
+    assert.equal(listed.stats.exhausted,1);
+    assert.equal(listed.citizens.find(c => c.id === 1).status,'exhausted');
+    dm = true;
+    await expectStatus(await advance('1492-01-03'),200);
+    assert.equal(resident().status,'exhausted');
+    await expectStatus(await workplaceRoute.PATCH(request('/api/citizens',{citizenId:1,buildingId:null})),200);
+    assert.equal(simulateTime(snapshot(),'1492-01-03').citizens.find(c => c.id === 1).status,'exhausted');
+    const preview = await timeRoute.GET(new NextRequest('http://localhost/api/admin/time?newDate=1492-01-04'));
+    assert.deepEqual((await preview.json()).rested, ['Test 1']);
+    assert.equal(resident().status,'exhausted');
+    await expectStatus(await timeRoute.POST(request('/api/admin/time',{newDate:'1492-01-04',firstDayProduction:0})),200);
+    assert.equal(resident().status,'healthy');
+  }
 
   // The game view respects the city lock even with an active DM session.
   reset();
@@ -385,6 +428,7 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
       assert(output.includes('<h3>Memories</h3>'));
       assert(!output.includes('Trades &amp; experience'));assert(!output.includes('Trade proficiency radar'));assert(!output.includes('days of experience'));
     }
+    assert.match(render({status:'exhausted'}), /Exhausted.*25% of normal/);
     for(const changes of [{age:14},{age:64},{race:'elf',age:200}]) assert(render(changes).includes('Trades &amp; experience'));
   });
   const notable=snapshot().citizens.find(c=>c.id===4);
@@ -463,6 +507,23 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
     assert.deepEqual(bars.filter((_,i) => i % 2).map(width => Math.round(width * p.total / 100)), [7,1,1,1,7,1]);
     const empty = buildEconomySnapshot({...state,citizens:[]}).population;
     assert.doesNotMatch(render(empty),/NaN|Infinity|<circle/);
+  });
+  test("age histogram keeps empty decades, groups long-lived residents and hides concealed ages", () => {
+    const state = snapshot();
+    const people = [0,9,10,89,90,320,27,42,57].map((age,i) => ({
+      ...state.citizens[0], age, id:i+1, away:+(i===1), concealed:+(i===6),
+      draft:+(i===7), status:i===8 ? "dead" : "healthy",
+    }));
+    const census = citizens => buildEconomySnapshot({...state,citizens}).population;
+    const p = census(people);
+    assert.deepEqual(p.ageBands.map(b=>b.count),[2,1,0,0,0,0,0,0,1,2]);
+    assert.equal(p.total,7);
+    const Ledger = require("../components/hud/PopulationLedger.tsx").default;
+    const render = population => renderToStaticMarkup(React.createElement(Ledger,{population}));
+    assert.match(render(p),/Residents by age in years/);
+    assert.match(render(p),/90\+/);
+    assert.match(render(p),/Age unrevealed · 1/);
+    assert.doesNotMatch(render(census([people[6]])),/NaN|Infinity|class="histogram"/);
   });
   test("age takes precedence over a notable location and absences in the workforce chart", () => {
     const state = snapshot();

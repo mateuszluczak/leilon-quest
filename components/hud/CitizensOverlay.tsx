@@ -19,6 +19,7 @@ import { citizenRoleLabel } from "@/lib/trades";
 interface CitizenStats {
   total: number;
   healthy: number;
+  exhausted: number;
   injured: number;
   deceased: number;
   away: number;
@@ -45,6 +46,7 @@ const FILTERS: { key: FilterKey; label: string }[] = [
   { key: "children", label: "Children" },
   { key: "elders", label: "Elders" },
   { key: "healthy", label: "Healthy" },
+  { key: "exhausted", label: "Exhausted" },
   { key: "injured", label: "Injured" },
   { key: "away", label: "Away" },
   { key: "deceased", label: "Deceased" },
@@ -58,6 +60,7 @@ function applyFilter(citizens: CitizenWithDetails[], filter: FilterKey): Citizen
     case "children": return citizens.filter((c) => citizenTypeLabel(c) === "Child" && c.status !== "dead");
     case "elders":   return citizens.filter((c) => citizenTypeLabel(c) === "Elder" && c.status !== "dead");
     case "healthy":  return citizens.filter((c) => c.status === "healthy");
+    case "exhausted":  return citizens.filter((c) => c.status === "exhausted");
     case "injured":  return citizens.filter((c) => c.status === "injured");
     case "away":     return citizens.filter((c) => c.away === 1 && c.status !== "dead");
     case "deceased": return citizens.filter((c) => c.status === "dead");
@@ -84,7 +87,7 @@ function sortCitizens(citizens: CitizenWithDetails[], key: SortKey, dir: SortDir
         break;
       }
       case "status": {
-        const order: Record<string, number> = { healthy: 0, injured: 1, dead: 2 };
+        const order: Record<string, number> = { healthy: 0, exhausted: 1, injured: 2, dead: 3 };
         cmp = (order[a.status] ?? 0) - (order[b.status] ?? 0);
         break;
       }
@@ -103,7 +106,7 @@ const INK_MUTED  = "#6b5035";
 const GOLD       = "#8b6a20";
 const BORDER     = "rgba(139,106,48,0.25)";
 
-const COLS = "minmax(0, 1fr) minmax(0, clamp(150px, 22%, 220px)) 80px minmax(0, 160px) 28px";
+const COLS = "minmax(0, 1fr) minmax(0, clamp(150px, 22%, 220px)) 90px minmax(0, 160px) 28px";
 
 /* ─── Sub-components ─────────────────────────────────────────────── */
 

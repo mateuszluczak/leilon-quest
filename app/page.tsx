@@ -8,7 +8,7 @@ import { db } from "@/lib/db";
 import { buildings, city, population, quests } from "@/lib/schema";
 import type { CitySnapshot } from "@/lib/types";
 import { calculateDailyRates, cityConditions } from "@/lib/resources";
-import { canWork } from "@/lib/names";
+import { canWork, hasWorkingHealth } from "@/lib/names";
 import { isDmAuthenticated, isPlayerAuthenticated } from "@/lib/auth";
 import CityView from "@/components/map/CityView";
 
@@ -67,7 +67,7 @@ export default async function PlayerPage() {
     healthy = allLivingCitizens.filter((c) => c.status === "healthy").length;
     injured = allLivingCitizens.filter((c) => c.status === "injured").length;
     totalPop = allLivingCitizens.length;
-    notableCount = allLivingCitizens.filter((c) => c.role === "notable" && c.status === "healthy").length;
+    notableCount = allLivingCitizens.filter((c) => c.role === "notable" && hasWorkingHealth(c.status)).length;
   } else {
     const pop = db.select().from(population).where(eq(population.id, 1)).get();
     healthy = pop?.healthy ?? 0;
@@ -89,7 +89,7 @@ export default async function PlayerPage() {
   const initial: CitySnapshot = {
     city: { ...cityRow, population: totalPop },
     buildings: buildingsWithNpcs,
-    population: { healthy, injured },
+    population: { healthy, injured, exhausted: allLivingCitizens.filter(c => c.status === "exhausted").length },
     dailyRates: (() => {
       const base = calculateDailyRates(activeBuildings, totalPop, notableCount, injured, effectiveMorale, 100, residents.length ? foodBudget(residents, activeBuildings).total : undefined, cityRow.materials);
       return { ...base, working: assignedWorkers, freePopulation: Math.max(0, workable - assignedWorkers) };

@@ -1,6 +1,7 @@
-import { RACES, recoveryPercent } from "@/lib/traits";
+import { isDmAuthenticated } from "@/lib/auth";
+import { isWorker, RACES, recoveryPercent } from "@/lib/traits";
 import { NextRequest, NextResponse } from "next/server";
-import { and, eq, isNotNull, or } from "drizzle-orm";
+import { eq, isNotNull, or } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { buildings, citizens, citizenParents, citizenSiblings, city, townRecords } from "@/lib/schema";
 import { BUILDING_BLUEPRINTS, type Level } from "@/lib/game-data";
@@ -16,21 +17,10 @@ function buildingUnderConstruction() {
   return db.select().from(buildings).where(isNotNull(buildings.upgradeEndDate)).get() ?? null;
 }
 
-// Re-counts healthy, non-away workers for a building and syncs buildings.workers / notableWorkers
 function syncWorkers(buildingId: string) {
-  const assigned = db
-    .select()
-    .from(citizens)
-    .where(
-      and(
-        eq(citizens.buildingId, buildingId),
-        eq(citizens.status, "healthy"),
-        eq(citizens.away, 0)
-      )
-    )
-    .all();
-  const count         = assigned.filter(canWork).length;
-  const notableCount  = assigned.filter((c) => c.role === "notable" && c.draft !== 1).length;
+  const assigned = db.select().from(citizens).where(eq(citizens.buildingId, buildingId)).all().filter(isWorker);
+  const count = assigned.filter(canWork).length;
+  const notableCount = assigned.length - count;
   db.update(buildings).set({ workers: count, notableWorkers: notableCount }).where(eq(buildings.id, buildingId)).run();
 }
 
@@ -153,9 +143,13 @@ export async function PATCH(
 
   // ── set_status ────────────────────────────────────────────────
   if (body.action === "set_status") {
-    const newStatus = body.status as "healthy" | "injured";
-    if (newStatus !== "healthy" && newStatus !== "injured") {
-      return NextResponse.json({ error: "status must be healthy or injured" }, { status: 400 });
+    if (!await isDmAuthenticated()) return NextResponse.json({ error: "Unauthorised" }, { status: 401 });
+    const newStatus = body.status;
+    if (newStatus !== "healthy" && newStatus !== "injured" && newStatus !== "exhausted") {
+      return NextResponse.json({ error: "Unknown health status." }, { status: 400 });
+    }
+    if (citizen.status === "injured" && newStatus === "exhausted") {
+      return NextResponse.json({ error: "Resolve the injury before marking this citizen exhausted." }, { status: 409 });
     }
     const oldBuildingId = citizen.buildingId;
     // Injured citizens can't work — unassign them

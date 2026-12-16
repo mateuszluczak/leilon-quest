@@ -1,13 +1,15 @@
 import { and, eq, ne } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { citizens, city, population, townRecords } from "./schema";
+import { hasWorkingHealth } from "./names";
 import { emitCityUpdate } from "@/lib/sse";
 
 export function syncPopulation(conn: Pick<typeof db, "select" | "insert" | "update"> = db) {
   const alive = conn.select({ status: citizens.status }).from(citizens)
     .where(and(ne(citizens.status, "dead"), eq(citizens.draft, 0))).all();
   const counts = {
-    healthy: alive.filter(c => c.status === "healthy").length,
+    // The legacy two-bucket census groups exhausted residents with the uninjured.
+    healthy: alive.filter(c => hasWorkingHealth(c.status)).length,
     injured: alive.filter(c => c.status === "injured").length,
   };
   conn.insert(population).values({ id: 1, ...counts })

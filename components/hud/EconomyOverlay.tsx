@@ -13,7 +13,7 @@ import CivicFilter from "./CivicFilter";
 import CivicModal from "./CivicModal";
 import CitizenProfile from "./CitizenProfile";
 
-const SECTIONS = ["Overview", "Population", "Buildings", "History"] as const;
+const SECTIONS = ["Overview", "Population", "Workplaces", "History"] as const;
 const RESOURCES = ["gold", "materials", "food"] as const;
 const ICONS = { gold: Coins, materials: Hammer, food: Wheat };
 const number = (value: number) => value.toLocaleString("en-US", { maximumFractionDigits: 2 });
@@ -55,13 +55,13 @@ export default function EconomyOverlay({ onClose }: { onClose: () => void }) {
   const vacancies = data?.buildings.reduce((n, b) => n + b.vacancies, 0) ?? 0;
 
   return <>
-    <CivicModal navigation title="Economy" register="Treasury & industry" subtitle={null} onClose={onClose}>
+    <CivicModal navigation title="Economy" register="Treasury & industry" subtitle="Leilon’s Resources & Workforce" onClose={onClose}>
       <div className={styles.toolbar}>
         <div className={`${styles.filters} economy-sections`} role="group" aria-label="Economy sections">
           {SECTIONS.map(name => <CivicFilter key={name} active={section === name} onClick={() => setSection(name)}>{name}</CivicFilter>)}
         </div>
       </div>
-      <div className="economy-body" key={section}>
+      <div className="economy-body" key={section} style={{ flexGrow: isMobile ? 1 : undefined }}>
         {error && <p role="alert" className="economy-error">Could not refresh the ledger. {data && "Showing the last loaded figures."} <button type="button" onClick={() => void load()}>Try again</button></p>}
         {!data && !error && <p role="status">Loading production and staffing…</p>}
         {data && <>
@@ -102,7 +102,7 @@ export default function EconomyOverlay({ onClose }: { onClose: () => void }) {
             </section>
           </>}
           {section === "Population" && <PopulationLedger population={data.population} />}
-          {section === "Buildings" && <>
+          {section === "Workplaces" && <>
             <div className="economy-section-heading"><h3>Buildings & workplaces</h3><span>{data.buildings.length} in the ledger</span></div>
             <div className="economy-toolbar"><div className="economy-filters">{(["All", "Production", "Support", "Needs attention"] as Filter[]).map((value) => <CivicFilter key={value} active={filter === value} onClick={() => setFilter(value)}>{value}</CivicFilter>)}</div><label className="economy-search"><Search size={14} /><input aria-label="Search buildings" placeholder="Find a building…" value={query} onChange={(e) => setQuery(e.target.value)} /></label></div>
             <p className="economy-note">Daily figures include morale. Gold is after wages; food here is before residents’ consumption. Staffing counts regular workers; notables contribute separately.</p>
@@ -138,7 +138,7 @@ function BuildingRow({ building: b, expanded, enabled, onToggle, onCitizen }: { 
   </article>;
 }
 function Worker({ worker: w, onCitizen }: { worker: EconomyWorker; onCitizen: (id: number) => void }) {
-  return <div className="economy-worker"><div>{w.id !== null ? <button type="button" onClick={() => onCitizen(w.id!)}>{w.name}</button> : <span>{w.name}</span>}{w.traits.length > 0 && <small>{w.traits.join(" · ")}</small>}{w.strongerTrade && <small>Stronger training: {w.strongerTrade}</small>}</div><span className={!w.working ? "economy-negative" : ""}>{!w.working ? w.reason : w.notable ? "Notable · no wages" : `${w.level ?? "Worker"}${w.proficiency !== null ? ` · ${w.proficiency}%` : ""}`}</span></div>;
+  return <div className="economy-worker"><div>{w.id !== null ? <button type="button" onClick={() => onCitizen(w.id!)}>{w.name}</button> : <span>{w.name}</span>}{w.exhausted && <small className="economy-negative">Exhausted · 25% output</small>}{w.traits.length > 0 && <small>{w.traits.join(" · ")}</small>}{w.strongerTrade && <small>Stronger training: {w.strongerTrade}</small>}</div><span className={!w.working ? "economy-negative" : ""}>{!w.working ? w.reason : w.notable ? "Notable · no wages" : `${w.level ?? "Worker"}${w.proficiency !== null ? ` · ${w.proficiency}%` : ""}`}</span></div>;
 }
 function LedgerLine({ label, values, total }: { label: string; values: Record<Resource, number>; total?: boolean }) {
   return <div className={`economy-ledger-line ${total ? "is-total" : ""}`}><span>{label}</span>{RESOURCES.map((r) => <span key={r} className={values[r] < 0 ? "economy-negative" : ""}><small>{r}</small>{signed(values[r])}</span>)}</div>;

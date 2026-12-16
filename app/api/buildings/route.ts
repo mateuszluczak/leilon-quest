@@ -58,7 +58,7 @@ export async function PATCH(req: NextRequest) {
     } else if (target > assigned.length) {
       const needed = target - assigned.length;
       const freeCitizens = db.select().from(citizens)
-        .where(and(eq(citizens.status, "healthy"), eq(citizens.role, "citizen"), isNull(citizens.buildingId)))
+        .where(and(eq(citizens.role, "citizen"), isNull(citizens.buildingId)))
         .all()
         .filter(canWork)
         .slice(0, needed);

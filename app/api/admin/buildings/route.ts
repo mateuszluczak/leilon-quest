@@ -51,7 +51,7 @@ export async function PATCH(req: NextRequest) {
     const stats = blueprint[building.level as Level];
     const target = Math.max(0, Math.min(stats.workersMax, body.workers ?? 0));
 
-    // Current healthy citizen-workers assigned to this building
+    // Current workers assigned to this building
     const assigned = db.select().from(citizens)
       .where(eq(citizens.buildingId, buildingId))
       .all().filter(canWork);
@@ -76,7 +76,7 @@ export async function PATCH(req: NextRequest) {
       // Auto-assign free workable citizens to fill the gap
       const needed = target - assigned.length;
       const freeCitizens = db.select().from(citizens)
-        .where(and(eq(citizens.status, "healthy"), eq(citizens.role, "citizen"), isNull(citizens.buildingId)))
+        .where(and(eq(citizens.role, "citizen"), isNull(citizens.buildingId)))
         .all()
         .filter(canWork)
         .slice(0, needed);

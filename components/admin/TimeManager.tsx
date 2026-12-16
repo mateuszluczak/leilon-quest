@@ -45,7 +45,7 @@ export default function TimeManager({ city, buildings, hiddenBuildings = [], eff
   const firstDayProduction = override.date === city.currentDate ? override.percent : 100;
   const [previewVersion, setPreviewVersion] = useState(0);
   useCityUpdate(() => setPreviewVersion((version) => version + 1));
-  const [loadedPreview, setLoadedPreview] = useState<{ firstDayProduction: number; newDate: string; days: number; gold: number; materials: number; food: number; rates: DailyRates; foodShortage: number; debtDays: number; accidents: { date: string; name: string }[]; source: string; version: number } | null>(null);
+  const [loadedPreview, setLoadedPreview] = useState<{ firstDayProduction: number; newDate: string; days: number; gold: number; materials: number; food: number; rates: DailyRates; foodShortage: number; debtDays: number; rested: string[]; accidents: { date: string; name: string }[]; source: string; version: number } | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const source = JSON.stringify([city, buildings]);
   useEffect(() => {
@@ -188,6 +188,9 @@ export default function TimeManager({ city, buildings, hiddenBuildings = [], eff
             </p>
             {preview.foodShortage > 0 && <p className="text-sm text-red-300">Food shortfall on the last day · {formatAmount(preview.foodShortage)} food · −20 morale next day</p>}
             {preview.debtDays > 0 && <p className="text-sm text-red-300">Days in debt · {preview.debtDays} · −{formatAmount(debtPenalty(city.gold + preview.gold, preview.debtDays))} morale</p>}
+            {preview.rested.length > 0 && (
+              <p className="text-sm text-emerald-300">{preview.rested.join(", ")} will recover from exhaustion after a day of rest.</p>
+            )}
             {preview.accidents.map((accident, index) => (
               <p key={index} className="text-sm text-red-300">
                 {formatHarptosDate(accident.date)} · {accident.name} will be injured at work and leave their post.

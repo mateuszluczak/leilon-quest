@@ -1,4 +1,4 @@
-import { canWork, citizenTypeLabel, type Race } from "./names";
+import { canWork, hasWorkingHealth, citizenTypeLabel, type Race } from "./names";
 import type { Building, Citizen } from "./schema";
 
 export const DISCOVERY_DAYS = [3, 7, 14] as const;
@@ -80,7 +80,7 @@ export function decayInterval(c: Origin & Holder) {
 }
 
 export function isWorker(c: Citizen) {
-  return canWork(c) || (c.role === "notable" && c.status === "healthy" && !c.away && !c.draft);
+  return canWork(c) || (c.role === "notable" && hasWorkingHealth(c.status) && !c.away && !c.draft);
 }
 
 export function colleagues(c: Citizen, crew: Citizen[], id: TraitId) {

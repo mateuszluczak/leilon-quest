@@ -42,9 +42,11 @@ export default function PopulationLedger({ population }: { population: EconomySn
               ))}</ul>
             </div>
             <p className="economy-note">Working includes {workingNotables} notable {workingNotables === 1 ? "citizen" : "citizens"} on duty.</p>
+            <h4 className={styles.ageTitle}>Residents by age</h4>
             <div className="population-ages">
               <span>Children <b>{children}</b></span><span>Adults <b>{adults}</b></span><span>Elders <b>{elders}</b></span>
             </div>
+            <AgeHistogram bands={population.ageBands} total={total} />
           </section>
           <section>
             <h4>Residents by race</h4>
@@ -69,5 +71,26 @@ function Distribution({ entries, total }: { entries: [string, number][]; total: 
         <b>{count}</b><small>{(100 * count / total).toLocaleString("en", { maximumFractionDigits: 1 })}%</small>
       </li>
     ))}</ul>
+  );
+}
+
+function AgeHistogram({ bands, total }: { bands: EconomySnapshot["population"]["ageBands"]; total: number }) {
+  const peak = Math.max(...bands.map(band => band.count));
+  const unknown = total - bands.reduce((sum, band) => sum + band.count, 0);
+  return (
+    <>
+      {peak > 0 && <ul className={styles.histogram} aria-label="Residents by age in years">
+        {bands.map(({ label, count }) => (
+          <li key={label}>
+            <span className={styles.column}>
+              <b>{count}</b>
+              <i aria-hidden style={{ height: `${100 * count / peak}%` }} />
+            </span>
+            <span>{label}</span>
+          </li>
+        ))}
+      </ul>}
+      {unknown > 0 && <p className="economy-note">Age unrevealed · {unknown}</p>}
+    </>
   );
 }

@@ -347,10 +347,14 @@ function elderAge(race: string): number {
 
 // ── canWork helper (shared across client & server) ────────────────
 
+export function hasWorkingHealth(status: string) {
+  return status === "healthy" || status === "exhausted";
+}
+
 export function canWork(citizen: { status: string; age: number; role: string; race: string; away?: number; draft?: number }): boolean {
   return (
     citizen.role === "citizen" &&
-    citizen.status === "healthy" &&
+    hasWorkingHealth(citizen.status) &&
     !citizen.away &&
     citizen.draft !== 1 &&
     citizen.age >= 14 &&

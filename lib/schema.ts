@@ -100,7 +100,7 @@ export const citizens = sqliteTable("citizens", {
   race: text("race").notNull().default("human"),    // human | dwarf | half-elf | halfling | tiefling
   gender: text("gender").notNull().default("male"), // male | female
   age: integer("age").notNull().default(30),
-  status: text("status").notNull().default("healthy"), // healthy | injured | dead
+  status: text("status").notNull().default("healthy"), // healthy | exhausted | injured | dead
   role: text("role").notNull().default("citizen"),     // citizen | homemaker | notable
   buildingId: text("building_id"),                     // current workplace assignment
   spouseId: integer("spouse_id"),                       // self-reference FK (SQLite doesn't enforce)

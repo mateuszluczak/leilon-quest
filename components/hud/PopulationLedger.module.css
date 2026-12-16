@@ -18,8 +18,42 @@
   min-width: 0;
 }
 
+.ageTitle,
 .distribution + h4 {
   border-top: 1px solid var(--civic-border);
   margin-top: 14px;
   padding-top: 14px;
+}
+
+.histogram {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  margin-top: 12px;
+  color: var(--civic-muted);
+  font-size: clamp(11px, 3vw, 13px);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  height: 108px;
+  padding: 22px 2px 0;
+  border-bottom: 1px solid var(--civic-border-strong);
+  margin-bottom: 4px;
+}
+
+.column b {
+  flex: none;
+  color: var(--civic-ink);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.column i {
+  flex: none;
+  background: #94702e;
+  border-radius: 2px 2px 0 0;
 }

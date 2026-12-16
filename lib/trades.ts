@@ -70,6 +70,7 @@ export function withWorkforce<T extends Building>(buildings: T[], citizens: Resi
       const bonus = efficiencyBonus(c, crew, building.id, occupancy, (level?.days ?? 0) >= 15);
       let output = (level?.efficiency ?? 1) * (1 + bonus / 100);
       if (ancestry(c) === "halfling" && date && luckyDay(c.id, date) && ["fishery", "lumberyard", "pinchwit_farm", "smithy"].includes(building.id)) output *= 2;
+      if (c.status === "exhausted") output *= 0.25;
       if (hasTrait(c, "stubborn")) stubbornOutput += output;
       else if (ancestry(c) === "tiefling") resilientOutput += output;
       if (notable) effectiveNotables += output;

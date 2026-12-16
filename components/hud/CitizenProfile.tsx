@@ -61,6 +61,9 @@ export default function CitizenProfile({ citizen, assignment, onRefresh, profess
           {citizen.dailyWage > 0 && <span><Coins size={14} aria-hidden />{citizen.dailyWage} gold / day</span>}
         </div>}
       </div>
+      {citizen.status === "exhausted" && <section className="citizen-profile-section">
+        <p>Exhaustion reduces output to 25% of normal. Leave this citizen unassigned for one full day to recover.</p>
+      </section>}
       {work.error && !work.editingId && <p role="alert" className="citizen-profile-section">{work.error}</p>}
       {work.notice && <p role="status" className="sr-only">{work.notice}</p>}
       {!concealed && citizen.description && <section className="citizen-profile-section"><p>{citizen.description}</p></section>}

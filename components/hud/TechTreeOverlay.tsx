@@ -48,7 +48,7 @@ export default function TechTreeOverlay({ snapshot, onClose }: { snapshot: CityS
   const visible = matches.filter(filters[filter]);
 
   return <CivicModal navigation register="City planning" title={GUILD_NAME} onClose={onClose}
-    subtitle="Select a level to see its cost and requirements.">
+    subtitle="Leilon’s Buildings & Upgrades">
     <CivicFilters<Filter> subject="buildings" active={filter} onSelect={setFilter}
       options={(Object.keys(filters) as Filter[]).map(key => ({ key, label: key, count: matches.filter(filters[key]).length }))}
       search={search} onSearch={setSearch} placeholder="Search buildings, unlocks or resources…" />

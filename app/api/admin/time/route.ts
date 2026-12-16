@@ -35,7 +35,7 @@ export async function GET(req: NextRequest) {
     city: cityRow, buildings: db.select().from(buildings).all(), citizens: roster(),
     fallbackPopulation: db.select().from(population).where(eq(population.id, 1)).get(),
   }, newDate, firstDayProduction);
-  return NextResponse.json({ newDate, firstDayProduction, days: preview.days, gold: preview.gold, materials: preview.materials, food: preview.food, rates: preview.rates, foodShortage: preview.city.foodShortage, debtDays: preview.city.debtDays, accidents: preview.accidents });
+  return NextResponse.json({ newDate, firstDayProduction, days: preview.days, gold: preview.gold, materials: preview.materials, food: preview.food, rates: preview.rates, foodShortage: preview.city.foodShortage, debtDays: preview.city.debtDays, rested: preview.rested, accidents: preview.accidents });
 }
 
 export async function POST(req: NextRequest) {

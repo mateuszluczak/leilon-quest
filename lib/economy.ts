@@ -2,7 +2,7 @@ import { foodBudget, isWorker, TRAITS } from "./traits";
 import type { Building, Citizen, City } from "./schema";
 import { BUILDING_BLUEPRINTS, builderDiscount, isBuildingClosed, townSafety, type Level } from "./game-data";
 import { calculateDailyRates, cityConditions, type DailyRates } from "./resources";
-import { canWork, citizenTypeLabel } from "./names";
+import { canWork, hasWorkingHealth, citizenTypeLabel } from "./names";
 import { tradeForBuilding, tradeLevel, withWorkforce } from "./trades";
 
 export type Resource = "gold" | "materials" | "food";
@@ -11,6 +11,7 @@ export type EconomyWorker = {
   name: string;
   notable: boolean;
   working: boolean;
+  exhausted: boolean;
   reason: string | null;
   level: string | null;
   proficiency: number | null;
@@ -63,12 +64,17 @@ function populationSummary(living: Citizen[], active: Building[], total: number,
   const jobs = { working: 0, available: 0, paused: 0, injured: 0, away: 0, other: 0 };
   const races = new Map<string, number>();
   const genders = { female: 0, male: 0, unrevealed: 0, unknown: 0 };
+  const ageBands = Array.from({ length: 10 }, (_, i) => ({
+    label: i === 9 ? "90+" : `${i * 10}–${i * 10 + 9}`,
+    count: 0,
+  }));
   let children = 0, elders = 0, workingNotables = 0;
   for (const c of living) {
     const race = c.concealed ? "unrevealed" : c.race.trim().toLowerCase() || "unknown";
     races.set(race, (races.get(race) ?? 0) + 1);
     const gender = c.gender.trim().toLowerCase();
     genders[c.concealed ? "unrevealed" : gender === "female" || gender === "male" ? gender : "unknown"]++;
+    if (!c.concealed && c.age >= 0) ageBands[Math.min(Math.floor(c.age / 10), ageBands.length - 1)].count++;
     const age = citizenTypeLabel({ ...c, role: "citizen" });
     if (age === "Child") children++;
     if (age === "Elder") elders++;
@@ -86,7 +92,7 @@ function populationSummary(living: Citizen[], active: Building[], total: number,
     else jobs.other++;
   }
   return {
-    total, present, genders, jobs, workingNotables, children, elders, adults: living.length - children - elders,
+    total, present, genders, ageBands, jobs, workingNotables, children, elders, adults: living.length - children - elders,
     races: Array.from(races, ([race, count]) => ({ race, count }))
       .sort((a, b) => b.count - a.count || a.race.localeCompare(b.race)),
   };
@@ -111,7 +117,7 @@ export function buildEconomySnapshot(input: {
   const present = total - population.filter((c) => c.away === 1).length;
   const { effectiveMorale: morale } = cityConditions(city, active, present, deceased, injured);
   const food = foodBudget(citizens, active);
-  const notables = population.filter(c => c.role === "notable" && c.status === "healthy").length;
+  const notables = population.filter(c => c.role === "notable" && hasWorkingHealth(c.status)).length;
   const forecastDay = (materials: number) => calculateDailyRates(
     active, total, notables, injured, morale, 100, citizens.length ? food.total : undefined, materials,
   );
@@ -159,7 +165,7 @@ export function buildEconomySnapshot(input: {
       return {
         id: privateIdentity ? null : c.id,
         name: privateIdentity ? "???" : `${c.firstName} ${c.lastName}`,
-        notable, working,
+        notable, working, exhausted: !privateIdentity && c.status === "exhausted",
         traits: privateIdentity ? [] : c.traits.filter(t => t.revealed).map(t => TRAITS[t.id].name),
         reason: working ? null : c.away ? "Away" : c.status === "injured" ? "Injured" : "Cannot work",
         level: level?.name ?? null,

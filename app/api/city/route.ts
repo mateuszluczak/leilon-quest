@@ -7,7 +7,7 @@ import { and, eq, ne } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { city, buildings, citizens, population, quests } from "@/lib/schema";
 import { calculateDailyRates, cityConditions } from "@/lib/resources";
-import { canWork } from "@/lib/names";
+import { canWork, hasWorkingHealth } from "@/lib/names";
 import { isDmAuthenticated } from "@/lib/auth";
 import type { NotableCitizen } from "@/lib/types";
 
@@ -66,7 +66,7 @@ export async function GET() {
     healthy = allCitizens.filter((c) => c.status === "healthy").length;
     injured = allCitizens.filter((c) => c.status === "injured").length;
     totalPop = allCitizens.length;
-    notableCount = allCitizens.filter((c) => c.role === "notable" && c.status === "healthy").length;
+    notableCount = allCitizens.filter((c) => c.role === "notable" && hasWorkingHealth(c.status)).length;
   } else {
     const pop = db.select().from(population).where(eq(population.id, 1)).get();
     healthy = pop?.healthy ?? 0;
@@ -103,7 +103,7 @@ export async function GET() {
   return NextResponse.json({
     city: { ...cityRow, population: totalPop },
     buildings: buildingsWithNotables,
-    population: { healthy, injured },
+    population: { healthy, injured, exhausted: allCitizens.filter(c => c.status === "exhausted").length },
     dailyRates,
     housing, moraleModifier,
     mapSettings,

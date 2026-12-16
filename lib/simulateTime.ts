@@ -13,6 +13,7 @@ export function simulateTime(initial: { city: City; buildings: Building[]; citiz
   const hidden = JSON.parse(city.hiddenBuildings) as string[];
   const days = Math.max(0, daysBetween(city.currentDate, toDate));
   const completed: { id: string; name: string; date: string; level: string }[] = [];
+  const rested: string[] = [];
   const accidents: { date: string; buildingId: string; name: string; concealed: boolean }[] = [];
   const discoveries: { date: string; description: string }[] = [];
   const starting = { gold: city.gold, materials: city.materials, food: city.food };
@@ -44,6 +45,13 @@ export function simulateTime(initial: { city: City; buildings: Building[]; citiz
     const foodBalance = round(city.food + daily.food);
     city.foodShortage = Math.max(0, -foodBalance);
     city.food = Math.max(0, foodBalance);
+    // A full day without a posting counts as rest, independent of production or training.
+    for (const citizen of citizens) {
+      if (!citizen.draft && citizen.status === "exhausted" && citizen.buildingId === null) {
+        citizen.status = "healthy";
+        rested.push(`${citizen.firstName} ${citizen.lastName}`.trim());
+      }
+    }
     // Credit practice only once per elapsed day, after that day's production.
     if (date >= (initial.city.experienceThroughDate ?? initial.city.currentDate)) {
       // Snapshot the crew before anyone earns XP. Competitive must be independent of row order.
@@ -94,7 +102,7 @@ export function simulateTime(initial: { city: City; buildings: Building[]; citiz
   city.currentDate = toDate;
   if (days > 0 && toDate > (city.experienceThroughDate ?? "")) city.experienceThroughDate = toDate;
   return {
-    city, buildings, citizens, completed, discoveries, accidents, days, rates: initialRates.daily,
+    city, buildings, citizens, completed, discoveries, accidents, rested, days, rates: initialRates.daily,
     gold: round(city.gold - starting.gold), materials: round(city.materials - starting.materials), food: round(city.food - starting.food),
   };
 }

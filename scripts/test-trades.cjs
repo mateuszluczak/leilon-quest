@@ -477,6 +477,24 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
   reset();
   const { buildEconomySnapshot, daysOfSupply } = require('../lib/economy.ts');
   const economyRoute = require('../app/api/economy/route.ts');
+  test("disabled workplaces do not pause residents, and unavailable sites explain the count", () => {
+    const state = snapshot();
+    const fish = state.buildings.find(b => b.id === "fishery");
+    state.buildings.push({...fish,id:"barge_yard",name:"Barge Yard"}, {...fish,id:"aubreys_shoppe",name:"Aubrey"});
+    state.city.hiddenBuildings = '["barge_yard"]';
+    for (const c of state.citizens.filter(c => [1,4].includes(c.id))) c.buildingId = "barge_yard";
+    const report = buildEconomySnapshot(state);
+    assert.equal(report.population.jobs.paused, 0);
+    assert.equal(report.population.jobs.available, 1);
+    assert.equal(report.freeWorkers, 1);
+    assert.equal(report.population.workingNotables, 0);
+    assert.equal(state.citizens.find(c => c.id === 1).buildingId, "barge_yard");
+    fish.level = "ruined";
+    state.citizens.find(c => c.id === 4).buildingId = "fishery";
+    assert.deepEqual(buildEconomySnapshot(state).population.pausedSites, [{name:"fishery",count:1,reason:"in ruins"}]);
+    state.city.concealedBuildings = '["fishery"]';
+    assert.deepEqual(buildEconomySnapshot(state).population.pausedSites, []);
+  });
   test("population counts each living citizen once and protects unrevealed races", () => {
     const state = snapshot();
     const person = id => state.citizens.find(c => c.id === id);
@@ -500,6 +518,7 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
     const Ledger = require("../components/hud/PopulationLedger.tsx").default;
     const render = population => renderToStaticMarkup(React.createElement(Ledger,{population}));
     assert.match(render(p),/33%/);
+    assert.match(render(p),/barracks · under construction \(1\)/);
     assert.match(render(p),/gnome/);
     assert.match(render(p),/Residents by gender/);
     assert.equal(render(p).match(/<ul class="distribution">/g).length, 2);

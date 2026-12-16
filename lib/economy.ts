@@ -59,8 +59,9 @@ const resources: Resource[] = ["gold", "materials", "food"];
 const zero = (): Record<Resource, number> => ({ gold: 0, materials: 0, food: 0 });
 const round = (n: number) => Math.round(n * 10000) / 10000;
 
-function populationSummary(living: Citizen[], active: Building[], total: number, present: number) {
-  const sites = new Set(active.filter(b => b.level !== "ruined" && !b.upgradeEndDate).map(b => b.id));
+function populationSummary(living: Citizen[], active: Building[], total: number, present: number, concealed: string[]) {
+  const sites = new Map(active.map(b => [b.id, b]));
+  const pausedCounts = new Map<string, number>();
   const jobs = { working: 0, available: 0, paused: 0, injured: 0, away: 0, other: 0 };
   const races = new Map<string, number>();
   const genders = { female: 0, male: 0, unrevealed: 0, unknown: 0 };
@@ -79,20 +80,27 @@ function populationSummary(living: Citizen[], active: Building[], total: number,
     if (age === "Child") children++;
     if (age === "Elder") elders++;
 
+    const site = c.buildingId ? sites.get(c.buildingId) : undefined;
     // A notable's location does not override their age group in the census.
     if (age === "Child" || age === "Elder") jobs.other++;
     else if (c.away) jobs.away++;
     else if (c.status === "injured") jobs.injured++;
-    else if (c.buildingId && isWorker(c)) {
-      if (sites.has(c.buildingId)) {
+    else if (site && isWorker(c)) {
+      if (site.level !== "ruined" && !site.upgradeEndDate) {
         jobs.working++;
         if (c.role === "notable") workingNotables++;
-      } else jobs.paused++;
+      } else {
+        jobs.paused++;
+        if (!concealed.includes(site.id)) pausedCounts.set(site.id, (pausedCounts.get(site.id) ?? 0) + 1);
+      }
     } else if (canWork(c)) jobs.available++;
     else jobs.other++;
   }
   return {
     total, present, genders, ageBands, jobs, workingNotables, children, elders, adults: living.length - children - elders,
+    pausedSites: active.filter(b => pausedCounts.has(b.id)).map(b => ({
+      name: b.name, count: pausedCounts.get(b.id)!, reason: b.upgradeEndDate ? "under construction" : "in ruins",
+    })),
     races: Array.from(races, ([race, count]) => ({ race, count }))
       .sort((a, b) => b.count - a.count || a.race.localeCompare(b.race)),
   };
@@ -110,7 +118,9 @@ export function buildEconomySnapshot(input: {
   const hidden = JSON.parse(city.hiddenBuildings) as string[];
   const concealed = JSON.parse(city.concealedBuildings) as string[];
   const active = withWorkforce(input.buildings.filter((b) => !hidden.includes(b.id)), citizens, enabled, city.currentDate);
-  const population = citizens.filter((c) => c.status !== "dead" && c.draft !== 1);
+  // Ignore disabled postings in Economy without changing the saved assignments.
+  const population = citizens.filter((c) => c.status !== "dead" && c.draft !== 1)
+    .map(c => c.buildingId && hidden.includes(c.buildingId) ? { ...c, buildingId: null } : c);
   const total = population.length || (input.fallbackPopulation?.healthy ?? 0) + (input.fallbackPopulation?.injured ?? 0);
   const injured = population.length ? population.filter((c) => c.status === "injured").length : input.fallbackPopulation?.injured ?? 0;
   const deceased = citizens.filter((c) => c.status === "dead" && !c.draft).length;
@@ -134,7 +144,7 @@ export function buildEconomySnapshot(input: {
   }
   rates.working = population.filter((c) => c.buildingId !== null && canWork(c)).length;
   rates.freePopulation = Math.max(0, population.filter(canWork).length - rates.working);
-  const census = populationSummary(population, active, total, present);
+  const census = populationSummary(population, active, total, present, concealed);
   const visible = active.filter((b) => !concealed.includes(b.id));
   const hasConstruction = input.buildings.some((b) => b.upgradeEndDate !== null);
   const rows: EconomyBuilding[] = visible.flatMap((building): EconomyBuilding[] => {

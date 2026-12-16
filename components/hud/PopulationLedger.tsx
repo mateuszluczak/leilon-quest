@@ -4,7 +4,7 @@ import type { EconomySnapshot } from "@/lib/economy";
 const groups = [
   ["working", "Working", "#476546"],
   ["available", "Available", "#b68732"],
-  ["paused", "Workplace paused", "#906344"],
+  ["paused", "Awaiting reopening", "#906344"],
   ["injured", "Injured", "#a04632"],
   ["away", "Away", "#536e82"],
   ["other", "Outside workforce", "#918675"],
@@ -42,6 +42,12 @@ export default function PopulationLedger({ population }: { population: EconomySn
               ))}</ul>
             </div>
             <p className="economy-note">Working includes {workingNotables} notable {workingNotables === 1 ? "citizen" : "citizens"} on duty.</p>
+            {jobs.paused > 0 && <p className="economy-note">
+              These residents are assigned to buildings in ruins or under construction.
+              {population.pausedSites.map(site => (
+                <span key={site.name} style={{ display: "block" }}>{site.name} · {site.reason} ({site.count})</span>
+              ))}
+            </p>}
             <h4 className={styles.ageTitle}>Residents by age</h4>
             <div className="population-ages">
               <span>Children <b>{children}</b></span><span>Adults <b>{adults}</b></span><span>Elders <b>{elders}</b></span>

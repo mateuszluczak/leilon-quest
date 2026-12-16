@@ -9,6 +9,7 @@ const ts = require('typescript');
 const originalLoad = Module._load;
 let database, dm = true, events = 0;
 Module._load = function (id, parent, main) {
+  if (id === './CivicEntries.module.css' || id === './CivicFilters.module.css') return {};
   if (id === './PopulationLedger.module.css') return { distribution: 'distribution', histogram: 'histogram' };
   if (id === '@/lib/auth') return { isDmAuthenticated: async () => dm, isPlayerAuthenticated: async () => true };
   if (id === '@/lib/db' || (id === './db' && parent.filename === path.join(root,'lib/lock.ts'))) return { db: database };
@@ -27,7 +28,7 @@ const { eq } = require('drizzle-orm');
 const schema = require('../lib/schema.ts');
 const { city, buildings, citizens, citizenParents, citizenSiblings, population, townRecords } = schema;
 const sql = new Database(':memory:');
-for (const name of ['city', 'buildings', 'citizens', 'population', 'townRecords']) {
+for (const name of ['city', 'buildings', 'citizens', 'population', 'townRecords', 'quests']) {
   const table = getTableConfig(schema[name]);
   sql.exec(`CREATE TABLE "${table.name}" (${table.columns.map(c => `"${c.name}" ${c.getSQLType()}${c.primary ? ' PRIMARY KEY' : ''}`).join(',')})`);
 }
@@ -1261,6 +1262,45 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
     assert.deepEqual(player.mentions.description.map(m=>[m.id,quest.description.slice(m.start,m.end)]),
       [[3,"Lia O’Brien"],[1,"Torver  Emberforge"],[1,"Torver"]]);
     assert.deepEqual(linkQuests([quest],residents,true)[0].mentions.description.map(m=>m.id),[3,1,1,4,5]);
+  });
+  reset();
+  database.update(citizens).set({firstName:"Torver", lastName:"Stone"}).where(eq(citizens.id,1)).run();
+  database.update(citizens).set({firstName:"Hidden", concealed:1}).where(eq(citizens.id,2)).run();
+  database.insert(schema.quests).values([
+    {id:1,title:"Torver's Anvil",description:"Ask Torver Stone.",dateAdded:"1492-01-01",expiresAfterDays:2},
+    {id:2,title:"Secret Plan",description:"Spoiler",dateAdded:"1492-01-01",draft:1},
+    {id:3,title:"Other quest",description:"Unrelated",dateAdded:"1492-01-01"},
+  ]).run();
+  database.insert(townRecords).values({gameDate:"1492-01-01",realTs:"now",type:"time_advance",
+    description:"+3.141 gold · Torver Stone, Hidden, TORVER’S  ANVIL and Secret Plan."}).run();
+  dm = false;
+  const gazetteRequest = () => recordsRoute.GET(new NextRequest('http://localhost/api/records?links=1')).then(r=>r.json());
+  const gazette = await gazetteRequest();
+  test("Gazette links visible people and complete quest titles after formatting", () => {
+    const record = gazette.records[0];
+    const text = require("../lib/resource-display.ts").displayRecord(record);
+    assert.deepEqual(record.mentions.map(m=>[m.kind || "citizen", m.id, text.slice(m.start,m.end)]),
+      [["citizen",1,"Torver Stone"],["quest",1,"TORVER’S  ANVIL"]]);
+    assert.deepEqual(gazette.quests.map(q=>q.id),[1]);
+    const QuestText = require("../components/hud/QuestText.tsx").default;
+    const markup = renderToStaticMarkup(React.createElement(QuestText,{text, mentions:record.mentions,onQuest:()=>{}}));
+    assert.match(markup,/View citizen profile">Torver Stone<\/button>/);
+    assert.match(markup,/View quest">TORVER’S  ANVIL<\/button>/);
+    const {QuestDetails} = require("../components/hud/QuestBoardOverlay.tsx");
+    const renderQuest = cityDate => renderToStaticMarkup(React.createElement(QuestDetails,{quest:gazette.quests[0],cityDate,onClose:()=>{}}));
+    assert.match(renderQuest("1492-01-02"),/1 day left/);
+    assert.match(renderQuest("1492-01-03"),/Expired quest/);
+    assert.match(renderQuest("1492-01-03"),/View citizen profile">Torver Stone/);
+  });
+  dm = true;
+  const dmGazette = await gazetteRequest();
+  test("Gazette respects DM visibility and skips duplicate quest titles", () => {
+    assert.equal(dmGazette.records[0].mentions.length,4);
+    const {linkGazette} = require("../lib/quest-mentions.ts");
+    const [quest] = gazette.quests;
+    const record = {description:'Quest added: "Torver’s Anvil".',type:"quest"};
+    assert.equal(linkGazette([record],[quest,{...quest,id:4}],[],false).records[0].mentions.length,0);
+    assert.equal(linkGazette([record],[quest],[],false).records[0].mentions[0].kind,"quest");
   });
   await require('./test-traits.cjs')({database,reset,snapshot,setDm: value=>{dm=value;},test,request,expectStatus});
   console.log(`Passed ${checks} trait, trade, skill decay, guard duty, family, admin permission, profile, economy, resource history and MCP checks.`);

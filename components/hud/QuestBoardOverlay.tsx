@@ -58,20 +58,8 @@ export default function QuestBoardOverlay({ cityDate, onClose }: QuestBoardOverl
 
 
   // Partition quests: expired = active with past deadline; failed treated as expired
-  const activeQuests    = quests.filter((q) => {
-    if (q.status !== "active") return false;
-    const rem = daysUntilExpiry(q, cityDate);
-    return rem === null || rem > 0;
-  });
-  const completedQuests = quests.filter((q) => q.status === "completed");
-  const expiredQuests   = quests.filter((q) => {
-    if (q.status === "failed") return true;
-    if (q.status !== "active") return false;
-    const rem = daysUntilExpiry(q, cityDate);
-    return rem !== null && rem <= 0;
-  });
-
-  const groups = { active: activeQuests, completed: completedQuests, expired: expiredQuests };
+  const groups: Record<Tab, Quest[]> = { active: [], completed: [], expired: [] };
+  for (const quest of quests) groups[questTab(quest, cityDate)].push(quest);
   const visible = groups[tab].filter((q) =>
     q.title.toLowerCase().includes(query) || q.description?.toLowerCase().includes(query)
   );
@@ -142,4 +130,24 @@ function QuestEntry({ quest, cityDate, tab }: { quest: Quest; cityDate: string; 
       </div>
     </article>
   );
+}
+
+function questTab(quest: Quest, cityDate: string): Tab {
+  if (quest.status === "completed") return "completed";
+  const remaining = daysUntilExpiry(quest, cityDate);
+  return quest.status === "failed" || (remaining !== null && remaining <= 0) ? "expired" : "active";
+}
+
+export function QuestDetails({ quest, cityDate, onClose }: QuestBoardOverlayProps & { quest: Quest }) {
+  const tab = questTab(quest, cityDate);
+  const status = QUEST_STATUS[quest.status === "failed" ? "failed" : tab];
+  const remaining = tab === "active" ? daysUntilExpiry(quest, cityDate) : null;
+  return <CivicModal title={status.label + " quest"} register="Quest Board" className="civic-notice-modal"
+    closeLabel="Close quest details" onClose={onClose}
+    subtitle={<>Posted {formatHarptosDate(quest.dateAdded)}{remaining !== null && ` · ${remaining} day${remaining === 1 ? "" : "s"} left`}</>}>
+    <div className="civic-notice-body break-words">
+      <h3 className="font-bold"><QuestText text={quest.title} mentions={quest.mentions?.title} /></h3>
+      {quest.description && <p className="mt-2"><QuestText text={quest.description} mentions={quest.mentions?.description} /></p>}
+    </div>
+  </CivicModal>;
 }

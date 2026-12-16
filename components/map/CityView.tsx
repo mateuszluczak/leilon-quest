@@ -157,7 +157,7 @@ export default function CityView({ initial }: CityViewProps) {
       )}
 
       {activeSection === "gazette" && (
-        <GazetteOverlay onClose={() => navigate("city")} />
+        <GazetteOverlay cityDate={snapshot.city.currentDate} onClose={() => navigate("city")} />
       )}
 
       {activeSection === "citizens" && (

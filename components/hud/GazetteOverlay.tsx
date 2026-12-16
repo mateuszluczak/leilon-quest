@@ -8,7 +8,9 @@ import { useCityUpdate } from "@/lib/sseClient";
 import styles from "./CivicEntries.module.css";
 import CivicFilters from "./CivicFilters";
 import CivicModal from "./CivicModal";
-import type { TownRecord } from "@/lib/schema";
+import type { LinkedRecord, LinkedQuest } from "@/lib/quest-mentions";
+import QuestText from "./QuestText";
+import { QuestDetails } from "./QuestBoardOverlay";
 import { formatHarptosDate } from "@/lib/harptos";
 
 const TYPE_META: Record<string, { icon: LucideIcon; label: string }> = {
@@ -29,11 +31,14 @@ const TYPE_META: Record<string, { icon: LucideIcon; label: string }> = {
 const ALL_FILTER = "all";
 
 interface GazetteOverlayProps {
+  cityDate: string;
   onClose: () => void;
 }
 
-export default function GazetteOverlay({ onClose }: GazetteOverlayProps) {
-  const [records, setRecords] = useState<TownRecord[]>([]);
+export default function GazetteOverlay({ cityDate, onClose }: GazetteOverlayProps) {
+  const [{ records, quests }, setGazette] = useState<{ records: LinkedRecord[]; quests: LinkedQuest[] }>({ records: [], quests: [] });
+  const [questId, setQuestId] = useState<number | null>(null);
+  const quest = quests.find(q => q.id === questId);
   const [search, setSearch] = useState("");
   const query = search.trim().toLowerCase();
   const [loading, setLoading] = useState(true);
@@ -53,9 +58,9 @@ export default function GazetteOverlay({ onClose }: GazetteOverlayProps) {
 
   const load = useCallback(async () => {
     try {
-      const r = await fetch("/api/records");
+      const r = await fetch("/api/records?links=1");
       const d = await r.json();
-      setRecords(d.records);
+      setGazette(d);
     } finally {
       setLoading(false);
     }
@@ -72,6 +77,7 @@ export default function GazetteOverlay({ onClose }: GazetteOverlayProps) {
   );
 
   return (
+    <>
     <CivicModal navigation title="The Leilon Gazette" subtitle="Chronicle of Events & Civic Records" register="Civic archives" onClose={onClose}>
         <CivicFilters subject="gazette records"
           options={[
@@ -99,7 +105,7 @@ export default function GazetteOverlay({ onClose }: GazetteOverlayProps) {
 
           {!loading && visible.length > 0 && (() => {
             // Group records by game date, preserving sort order
-            const groups: { date: string; records: TownRecord[] }[] = [];
+            const groups: { date: string; records: LinkedRecord[] }[] = [];
             for (const r of visible) {
               if (groups.length === 0 || groups[groups.length - 1].date !== r.gameDate) {
                 groups.push({ date: r.gameDate, records: [r] });
@@ -122,7 +128,7 @@ export default function GazetteOverlay({ onClose }: GazetteOverlayProps) {
                           <article key={r.id} className={styles.entry}>
                             <div className={styles.main}>
                               <span className={styles.icon}><Icon size={17} aria-hidden /></span>
-                              <p>{displayRecord(r)}</p>
+                              <p><QuestText text={displayRecord(r)} mentions={r.mentions} onQuest={setQuestId} /></p>
                             </div>
                             <span className={styles.category}>{label}</span>
                             <span className={styles.date}>{formatHarptosDate(group.date)}</span>
@@ -144,5 +150,7 @@ export default function GazetteOverlay({ onClose }: GazetteOverlayProps) {
         </div>
 
     </CivicModal>
+    {quest && <QuestDetails quest={quest} cityDate={cityDate} onClose={() => setQuestId(null)} />}
+    </>
   );
 }

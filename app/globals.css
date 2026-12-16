@@ -19,6 +19,7 @@
 
 /* One palette for every parchment surface, including nested dialogs and popovers. */
 :root {
+  --font-cinzel: "Cinzel Variable";
   --civic-surface: #f7edd6;
   --civic-surface-deep: #e8d8b8;
   --civic-parchment: radial-gradient(ellipse at 30% 0%, var(--civic-surface), var(--civic-surface-deep));

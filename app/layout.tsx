@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
-import { IM_Fell_English, Cinzel, Cinzel_Decorative } from "next/font/google";
+import { IM_Fell_English, Cinzel_Decorative } from "next/font/google";
+import "@fontsource-variable/cinzel";
 import "./globals.css";
 
 const imFell = IM_Fell_English({
@@ -7,12 +8,6 @@ const imFell = IM_Fell_English({
   style: ["normal", "italic"],
   subsets: ["latin"],
   variable: "--font-im-fell",
-});
-
-const cinzel = Cinzel({
-  weight: ["400", "600", "700"],
-  subsets: ["latin"],
-  variable: "--font-cinzel",
 });
 
 const cinzelDecorative = Cinzel_Decorative({
@@ -35,7 +30,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className={`${imFell.variable} ${cinzel.variable} ${cinzelDecorative.variable} antialiased`}>
+      <body className={`${imFell.variable} ${cinzelDecorative.variable} antialiased`}>
         {children}
       </body>
     </html>

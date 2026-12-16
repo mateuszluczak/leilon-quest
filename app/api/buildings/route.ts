@@ -1,7 +1,8 @@
+import { gatePost } from "@/lib/gates";
 import { NextRequest, NextResponse } from "next/server";
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { buildings, citizens } from "@/lib/schema";
+import { buildings, citizens, city } from "@/lib/schema";
 import { canWork } from "@/lib/names";
 import { BUILDING_BLUEPRINTS, type Level } from "@/lib/game-data";
 import { emitCityUpdate } from "@/lib/sse";
@@ -29,7 +30,9 @@ export async function PATCH(req: NextRequest) {
     if (!blueprint) {
       return NextResponse.json({ error: "Unknown building" }, { status: 400 });
     }
-    const building = db.select().from(buildings).where(eq(buildings.id, buildingId)).get();
+    const building = buildingId === "palisade"
+      ? gatePost(db.select().from(city).where(eq(city.id, 1)).get()?.palisadeLevel ?? 0)
+      : db.select().from(buildings).where(eq(buildings.id, buildingId)).get();
     if (!building) {
       return NextResponse.json({ error: "Building not found" }, { status: 404 });
     }
@@ -70,7 +73,7 @@ export async function PATCH(req: NextRequest) {
     const actual = db.select().from(citizens)
       .where(eq(citizens.buildingId, buildingId))
       .all().filter(canWork).length;
-    db.update(buildings).set({ workers: actual }).where(eq(buildings.id, buildingId)).run();
+    if (buildingId !== "palisade") db.update(buildings).set({ workers: actual }).where(eq(buildings.id, buildingId)).run();
 
     emitCityUpdate();
     return NextResponse.json({ ok: true, workers: actual });

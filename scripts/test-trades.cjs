@@ -833,13 +833,13 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
     state.buildings.push({id:"barge_yard",name:"Secret port",level:"level_3"});
     const branches = techTree({...state, mapSettings:{hiddenBuildings:["barge_yard"],concealedBuildings:["fishery"]}});
     const branch = id => branches.find(b=>b.id===id);
-    assert.equal(branches.length,Object.keys(BUILDING_BLUEPRINTS).length+1);
+    assert.equal(branches.length,Object.keys(BUILDING_BLUEPRINTS).length);
     assert(!branches.some(b=>b.steps.some(s=>s.effects.some(e=>e.startsWith("Trains ")))));
     assert(branch("barge_yard").steps.every(s=>s.effects.includes("−2 materials each")));
     assert.deepEqual(branch("palisade").steps.map(s=>s.effects),[
-      ["Wooden walls & watchposts","+5 points to town safety"],
-      ["Fixed Palisade","+10 points to town safety"],
-      ["Gates","+15 points to town safety"],
+      ["Fixed Palisade","+5 points to town safety"],
+      ["Gates","+10 points to town safety","Requires 2 guards per gate · 4 total","Base wages · 4 gold/day"],
+      ["Reinforced Walls","+15 points to town safety"],
     ]);
     const shop = branch("aubreys_shoppe").steps;
     assert.deepEqual(shop.map(s=>s.effects[0]),["3 items in stock","6 items in stock","9 items in stock"]);
@@ -879,7 +879,31 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
   const beforeBlockedUpgrade = snapshot();
   await expectStatus(await changeLevel("fishery"), 409);
   assert.deepEqual(snapshot(), beforeBlockedUpgrade);
+  assert.deepEqual(guildTree("palisade").steps.map(s=>s.cost.days),[10,7,14]);
+  assert.deepEqual(require("../lib/game-data.ts").PALISADE_UPGRADES.map(u=>u.cost.materials),[480,600,720]);
+  const repairCost = guildTree("palisade").steps[0].cost;
   await expectStatus(await changeLevel("palisade"), 200);
+  const started = snapshot();
+  assert.equal(started.city.palisadeLevel,0);
+  assert.equal(started.city.gold,beforeBlockedUpgrade.city.gold-repairCost.gold);
+  assert.equal(started.city.materials,beforeBlockedUpgrade.city.materials-repairCost.materials);
+  const due = guildTree("palisade").finish;
+  const {addDays:plusDays}=require("../lib/harptos.ts");
+  assert.equal(due,plusDays(started.city.currentDate,10));
+  const previewWall = await (await timeRoute.GET(new NextRequest('http://localhost/api/admin/time?newDate='+due))).json();
+  assert.deepEqual(previewWall.completed.map(c=>[c.name,c.date,c.level]),[["Palisade",due,"Level 1"]]);
+  assert.deepEqual(snapshot(),started);
+  assert(!buildEconomySnapshot(started).buildings.some(b=>b.id==="palisade_project"));
+  assert.equal(require("../lib/game-data.ts").palisadeUpgrade(0,10).days,8);
+  await expectStatus(await changeLevel("builders_guild"),400);
+  await expectStatus(await changeLevel("palisade"),400);
+  await expectStatus(await changeLevel("palisade","downgrade"),409);
+  await expectStatus(await workplaceRoute.PATCH(request("/api/citizens",{citizenId:3,buildingId:null})),409);
+  await expectStatus(await advance(plusDays(started.city.currentDate,9)),200);
+  assert.equal(snapshot().city.palisadeLevel,0);
+  await expectStatus(await advance(due),200);
+  assert.equal(snapshot().city.palisadeLevel,1);
+  assert(!guildTree("palisade").finish);
   await expectStatus(await changeLevel("builders_guild"), 200);
   await expectStatus(await changeLevel("palisade"), 409);
   assert.ok(guildTree("palisade").steps[1].requirement);
@@ -894,25 +918,88 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
   await expectStatus(await changeLevel("fishery", "cancel_upgrade"), 200);
   await expectStatus(await changeLevel("palisade"), 200);
   await expectStatus(await changeLevel("builders_guild", "downgrade"), 409);
+  assert.equal(snapshot().city.palisadeLevel,1);
+  assert(!(await (await workplaceRoute.GET()).json()).assignment.locations.some(b=>b.id==="palisade"));
+  await expectStatus(await advance(guildTree("palisade").finish),200);
+  assert.equal(snapshot().city.palisadeLevel,2);
   await expectStatus(await changeLevel("palisade", "downgrade"), 200);
   await expectStatus(await changeLevel("builders_guild", "downgrade"), 200);
   reset();
-  database.update(city).set({palisadeLevel:2, materials:1920, gold:640}).run();
+  const sendGuard = citizenId => workplaceRoute.PATCH(request("/api/citizens", {citizenId,buildingId:"palisade"}));
+  await expectStatus(await sendGuard(1),400);
+  database.update(city).set({palisadeLevel:2, materials:720, gold:320, professionsEnabled:1}).run();
+  const gateCount = workers => playerBuildings.PATCH(request("/api/buildings",{action:"set_workers",buildingId:"palisade",workers}));
+  database.update(citizens).set({buildingId:null}).where(eq(citizens.id,1)).run();
+  await expectStatus(await gateCount(1),200);
+  assert.equal(snapshot().citizens.find(c=>c.id===1).buildingId,"palisade");
+  await expectStatus(await gateCount(0),200);
+  assert.equal(snapshot().citizens.find(c=>c.id===1).buildingId,null);
+  const gateRoster = async () => (await (await workplaceRoute.GET()).json()).assignment.locations.find(b=>b.id==="palisade");
+  assert.equal((await gateRoster()).capacity,4);
+  for(const id of [1,2,3]) await expectStatus(await sendGuard(id),200);
+  database.insert(citizens).values({id:11,firstName:"Gate",lastName:"Guard",age:23}).run();
+  await expectStatus(await sendGuard(11),200);
+  await expectStatus(await sendGuard(10),409);
+  assert.equal((await gateRoster()).workers,4);
+  test("Palisade popup follows staffing and level, including the city lock",()=>{
+    const Palisade = require("../components/map/PalisadeModal.tsx").default;
+    const {gatePost} = require("../lib/gates.ts");
+    const render = (level,workers) => renderToStaticMarkup(React.createElement(Palisade,{
+      guildTier:3,level,locked:true,freeWorkers:5,onClose:()=>{},gates:{...gatePost(level),workers,wageUnits:workers},
+    }));
+    assert.match(render(2,3),/Town safety \+5 points/);
+    assert.match(render(2,4),/Town safety \+10 points/);
+    assert.match(render(3,3),/Town safety \+10 points/);
+    assert.match(render(3,4),/Town safety \+15 points/);
+    assert.match(render(3,2),/disabled=""[^>]*title="Assignments locked"/);
+    assert.deepEqual(require("../lib/game-data.ts").PALISADE_UPGRADES.map(u=>u.cost.gold),[80,160,320]);
+  });
+  test("gate guards earn wages and Guard XP independently of patrols",()=>{
+    const state=snapshot();
+    const report=buildEconomySnapshot(state);
+    const gateRow=report.buildings.find(b=>b.id==="palisade");
+    assert.deepEqual([gateRow.capacity,gateRow.assignedWorkers,gateRow.wages],[4,4,4]);
+    assert.match(gateRow.service,/4\/4 guards.*\+10 town safety/);
+    const next=simulateTime(state,"1492-01-02");
+    assert.equal(next.citizens.find(c=>c.id===1).guardDays,1);
+    assert.equal(next.rates.wages,5);
+    state.citizens.find(c=>c.id===1).away=1;
+    const reduced=buildEconomySnapshot(state).buildings.find(b=>b.id==="palisade");
+    assert.match(reduced.service,/3\/4 guards.*\+5 town safety/);
+    assert.equal(reduced.wages,3);
+  });
   database.update(buildings).set({level:"level_2"}).where(eq(buildings.id,"builders_guild")).run();
   await expectStatus(await changeLevel("palisade"),409);
   database.update(buildings).set({level:"level_3"}).where(eq(buildings.id,"builders_guild")).run();
   await expectStatus(await changeLevel("palisade"),200);
-  const gates = snapshot().city;
-  assert.deepEqual([gates.palisadeLevel,gates.gold,gates.materials],[3,0,0]);
+  const walls = snapshot().city;
+  assert.deepEqual([walls.palisadeLevel,walls.gold,walls.materials],[2,0,0]);
+  assert.equal((await gateRoster()).workers,4);
+  await expectStatus(await advance(plusDays(walls.currentDate,15)),200);
+  assert.equal(snapshot().city.palisadeLevel,3);
   await expectStatus(await changeLevel("palisade"),400);
   await expectStatus(await changeLevel("builders_guild","downgrade"),409);
   await expectStatus(await changeLevel("palisade","downgrade"),200);
   assert.equal(snapshot().city.palisadeLevel,2);
+  assert.equal((await gateRoster()).workers,4);
+  await expectStatus(await changeLevel("palisade","downgrade"),200);
+  assert.equal(await gateRoster(),undefined);
+  assert(!snapshot().citizens.some(c=>c.buildingId==="palisade"));
+  reset();
+  database.update(city).set({professionsEnabled:1}).run();
+  await expectStatus(await changeLevel("palisade"),200);
+  const midway = simulateTime(snapshot(),"1492-01-03");
+  assert.equal(midway.citizens.find(c=>c.id===3).constructionDays,31);
+  const paid=snapshot().city;
+  await expectStatus(await changeLevel("palisade","cancel_upgrade"),200);
+  assert.deepEqual(snapshot().city,paid);
+  assert(!guildTree("palisade").finish);
+  await expectStatus(await changeLevel("fishery"),409);
   reset();
   test("palisade safety adds to guards even with ruined barracks and caps at 99%", () => {
     const { townSafety } = require("../lib/game-data.ts");
-    assert.deepEqual([0,1,2,3].map(n=>townSafety("level_1", 3,n,40).total), [48,53,58,63]);
-    assert.equal(townSafety("ruined", 3,2,40).total,10);
+    assert.deepEqual([0,1,2,3].map(n=>townSafety("level_1", 3,n,40).total), [48,53,53,58]);
+    assert.equal(townSafety("ruined", 3,2,40,3,4).total,10);
     assert.equal(townSafety("level_2", 0,1,40).total,5);
     assert.equal(townSafety("level_3", 15,2,40).total,99);
   });
@@ -953,8 +1040,8 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
     const { townSafety }=require("../lib/game-data.ts");
     assert.deepEqual([20,40,60,80,120].map(n=>townSafety("level_1",3,0,n).total),[64,48,38,32,24]);
     assert.deepEqual([40,60,80].map(n=>townSafety("level_1",5,0,n).total),[80,64,53]);
-    assert.equal(townSafety("level_2",6,2,80).total,74);
-    assert.equal(townSafety("level_1",0,2,0).total,10);
+    assert.equal(townSafety("level_2",6,2,80,6,4).total,74);
+    assert.equal(townSafety("level_1",0,2,0,0,4).total,10);
     assert.equal(townSafety("level_3",15,2,20).total,99);
   });
   test("settled patrol and Economy use present residents only and retain the prior watch",()=>{

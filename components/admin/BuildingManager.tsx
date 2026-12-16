@@ -1,7 +1,8 @@
 "use client";
+import { PALISADE_PROJECT } from "@/lib/gates";
 
 import { guildDowngradeBlocked, guildRequirement, levels, tierOf } from "@/lib/guild";
-import { dailyCrewTotals } from "@/lib/resources";
+import { dailyCrewTotals, daysBetween } from "@/lib/resources";
 
 import { useEffect, useState } from "react";
 import { Lock, CheckCircle2, Wrench } from "lucide-react";
@@ -12,7 +13,7 @@ import {
   NEXT_LEVEL,
   PREV_LEVEL,
   LEVEL_LABEL,
-  PALISADE_UPGRADES, palisadeBonus,
+  PALISADE_UPGRADES, palisadeBonus, palisadeUpgrade,
   computeUpgradeCost,
   computeUpgradeDays,
   type Level,
@@ -28,20 +29,24 @@ const LEVEL_BADGE: Record<Level, string> = {
 };
 
 interface BuildingManagerProps {
+  gateGuards?: number;
   buildings: BuildingWithNpcs[];
   city: City;
   onAction: (url: string, body: object) => Promise<void>;
 }
 
 export default function BuildingManager({
+  gateGuards = 0,
   buildings,
   city,
   onAction,
 }: BuildingManagerProps) {
   const [search, setSearch] = useState("");
-  const filtered = search.trim()
-    ? buildings.filter((b) => b.name.toLowerCase().includes(search.trim().toLowerCase()))
-    : buildings;
+  const query = search.trim().toLowerCase();
+  const filtered = buildings.filter(b => b.id !== PALISADE_PROJECT && b.name.toLowerCase().includes(query));
+  const guild = buildings.find(b => b.id === "builders_guild");
+  const builders = guild && guild.level !== "ruined" && !guild.upgradeEndDate && !JSON.parse(city.hiddenBuildings).includes(guild.id)
+    ? guild.effectiveWorkers ?? guild.workers : 0;
 
   return (
     <div className="space-y-4">
@@ -54,8 +59,8 @@ export default function BuildingManager({
         className="w-full max-w-xs rounded-lg border border-stone-700/60 bg-stone-800/60 px-3 py-2 text-sm text-stone-100 placeholder-stone-600 focus:border-amber-600/60 focus:outline-none"
       />
 
-      {/* Palisade — only show when not filtering */}
-      {!search.trim() && <PalisadeCard guildTier={tierOf(buildings.find(b => b.id === "builders_guild")?.level)} city={city} onAction={onAction} />}
+      {"palisade".includes(query) && <PalisadeCard gateGuards={gateGuards} guildTier={tierOf(guild?.level)}
+        builders={builders} construction={buildings.find(b => b.upgradeEndDate)} city={city} onAction={onAction} />}
 
       {/* Buildings */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
@@ -68,7 +73,7 @@ export default function BuildingManager({
             onAction={onAction}
           />
         ))}
-        {filtered.length === 0 && (
+        {filtered.length === 0 && !"palisade".includes(query) && (
           <p className="col-span-full py-8 text-center text-sm italic text-stone-600">
             No buildings match &ldquo;{search}&rdquo;.
           </p>
@@ -79,17 +84,24 @@ export default function BuildingManager({
 }
 
 function PalisadeCard({
+  builders, construction,
+  gateGuards,
   guildTier,
   city,
   onAction,
 }: {
+  builders: number;
+  construction?: BuildingWithNpcs;
+  gateGuards: number;
   guildTier: number;
   city: City;
   onAction: (url: string, body: object) => Promise<void>;
 }) {
   const level = city.palisadeLevel;
   const upgradeLabel = level ? `Level ${level} · ${PALISADE_UPGRADES[level - 1].name}` : "Ruined";
-  const next = PALISADE_UPGRADES[level];
+  const next = palisadeUpgrade(level, builders);
+  const due = construction?.id === PALISADE_PROJECT ? construction.upgradeEndDate : null;
+  const remaining = due ? daysBetween(city.currentDate, due) : 0;
   const cost = next?.cost;
   const requirement = next ? guildRequirement("palisade", level + 1, guildTier) : null;
   const cantAfford = !!cost && (city.gold < cost.gold || city.materials < cost.materials);
@@ -104,31 +116,41 @@ function PalisadeCard({
             {upgradeLabel}
           </span>
         </div>
-        <span className="text-xs text-stone-500">Town safety +{palisadeBonus(level)} points</span>
+        <span className="text-xs text-stone-500">{level >= 2 && `${gateGuards}/4 guards · `}Town safety +{palisadeBonus(level, gateGuards)} points</span>
       </div>
 
-      {requirement && <p className="mb-2 text-xs text-amber-300">{requirement}</p>}
-      <div className="flex gap-2">
-        {next && (
-          <ActionButton
-            label={`Upgrade → Lvl ${level + 1} · ${next.name}`}
-            cost={cost ?? undefined}
-            disabled={!!requirement || cantAfford}
-            dimmed={!!requirement || cantAfford}
-            onClick={() => onAction("/api/admin/buildings", { buildingId: "palisade", action: "upgrade" })}
-          />
-        )}
-        {canDowngrade && (
-          <DangerButton
-            label="Downgrade"
-            onClick={() => {
-              if (confirm(`Downgrade palisade to Level ${level - 1}? This represents damage or neglect.`))
-                onAction("/api/admin/buildings", { buildingId: "palisade", action: "downgrade" });
-            }}
-          />
-        )}
-      </div>
+      {due ? <div className="flex flex-wrap items-center gap-3">
+        <p className="text-sm text-amber-300">{next?.name} · {remaining} day{remaining === 1 ? "" : "s"} remaining · Due {formatHarptosDate(due)}</p>
+        <DangerButton label="Cancel construction" onClick={() => {
+          if (confirm("Cancel Palisade construction? Spent resources will be lost.")) {
+            onAction("/api/admin/buildings", { buildingId: "palisade", action: "cancel_upgrade" });
+          }
+        }} />
+      </div> : <>
+        {requirement && <p className="mb-2 text-xs text-amber-300">{requirement}</p>}
+        {construction && next && <p className="mb-2 text-xs text-amber-300">{construction.name} is already under construction.</p>}
+        <div className="flex flex-wrap gap-2">
+          {next && (
+            <ActionButton
+              label={`Upgrade → Lvl ${level + 1} · ${next.name} · ${next.days} days`}
+              cost={cost ?? undefined}
+              disabled={!!construction || !!requirement || cantAfford}
+              dimmed={!!construction || !!requirement || cantAfford}
+              onClick={() => onAction("/api/admin/buildings", { buildingId: "palisade", action: "upgrade" })}
+            />
+          )}
+          {canDowngrade && (
+            <DangerButton
+              label="Downgrade"
+              onClick={() => {
+                if (confirm(`Downgrade palisade to Level ${level - 1}? This represents damage or neglect.`))
+                  onAction("/api/admin/buildings", { buildingId: "palisade", action: "downgrade" });
+              }}
+            />
+          )}
+        </div>
 
+      </>}
       <PalisadePositionEditor
         mapX={city.palisadeMapX}
         mapY={city.palisadeMapY}

@@ -85,6 +85,7 @@ interface BuildingModalProps {
   availableMaterials: number;
   present: number;
   lastPatrol: number | null;
+  gateGuards?: number;
   palisadeLevel: number;
   building: BuildingWithNpcs;
   population?: CitySnapshot["population"];
@@ -106,6 +107,7 @@ export default function BuildingModal({
   availableMaterials,
   present,
   lastPatrol,
+  gateGuards = 0,
   palisadeLevel,
   building,
   population,
@@ -190,7 +192,7 @@ export default function BuildingModal({
           ) : isGraveyard ? (
             <GraveyardPanel building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} locked={locked} />
           ) : isBarracks ? (
-            <BarracksPanel present={present} lastPatrol={lastPatrol} palisadeLevel={palisadeLevel} building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} locked={locked} />
+            <BarracksPanel present={present} lastPatrol={lastPatrol} gateGuards={gateGuards} palisadeLevel={palisadeLevel} building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} locked={locked} />
           ) : isMarket ? (
             <MarketPanel building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} locked={locked} />
           ) : (
@@ -440,7 +442,7 @@ function DefaultContent({ building, buildersCount = 0, freeWorkers = 0, cityDate
 }
 
 /* ─── Worker section ─────────────────────────────────────────── */
-function WorkerSection({
+export function WorkerSection({
   building,
   stats,
   freeWorkers = 0,
@@ -455,7 +457,7 @@ function WorkerSection({
   /** Blocks both buttons (e.g. DM-imposed city lock). */
   lockReason?: string | null;
 }) {
-  const workerLabel = usesHelpers(building.id) ? "Helpers" : building.id === "barracks" ? "Guards" : "Workers";
+  const workerLabel = usesHelpers(building.id) ? "Helpers" : (building.id === "barracks" || building.id === "palisade") ? "Guards" : "Workers";
   const [workers, setWorkers] = useState(building.workers);
   const [saving, setSaving] = useState(false);
   const notableWorkers = building.notableWorkers ?? 0;
@@ -565,7 +567,7 @@ function WorkerSection({
         )}
         {crew.output === 0 && (
           <p style={{ width: "100%", fontSize: "11px", fontStyle: "italic", color: P.inkFaded, margin: 0 }}>
-            {building.id === "barracks"
+            {building.id === "barracks" || building.id === "palisade"
               ? "Post guards to improve town safety."
               : "Assign workers to begin production."
             }
@@ -1078,7 +1080,7 @@ const BARRACKS_TABS: { id: BarracksTab; label: string }[] = [
   { id: "safety",   label: "Town Safety" },
 ];
 
-function BarracksPanel({ present, lastPatrol, palisadeLevel, building, buildersCount = 0, freeWorkers = 0, cityDate = "", locked = false }: { present: number; lastPatrol: number | null; palisadeLevel: number; building: BuildingWithNpcs; buildersCount?: number; freeWorkers?: number; cityDate?: string; locked?: boolean }) {
+function BarracksPanel({ present, lastPatrol, gateGuards, palisadeLevel, building, buildersCount = 0, freeWorkers = 0, cityDate = "", locked = false }: { present: number; lastPatrol: number | null; gateGuards: number; palisadeLevel: number; building: BuildingWithNpcs; buildersCount?: number; freeWorkers?: number; cityDate?: string; locked?: boolean }) {
   const [tab, setTab] = useState<BarracksTab>("overview");
 
   return (
@@ -1086,7 +1088,7 @@ function BarracksPanel({ present, lastPatrol, palisadeLevel, building, buildersC
       <TabBar tabs={BARRACKS_TABS} active={tab} onSelect={(id) => setTab(id as BarracksTab)} />
       <div style={{ flex: 1, overflowY: "auto", padding: "14px", background: P.bg }}>
         {tab === "overview" && <DefaultContent building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} workerLockReason={locked ? CITY_LOCK_REASON : null} />}
-        {tab === "safety"   && <TownSafety present={present} lastPatrol={lastPatrol} building={building} palisadeLevel={palisadeLevel} />}
+        {tab === "safety"   && <TownSafety present={present} lastPatrol={lastPatrol} building={building} gateGuards={gateGuards} palisadeLevel={palisadeLevel} />}
       </div>
     </>
   );
@@ -1145,9 +1147,9 @@ function getSafetyTier(safetyPct: number): SafetyTier {
   };
 }
 
-function TownSafety({ building, palisadeLevel, lastPatrol, present }: { present: number; building: BuildingWithNpcs; palisadeLevel: number; lastPatrol: number | null }) {
+function TownSafety({ building, gateGuards, palisadeLevel, lastPatrol, present }: { present: number; building: BuildingWithNpcs; gateGuards: number; palisadeLevel: number; lastPatrol: number | null }) {
   const { guards, capacity: max, patrol: nextPatrol, palisade, workload } = townSafety(
-    building.level as Level, building.workers, palisadeLevel, present, building.upgradeEndDate ? 0 : building.effectiveWorkers,
+    building.level as Level, building.workers, palisadeLevel, present, building.upgradeEndDate ? 0 : building.effectiveWorkers, gateGuards,
   );
   const patrol = lastPatrol ?? nextPatrol;
   const total = Math.min(99, patrol + palisade);
@@ -1185,7 +1187,7 @@ function TownSafety({ building, palisadeLevel, lastPatrol, present }: { present:
           Next watch with current crew · {Math.min(99, nextPatrol + palisade)}% including palisade
         </p>}
         <p style={{ fontSize: "12px", marginBottom: "8px" }}>
-          {present} residents in town · {Math.round(workload * 100)}% patrol workload
+          {palisadeLevel >= 2 && `Gate guards ${gateGuards}/4 · `}{present} residents in town · {Math.round(workload * 100)}% patrol workload
         </p>
         {/* Safety bar */}
         <div style={{

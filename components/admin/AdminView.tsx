@@ -1,4 +1,5 @@
 "use client";
+import { PALISADE_PROJECT } from "@/lib/gates";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useCityUpdate } from "@/lib/sseClient";
@@ -188,6 +189,7 @@ export default function AdminView({ initial }: AdminViewProps) {
       <div className="flex-1 overflow-y-auto p-6">
         {activeTab === "buildings" && (
           <BuildingManager
+            gateGuards={snapshot.gates?.workers}
             buildings={snapshot.buildings}
             city={snapshot.city}
             onAction={onAction}
@@ -199,7 +201,7 @@ export default function AdminView({ initial }: AdminViewProps) {
         {activeTab === "time" && (
           <TimeManager
             city={snapshot.city}
-            buildings={snapshot.buildings}
+            buildings={snapshot.gates ? [...snapshot.buildings, snapshot.gates] : snapshot.buildings}
             hiddenBuildings={snapshot.mapSettings.hiddenBuildings}
             effectiveMorale={snapshot.dailyRates.effectiveMorale}
             stormActive={snapshot.mapSettings.stormActive}
@@ -209,14 +211,14 @@ export default function AdminView({ initial }: AdminViewProps) {
         )}
         {activeTab === "citizens" && (
           <CitizensManager
-            buildings={snapshot.buildings}
+            buildings={snapshot.gates ? [...snapshot.buildings, snapshot.gates] : snapshot.buildings}
             cityDate={snapshot.city.currentDate}
             onAction={onAction}
           />
         )}
 {activeTab === "quests" && <QuestManager cityDate={snapshot.city.currentDate} />}
         {activeTab === "records" && <TownRecords cityDate={snapshot.city.currentDate} />}
-        {activeTab === "settings" && <SettingsManager buildings={snapshot.buildings} />}
+        {activeTab === "settings" && <SettingsManager buildings={snapshot.buildings.filter(b => b.id !== PALISADE_PROJECT)} />}
       </div>
     </div>
   );

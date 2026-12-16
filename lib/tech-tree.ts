@@ -1,5 +1,6 @@
+import { PALISADE_PROJECT } from "./gates";
 import {
-  BUILDING_BLUEPRINTS, campEffect, GUARD_SAFETY_CAP, MARKET_RATES, PALISADE_UPGRADES, PREV_LEVEL,
+  BUILDING_BLUEPRINTS, campEffect, GUARD_SAFETY_CAP, MARKET_RATES, palisadeUpgrade, PALISADE_UPGRADES, PREV_LEVEL,
   computeUpgradeCost, computeUpgradeDays, usesHelpers, type Level, type LevelStats,
 } from "./game-data";
 import { recoveryPercent } from "./traits";
@@ -122,6 +123,7 @@ export function techTree({ buildings, city, mapSettings }: CitySnapshot): Branch
     ? guild.effectiveWorkers ?? guild.workers : 0;
   const branches: Branch[] = [];
   for (const id of new Set([...Object.keys(names), ...Object.keys(BUILDING_BLUEPRINTS), ...buildings.map(b => b.id)])) {
+    if (id === "palisade" || id === PALISADE_PROJECT) continue;
     if (mapSettings.concealedBuildings.includes(id)) {
       branches.push({ id, name: "Unrevealed location", current: 0, steps: [], concealed: true });
       continue;
@@ -165,10 +167,15 @@ export function techTree({ buildings, city, mapSettings }: CitySnapshot): Branch
   }
   branches.push({
     id: "palisade", name: "Palisade", current: city.palisadeLevel,
-    steps: PALISADE_UPGRADES.map(({ name, safety, cost }, i) => ({
-      requirement: i >= city.palisadeLevel ? guildRequirement("palisade", i + 1, guildTier) : null,
-      tier: i + 1, effects: [name, `+${safety} points to town safety`], cost: { ...cost, days: 0 },
-    })),
+    finish: buildings.find(b => b.id === PALISADE_PROJECT)?.upgradeEndDate,
+    steps: PALISADE_UPGRADES.map(({ name, safety }, i) => {
+      const { cost, days } = palisadeUpgrade(i, crew)!;
+      return {
+        requirement: i >= city.palisadeLevel ? guildRequirement("palisade", i + 1, guildTier) : null,
+        tier: i + 1, effects: [name, `+${safety} points to town safety`, ...(i === 1 ? ["Requires 2 guards per gate · 4 total", "Base wages · 4 gold/day"] : [])],
+        cost: { ...cost, days },
+      };
+    }),
   });
   return branches;
 }

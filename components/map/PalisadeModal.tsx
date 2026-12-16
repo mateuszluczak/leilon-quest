@@ -1,8 +1,12 @@
 "use client";
+import { daysBetween } from "@/lib/resources";
+import { formatHarptosDate } from "@/lib/harptos";
 
 import { guildRequirement, numerals } from "@/lib/guild";
 import { Coins, Hammer } from "lucide-react";
-import { palisadeBonus, PALISADE_UPGRADES } from "@/lib/game-data";
+import { WorkerSection } from "./BuildingModal";
+import type { BuildingWithNpcs } from "@/lib/types";
+import { BUILDING_BLUEPRINTS, palisadeBonus, palisadeUpgrade, PALISADE_UPGRADES } from "@/lib/game-data";
 import LocationModal from "./LocationModal";
 
 const P = {
@@ -13,12 +17,18 @@ const P = {
 
 const LEVEL_DESCRIPTION: Record<number, string> = {
   0: "The palisade is in ruins — gaps and rotted timbers leave Leilon exposed. Travelers wander in unchallenged.",
-  1: "Watchposts overlook the wooden walls. Gaps remain where the old timbers gave way.",
-  2: "Fresh timbers close the gaps in the palisade. Only the roads into Leilon remain open.",
-  3: "Heavy wooden gates guard the roads into Leilon. At dusk, the watch bars them for the night.",
+  1: "Fresh timbers close the gaps in the palisade. Only the roads into Leilon remain open.",
+  2: "Heavy wooden gates guard the roads into Leilon. At dusk, the watch bars them for the night.",
+  3: "A second row of timber and a packed earth embankment reinforce the walls between the two gates.",
 };
 
 interface PalisadeModalProps {
+  builders: number;
+  cityDate: string;
+  due?: string | null;
+  gates?: BuildingWithNpcs;
+  locked: boolean;
+  freeWorkers: number;
   guildTier: number;
   level: number;
   /** Required for desktop anchored positioning; omitted on mobile (fullscreen). */
@@ -26,17 +36,27 @@ interface PalisadeModalProps {
   onClose: () => void;
 }
 
-export default function PalisadeModal({ guildTier, level, anchorRect, onClose }: PalisadeModalProps) {
-  const next = PALISADE_UPGRADES[level];
+export default function PalisadeModal({ builders = 0, due, cityDate, gates, locked, freeWorkers, guildTier, level, anchorRect, onClose }: PalisadeModalProps) {
+  const next = palisadeUpgrade(level, builders);
+  const remaining = due ? daysBetween(cityDate, due) : 0;
   const cost = next?.cost;
   const requirement = cost && guildRequirement("palisade", level + 1, guildTier);
   return (
     <LocationModal title="Palisade" register="City defences" subtitle={level ? `Level ${numerals[level]} · ${PALISADE_UPGRADES[level - 1].name}` : "Ruined"}
       description={LEVEL_DESCRIPTION[level]} anchorRect={anchorRect} onClose={onClose}>
       <p style={{ marginBottom: "12px", color: P.inkFaded }}>
-        Town safety +{palisadeBonus(level)} points{next && ` · ${next.name} +${next.safety} points total`}
+        Town safety +{palisadeBonus(level, gates?.workers)} points{next && ` · ${next.name} +${next.safety} points maximum`}
       </p>
-      {cost && (
+      {level >= 1 && <p style={{ marginBottom: "10px", fontSize: "13px" }}>
+        Each gate needs 2 guards. Fill all 4 posts for +5 safety. Guards earn Guard XP and a base wage of 1 gold per day.
+      </p>}
+      {gates && <WorkerSection key={gates.workers} building={gates} stats={BUILDING_BLUEPRINTS.palisade[level === 2 ? "level_2" : "level_3"]}
+        freeWorkers={freeWorkers} lockReason={locked ? "Assignments locked" : null} />}
+      {due && <p style={{ marginTop: "10px" }}>
+        <strong>{next?.name} under construction</strong><br />
+        {remaining} day{remaining === 1 ? "" : "s"} remaining · Due {formatHarptosDate(due)}
+      </p>}
+      {!due && cost && (
         <div>
           {requirement && <p style={{ marginBottom: "6px" }}>{requirement}</p>}
           <div style={{
@@ -51,7 +71,7 @@ export default function PalisadeModal({ guildTier, level, anchorRect, onClose }:
               textTransform: "uppercase",
               color: P.goldDark,
             }}>
-              Upgrade Cost
+              Upgrade Cost · {next.days} days
             </span>
           </div>
           <div style={{

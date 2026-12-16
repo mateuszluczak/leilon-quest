@@ -7,7 +7,7 @@ export const TRADES = [
   { id: "construction", field: "constructionDays", idleField: "constructionIdleDays", name: "Construction", workplaces: ["builders_guild"], roleName: "Builder", icon: "hammer" },
   { id: "fishing", field: "fishingDays", idleField: "fishingIdleDays", name: "Fishing", workplaces: ["fishery"], roleName: "Fisher", icon: "fish" },
   { id: "woodcutting", field: "woodcuttingDays", idleField: "woodcuttingIdleDays", name: "Woodcutting", workplaces: ["lumberyard"], roleName: "Woodcutter", icon: "axe" },
-  { id: "guarding", field: "guardDays", idleField: "guardIdleDays", name: "Guard duty", workplaces: ["barracks"], roleName: "Guard", icon: "shield" },
+  { id: "guarding", field: "guardDays", idleField: "guardIdleDays", name: "Guard duty", workplaces: ["barracks", "palisade"], roleName: "Guard", icon: "shield" },
   { id: "farming", field: "farmingDays", idleField: "farmingIdleDays", name: "Farming", workplaces: ["pinchwit_farm"], roleName: "Farmer", icon: "sprout" },
   { id: "crafting", field: "craftingDays", idleField: "craftingIdleDays", name: "Crafting", workplaces: ["smithy", "barge_yard", "tavern"], roleName: "Crafter", icon: "anvil" },
 ] as const;

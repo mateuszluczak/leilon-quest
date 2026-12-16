@@ -1,4 +1,5 @@
 "use client";
+import { PALISADE_PROJECT } from "@/lib/gates";
 
 import header from "@/components/hud/CityHeader.module.css";
 import { useState } from "react";
@@ -24,7 +25,8 @@ export default function BuildingsList({ snapshot, onBuildingClick, onPoiClick, o
   const navigation = useMobileNavigation();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("All");
-  const visible = buildings.filter((b) => !mapSettings.hiddenBuildings.includes(b.id));
+  const palisadeBuilding = buildings.some(b => b.id === PALISADE_PROJECT && b.upgradeEndDate);
+  const visible = buildings.filter((b) => b.id !== PALISADE_PROJECT && !mapSettings.hiddenBuildings.includes(b.id));
   const rows = visible.filter((b) => {
     const concealed = mapSettings.concealedBuildings.includes(b.id);
     if (!(concealed ? "???" : b.name).toLowerCase().includes(query.trim().toLowerCase())) return false;
@@ -38,7 +40,7 @@ export default function BuildingsList({ snapshot, onBuildingClick, onPoiClick, o
   });
   const points = POINTS_OF_INTEREST.filter((point) =>
     filter === "All" && point.name.toLowerCase().includes(query.trim().toLowerCase()));
-  const showPalisade = (filter === "All" || (filter === "Ruined" && city.palisadeLevel === 0)) && "palisade".includes(query.trim().toLowerCase());
+  const showPalisade = ((filter === "Building" && palisadeBuilding) || filter === "All" || (filter === "Ruined" && city.palisadeLevel === 0) || (filter === "Workplaces" && !!snapshot.gates)) && (snapshot.gates?.name ?? "Palisade").toLowerCase().includes(query.trim().toLowerCase());
   const lowReserves = (["gold", "food"] as const).filter((r) => dailyRates[r] < 0 && city[r] / -dailyRates[r] < 3);
   return <main className="mobile-city-body">
     <div className={header.resources}>
@@ -69,7 +71,7 @@ export default function BuildingsList({ snapshot, onBuildingClick, onPoiClick, o
       <p className="mobile-building-caption">Daily output after wages & morale. Tap a location for details.</p>
       <div className="mobile-building-list">
         {showPalisade && <button type="button" className="mobile-building-card" onClick={onPalisadeClick}>
-          <span className="mobile-building-icon"><Shield size={22} /></span><span className="mobile-building-info"><strong>Palisade</strong><small>{city.palisadeLevel === 0 ? "Ruined" : `Level ${city.palisadeLevel} · ${PALISADE_UPGRADES[city.palisadeLevel - 1].name}`}</small></span><ChevronRight size={18} />
+          <span className="mobile-building-icon"><Shield size={22} /></span><span className="mobile-building-info"><strong>Palisade</strong><small>{palisadeBuilding && "Under construction · "}{city.palisadeLevel === 0 ? "Ruined" : `Level ${city.palisadeLevel} · ${PALISADE_UPGRADES[city.palisadeLevel - 1].name}`}{snapshot.gates && ` · ${snapshot.gates.workers}/4 guards`}</small></span><ChevronRight size={18} />
         </button>}
         {rows.map((b) => {
           const concealed = mapSettings.concealedBuildings.includes(b.id);

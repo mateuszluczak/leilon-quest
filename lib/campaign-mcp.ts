@@ -38,7 +38,7 @@ function summary(c: Citizen, building: string | null) {
     id: c.id, firstName: c.firstName, lastName: c.lastName, age: c.age, race: c.race, gender: c.gender,
     racialTrait: RACIAL[ancestry(c)].name,
     traits: c.traits.map(t => ({ name: TRAITS[t.id].name, revealed: t.revealed })),
-    role: c.role, occupation: citizenRoleLabel(c), buildingId: c.buildingId, assignedBuilding: building,
+    role: c.role, occupation: citizenRoleLabel(c), buildingId: c.buildingId, assignedBuilding: c.buildingId === "palisade" ? "Palisade Gates" : building,
     status: c.status, away: !!c.away, draft: !!c.draft, concealed: !!c.concealed, canWork: canWork(c),
   };
 }

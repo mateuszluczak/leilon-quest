@@ -13,7 +13,7 @@ export const city = sqliteTable("city", {
   foodShortage: real("food_shortage").notNull().default(0),
   debtDays: integer("debt_days").notNull().default(0),
   lastPatrol: integer("last_patrol"), // null until the first watch is settled
-  palisadeLevel: integer("palisade_level").notNull().default(0), // 0=ruined, 1=wooden walls, 2=fixed palisade, 3=gates
+  palisadeLevel: integer("palisade_level").notNull().default(0), // 0=ruined, 1=fixed palisade, 2=gates, 3=reinforced walls
   totalDeceased: integer("total_deceased").notNull().default(0),
   morale: integer("morale").notNull().default(0), // base morale set by DM, -100 to 100
   playerPassword: text("player_password"), // shared password for player access (nullable = no login required yet)

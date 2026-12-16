@@ -49,6 +49,12 @@ export type LevelStats = {
   upgradeDays: number;      // base days for the upgrade to next level (0 = not upgradeable)
 };
 
+export const GATE_GUARDS = 2 * 2;
+const unstaffedWall: LevelStats = {
+  goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0,
+  matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: null, upgradeDays: 0,
+};
+
 // Temporary shelter reduces the penalty without adding permanent homes.
 export const FULL_HOUSING_PENALTY_PERCENT = 25;
 export const HOUSING_PENALTY: Record<Level, number> = {
@@ -117,6 +123,11 @@ export const BUILDING_BLUEPRINTS: Record<string, Record<Level, LevelStats>> = {
     level_1: { goldPerDay: 0, matsPerDay: 5,  foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 120, materials: 150 }, upgradeDays: 3 },
     level_2: { goldPerDay: 0, matsPerDay: 10, foodPerDay: 0, workersMax: 1, wagePerWorker: 1, matsPerWorker: 4, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 240, materials: 300 }, upgradeDays: 5 },
     level_3: { goldPerDay: 0, matsPerDay: 18, foodPerDay: 0, workersMax: 2, wagePerWorker: 1, matsPerWorker: 4, foodPerWorker: 0, housingCapacity: 0, upgradeCost: null,                           upgradeDays: 0 },
+  },
+  palisade: {
+    ruined: unstaffedWall, level_1: unstaffedWall,
+    level_2: { ...unstaffedWall, workersMax: GATE_GUARDS, wagePerWorker: 1 },
+    level_3: { ...unstaffedWall, workersMax: GATE_GUARDS, wagePerWorker: 1 },
   },
   barracks: {
     ruined:  { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0,  wagePerWorker: 1, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 100, materials: 90  }, upgradeDays: 3 },
@@ -224,20 +235,27 @@ export const GUARD_SAFETY_CAP: Record<Level, number> = {
 
 // Indexed by the current level. Each entry describes the next upgrade.
 export const PALISADE_UPGRADES = [
-  { name: "Wooden walls & watchposts", safety: 5, cost: { gold: 160, materials: 480 } },
-  { name: "Fixed Palisade", safety: 10, cost: { gold: 320, materials: 960 } },
-  { name: "Gates", safety: 15, cost: { gold: 640, materials: 1920 } },
+  { name: "Fixed Palisade", safety: 5, days: 10, cost: { gold: 80, materials: 480 } },
+  { name: "Gates", safety: 10, days: 7, cost: { gold: 160, materials: 600 } },
+  { name: "Reinforced Walls", safety: 15, days: 14, cost: { gold: 320, materials: 720 } },
 ] as const;
 
-export function palisadeBonus(level: number) {
-  return PALISADE_UPGRADES[level - 1]?.safety ?? 0;
+export function palisadeUpgrade(level: number, builders: number) {
+  const step = PALISADE_UPGRADES[level];
+  if (!step) return null;
+  return { ...step, cost: computeUpgradeCost(step.cost, builders), days: computeUpgradeDays(step.days, builders) };
+}
+
+export function palisadeBonus(level: number, gateGuards = 0) {
+  const maximum = PALISADE_UPGRADES[level - 1]?.safety ?? 0;
+  return level >= 2 && gateGuards < GATE_GUARDS ? maximum - 5 : maximum;
 }
 
 // Half the patrol workload is fixed (gates, docks, perimeter). The rest
 // scales with the population in town, with the original balance at 40.
 const PATROL_BASE_POPULATION = 40;
 
-export function townSafety(level: Level, workers: number, palisadeLevel: number, present: number, effectiveWorkers = workers) {
+export function townSafety(level: Level, workers: number, palisadeLevel: number, present: number, effectiveWorkers = workers, gateGuards = 0) {
   const capacity = BUILDING_BLUEPRINTS.barracks[level].workersMax;
   const guards = Math.min(capacity, Math.max(0, workers));
   const workload = (1 + Math.max(0, present) / PATROL_BASE_POPULATION) / 2;
@@ -246,6 +264,6 @@ export function townSafety(level: Level, workers: number, palisadeLevel: number,
     + Math.min(5, Math.max(0, strength - 5)) * 2
     + Math.max(0, strength - 10) * 1.8;
   const patrol = Math.min(GUARD_SAFETY_CAP[level], Math.round(points));
-  const palisade = palisadeBonus(palisadeLevel);
+  const palisade = palisadeBonus(palisadeLevel, gateGuards);
   return { guards, capacity, patrol, palisade, workload, total: Math.min(99, patrol + palisade) };
 }

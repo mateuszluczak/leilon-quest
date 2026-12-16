@@ -1,3 +1,4 @@
+import { workplaces } from "@/lib/gates";
 import { roster } from "@/lib/roster";
 import { foodBudget, wageFactor } from "@/lib/traits";
 import { NextRequest, NextResponse } from "next/server";
@@ -16,13 +17,13 @@ export async function GET() {
   const isDm = await isDmAuthenticated();
   const rawCitizens = db.select().from(citizens).all();
   const allCitizens = isDm ? rawCitizens : rawCitizens.filter((c) => c.draft !== 1);
-  const allBuildings = db.select().from(buildings).all();
+  const cityRow = db.select().from(city).where(eq(city.id, 1)).get();
+  const allBuildings = workplaces(db.select().from(buildings).all(), cityRow?.palisadeLevel ?? 0);
 
   const buildingMap = new Map(allBuildings.map((b) => [b.id, b.name]));
   const parentage = db.select().from(citizenParents).all();
   const siblings = db.select().from(citizenSiblings).all();
 
-  const cityRow = db.select().from(city).where(eq(city.id, 1)).get();
   const hidden = JSON.parse(cityRow?.hiddenBuildings ?? "[]") as string[];
   const active = allBuildings.filter(b => !hidden.includes(b.id) && b.level !== "ruined" && !b.upgradeEndDate);
   const portions = foodBudget(roster(db, rawCitizens), active).portions;
@@ -115,7 +116,7 @@ export async function PATCH(req: NextRequest) {
     if (!canWork(citizen)) return reject("Only present, uninjured citizens of working age can be assigned.");
     if (citizen.buildingId === buildingId) return null;
 
-    const allBuildings = tx.select().from(buildings).all();
+    const allBuildings = workplaces(tx.select().from(buildings).all(), cityRow.palisadeLevel);
     const construction = allBuildings.find((b) => b.upgradeEndDate);
     if (citizen.buildingId === "builders_guild" && construction) {
       return reject(`Builders are locked while ${construction.name} is under construction.`, 409);
@@ -134,7 +135,7 @@ export async function PATCH(req: NextRequest) {
     tx.update(citizens).set({ buildingId }).where(eq(citizens.id, citizenId)).run();
     const allCitizens = tx.select().from(citizens).all();
     for (const id of new Set([citizen.buildingId, buildingId])) {
-      if (!id) continue;
+      if (!id || id === "palisade") continue;
       const workers = allCitizens.filter((c) => c.buildingId === id && canWork(c)).length;
       tx.update(buildings).set({ workers }).where(eq(buildings.id, id)).run();
     }

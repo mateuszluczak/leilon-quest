@@ -1,3 +1,4 @@
+import { workplaces } from "@/lib/gates";
 import { linkQuests } from "@/lib/quest-mentions";
 import { roster } from "@/lib/roster";
 import { foodBudget } from "@/lib/traits";
@@ -20,7 +21,7 @@ export async function GET() {
   const isDm = await isDmAuthenticated();
 
   const residents = roster();
-  const allBuildings = withWorkforce(db.select().from(buildings).all(), residents, cityRow.professionsEnabled === 1, cityRow.currentDate);
+  const allBuildings = withWorkforce(workplaces(db.select().from(buildings).all(), cityRow.palisadeLevel), residents, cityRow.professionsEnabled === 1, cityRow.currentDate);
   const hiddenBuildings = JSON.parse(cityRow.hiddenBuildings ?? "[]") as string[];
   const activeBuildings = allBuildings.filter((b) => !hiddenBuildings.includes(b.id));
   const allQuests = linkQuests(db.select().from(quests).all(), residents, isDm);
@@ -102,7 +103,8 @@ export async function GET() {
 
   return NextResponse.json({
     city: { ...cityRow, population: totalPop },
-    buildings: buildingsWithNotables,
+    buildings: buildingsWithNotables.filter(b => b.id !== "palisade"),
+    gates: buildingsWithNotables.find(b => b.id === "palisade"),
     population: { healthy, injured, exhausted: allCitizens.filter(c => c.status === "exhausted").length },
     dailyRates,
     housing, moraleModifier,

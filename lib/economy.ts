@@ -1,6 +1,7 @@
+import { workplaces } from "./gates";
 import { foodBudget, isWorker, TRAITS } from "./traits";
 import type { Building, Citizen, City } from "./schema";
-import { BUILDING_BLUEPRINTS, builderDiscount, isBuildingClosed, townSafety, type Level } from "./game-data";
+import { BUILDING_BLUEPRINTS, builderDiscount, palisadeBonus, isBuildingClosed, townSafety, type Level } from "./game-data";
 import { calculateDailyRates, cityConditions, type DailyRates } from "./resources";
 import { canWork, hasWorkingHealth, citizenTypeLabel } from "./names";
 import { tradeForBuilding, tradeLevel, withWorkforce } from "./trades";
@@ -117,8 +118,9 @@ export function buildEconomySnapshot(input: {
   const enabled = city.professionsEnabled === 1;
   const hidden = JSON.parse(city.hiddenBuildings) as string[];
   const concealed = JSON.parse(city.concealedBuildings) as string[];
-  const active = withWorkforce(input.buildings.filter((b) => !hidden.includes(b.id)), citizens, enabled, city.currentDate);
+  const active = withWorkforce(workplaces(input.buildings, city.palisadeLevel).filter((b) => !hidden.includes(b.id)), citizens, enabled, city.currentDate);
   // Ignore disabled postings in Economy without changing the saved assignments.
+  const gateGuards = active.find(b => b.id === "palisade")?.workers ?? 0;
   const population = citizens.filter((c) => c.status !== "dead" && c.draft !== 1)
     .map(c => c.buildingId && hidden.includes(c.buildingId) ? { ...c, buildingId: null } : c);
   const total = population.length || (input.fallbackPopulation?.healthy ?? 0) + (input.fallbackPopulation?.injured ?? 0);
@@ -203,8 +205,12 @@ export function buildEconomySnapshot(input: {
     let service: string | null = null;
     if (building.id === "builders_guild" && status === "active") service = `${Math.round(builderDiscount(building.effectiveWorkers) * 100)}% construction cost/time discount`;
     if (building.id === "barracks" && status === "active") {
-      const next = townSafety(building.level as Level, building.workers, city.palisadeLevel, present, building.effectiveWorkers);
+      const next = townSafety(building.level as Level, building.workers, city.palisadeLevel, present, building.effectiveWorkers, gateGuards);
       service = `Next watch · ${next.total}% town safety including palisade · ${present} residents present`;
+    }
+    if (building.id === "palisade") {
+      service = `Gate duty · ${gateGuards}/4 guards · 2 per gate · +${palisadeBonus(city.palisadeLevel, gateGuards)} town safety`;
+      if (vacancies) attention.push("Staff both gates to earn the extra 5 safety points");
     }
     let wagePerUnit: EconomyBuilding["wagePerUnit"] = null;
     if (rowRates.wages > 0 && rowRates.food > 0 && rowRates.materials === 0 && building.goldPerDay === 0) wagePerUnit = { resource: "food", gold: round(rowRates.wages / rowRates.food) };

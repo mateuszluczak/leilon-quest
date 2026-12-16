@@ -41,6 +41,7 @@ function clampOffset(
 
 interface CityMapProps {
   buildings: BuildingWithNpcs[];
+  palisadeBuilding?: boolean;
   palisadeLevel: number;
   palisadeMapX: number;
   palisadeMapY: number;
@@ -58,6 +59,7 @@ interface CityMapProps {
 
 export default function CityMap({
   buildings,
+  palisadeBuilding,
   palisadeLevel,
   palisadeMapX,
   palisadeMapY,
@@ -362,6 +364,7 @@ export default function CityMap({
 
         {/* Palisade nameplate — same scaled-world layer as other building labels */}
         <PalisadeNameplate
+          underConstruction={palisadeBuilding}
           level={palisadeLevel}
           mapX={palisadeMapX}
           mapY={palisadeMapY}

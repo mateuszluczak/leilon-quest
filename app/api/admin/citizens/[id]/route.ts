@@ -1,3 +1,4 @@
+import { gatePost, PALISADE_PROJECT } from "@/lib/gates";
 import { isDmAuthenticated } from "@/lib/auth";
 import { isWorker, RACES, recoveryPercent } from "@/lib/traits";
 import { NextRequest, NextResponse } from "next/server";
@@ -18,6 +19,7 @@ function buildingUnderConstruction() {
 }
 
 function syncWorkers(buildingId: string) {
+  if (buildingId === "palisade") return;
   const assigned = db.select().from(citizens).where(eq(citizens.buildingId, buildingId)).all().filter(isWorker);
   const count = assigned.filter(canWork).length;
   const notableCount = assigned.length - count;
@@ -65,7 +67,7 @@ export async function PATCH(
   // ── assign ────────────────────────────────────────────────────
   if (body.action === "assign") {
     const { buildingId } = body;
-    if (!buildingId) {
+    if (!buildingId || buildingId === PALISADE_PROJECT) {
       return NextResponse.json({ error: "buildingId required" }, { status: 400 });
     }
 
@@ -81,6 +83,7 @@ export async function PATCH(
 
     const isNotable = citizen.role === "notable";
 
+    if (isNotable && buildingId === "palisade") return NextResponse.json({ error: "Gate duty requires a regular guard." }, { status: 400 });
     if (!isNotable && !canWork(citizen)) {
       return NextResponse.json(
         { error: "This citizen cannot be assigned to work (injured or too young/old)." },
@@ -88,7 +91,7 @@ export async function PATCH(
       );
     }
 
-    const building = db.select().from(buildings).where(eq(buildings.id, buildingId)).get();
+    const building = buildingId === "palisade" ? gatePost(cityRow.palisadeLevel) : db.select().from(buildings).where(eq(buildings.id, buildingId)).get();
     if (!building || building.level === "ruined") {
       return NextResponse.json({ error: "Building not found or ruined." }, { status: 400 });
     }
@@ -227,6 +230,7 @@ export async function PATCH(
   if (body.action === "set_notable") {
     const newRole = citizen.role === "notable" ? "citizen" : "notable";
     const updates: Record<string, unknown> = { role: newRole };
+    if (citizen.buildingId === "palisade") updates.buildingId = null;
     if (newRole === "citizen") {
       // Clear notable fields when demoting
       updates.npcRole = null;
@@ -274,7 +278,7 @@ export async function PATCH(
     if (newDraft === citizen.draft) {
       return NextResponse.json({ ok: true });
     }
-    db.update(citizens).set({ draft: newDraft }).where(eq(citizens.id, citizenId)).run();
+    db.update(citizens).set({ draft: newDraft, ...(newDraft && citizen.buildingId === "palisade" ? { buildingId: null } : {}) }).where(eq(citizens.id, citizenId)).run();
     syncPopulation();
     if (newDraft === 0) {
       db.insert(townRecords).values({
@@ -303,7 +307,7 @@ export async function PATCH(
     // Away keeps the previous posting but reserves no seat. Never displace a replacement.
     let buildingId = citizen.buildingId;
     if (!newAway && buildingId && canWork({ ...citizen, away: 0 })) {
-      const building = db.select().from(buildings).where(eq(buildings.id, buildingId)).get();
+      const building = buildingId === "palisade" ? gatePost(cityRow.palisadeLevel) : db.select().from(buildings).where(eq(buildings.id, buildingId)).get();
       const capacity = building ? BUILDING_BLUEPRINTS[buildingId]?.[building.level as Level]?.workersMax ?? 0 : 0;
       const occupied = db.select().from(citizens).where(eq(citizens.buildingId, buildingId)).all().filter(canWork).length;
       if (occupied >= capacity) buildingId = null;

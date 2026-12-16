@@ -1,4 +1,5 @@
 "use client";
+import { PALISADE_PROJECT } from "@/lib/gates";
 
 import { revealCity } from "@/components/auth/cityEntrance";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -94,6 +95,10 @@ export default function CityView({ initial }: CityViewProps) {
     concealedBuildings: [] as string[],
   };
 
+  const builders = guild && guildTier > 0 && !guild.upgradeEndDate && !mapSettings.hiddenBuildings.includes(guild.id)
+    ? guild.effectiveWorkers ?? guild.workers : 0;
+  const palisadeDue = snapshot.buildings.find(b => b.id === PALISADE_PROJECT)?.upgradeEndDate;
+
   function navigate(section: MobileSection) {
     setSelectedBuilding(null);
     setAnchorRect(null);
@@ -137,7 +142,8 @@ export default function CityView({ initial }: CityViewProps) {
 
           <div className="relative flex flex-col flex-1 overflow-hidden">
             <CityMap
-              buildings={snapshot.buildings}
+              buildings={snapshot.buildings.filter(b => b.id !== PALISADE_PROJECT)}
+              palisadeBuilding={!!palisadeDue}
               palisadeLevel={snapshot.city.palisadeLevel}
               palisadeMapX={snapshot.city.palisadeMapX}
               palisadeMapY={snapshot.city.palisadeMapY}
@@ -182,6 +188,10 @@ export default function CityView({ initial }: CityViewProps) {
       {(palisadeAnchor || palisadeOpen) && (
         <PalisadeModal
           guildTier={guildTier}
+          builders={builders} due={palisadeDue} cityDate={snapshot.city.currentDate}
+          gates={snapshot.gates}
+          freeWorkers={snapshot.dailyRates.freePopulation}
+          locked={snapshot.city.locked === 1}
           level={snapshot.city.palisadeLevel}
           anchorRect={palisadeAnchor}
           onClose={() => { setPalisadeAnchor(null); setPalisadeOpen(false); }}
@@ -197,10 +207,10 @@ export default function CityView({ initial }: CityViewProps) {
           availableMaterials={snapshot.city.materials}
           present={snapshot.housing.present}
           lastPatrol={snapshot.city.lastPatrol}
+          gateGuards={snapshot.gates?.workers}
           palisadeLevel={snapshot.city.palisadeLevel}
           population={snapshot.population}
-          buildersCount={guild && guildTier > 0 && !guild.upgradeEndDate && !mapSettings.hiddenBuildings.includes(guild.id)
-            ? guild.effectiveWorkers ?? guild.workers : 0}
+          buildersCount={builders}
           freeWorkers={snapshot.dailyRates.freePopulation}
           cityDate={snapshot.city.currentDate}
           constructionName={snapshot.buildings.find((b) => b.upgradeEndDate)?.name ?? null}

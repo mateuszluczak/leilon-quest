@@ -31,6 +31,7 @@ export type MapSettings = {
 export type CitySnapshot = {
   city: City;
   buildings: BuildingWithNpcs[];
+  gates?: BuildingWithNpcs;
   population: Pick<Population, "healthy" | "injured"> & { exhausted: number };
   dailyRates: DailyRates;
   housing: ReturnType<typeof import("./resources").cityConditions>["housing"];

@@ -1,4 +1,5 @@
 "use client";
+import { PALISADE_PROJECT } from "@/lib/gates";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import CitizenTraitsEditor from "./CitizenTraitsEditor";
@@ -552,7 +553,7 @@ function CitizenRowCard({
   });
 
   const availableNotableBuildings = allBuildings.filter(
-    (b) => b.level !== "ruined" && b.id !== citizen.buildingId
+    (b) => b.id !== PALISADE_PROJECT && b.id !== "palisade" && b.level !== "ruined" && b.id !== citizen.buildingId
   );
 
   // Builders are pinned to the guild while any building is under construction.

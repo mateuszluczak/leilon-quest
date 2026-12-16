@@ -1,3 +1,4 @@
+import { workplaces } from "@/lib/gates";
 import { linkQuests } from "@/lib/quest-mentions";
 import { roster } from "@/lib/roster";
 import { foodBudget } from "@/lib/traits";
@@ -33,7 +34,7 @@ export default async function PlayerPage() {
   }
 
   const residents = roster();
-  const allBuildings = withWorkforce(db.select().from(buildings).all(), residents, cityRow.professionsEnabled === 1, cityRow.currentDate);
+  const allBuildings = withWorkforce(workplaces(db.select().from(buildings).all(), cityRow.palisadeLevel), residents, cityRow.professionsEnabled === 1, cityRow.currentDate);
   const hiddenBuildings = JSON.parse(cityRow.hiddenBuildings ?? "[]") as string[];
   const activeBuildings = allBuildings.filter((b) => !hiddenBuildings.includes(b.id));
   const allQuests = linkQuests(db.select().from(quests).all(), residents, await isDmAuthenticated());
@@ -88,7 +89,8 @@ export default async function PlayerPage() {
 
   const initial: CitySnapshot = {
     city: { ...cityRow, population: totalPop },
-    buildings: buildingsWithNpcs,
+    buildings: buildingsWithNpcs.filter(b => b.id !== "palisade"),
+    gates: buildingsWithNpcs.find(b => b.id === "palisade"),
     population: { healthy, injured, exhausted: allLivingCitizens.filter(c => c.status === "exhausted").length },
     dailyRates: (() => {
       const base = calculateDailyRates(activeBuildings, totalPop, notableCount, injured, effectiveMorale, 100, residents.length ? foodBudget(residents, activeBuildings).total : undefined, cityRow.materials);

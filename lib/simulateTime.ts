@@ -1,5 +1,7 @@
+import { tierOf } from "./guild";
+import { workplaces, PALISADE_PROJECT } from "./gates";
 import type { Building, City } from "./schema";
-import { BUILDING_BLUEPRINTS, NEXT_LEVEL, townSafety, type Level } from "./game-data";
+import { BUILDING_BLUEPRINTS, LEVEL_LABEL, NEXT_LEVEL, townSafety, type Level } from "./game-data";
 import { addDays } from "./harptos";
 import { calculateDailyRates, cityConditions, daysBetween } from "./resources";
 import { DISCOVERY_DAYS, foodBudget, isWorker, workplaceAccident, TRAITS, type Resident } from "./traits";
@@ -7,7 +9,7 @@ import { advancePracticeDay, canPractise, withWorkforce } from "./trades";
 
 export function simulateTime(initial: { city: City; buildings: Building[]; citizens: Resident[]; fallbackPopulation?: { healthy: number; injured: number } }, toDate: string, firstDayProduction = 100) {
   const city = { ...initial.city };
-  const buildings = initial.buildings.map((b) => ({ ...b }));
+  const buildings = workplaces(initial.buildings, city.palisadeLevel).map((b) => ({ ...b }));
   const citizens = initial.citizens.map((c) => ({ ...c }));
   const enabled = city.professionsEnabled === 1;
   const hidden = JSON.parse(city.hiddenBuildings) as string[];
@@ -91,18 +93,19 @@ export function simulateTime(initial: { city: City; buildings: Building[]; citiz
       if (!building.upgradeEndDate || building.upgradeEndDate > nextDate) continue;
       const level = NEXT_LEVEL[building.level as Level];
       const stats = level ? BUILDING_BLUEPRINTS[building.id]?.[level] : null;
+      if (level && building.id === PALISADE_PROJECT) city.palisadeLevel = tierOf(level);
       if (level) building.level = level;
       if (stats) Object.assign(building, { goldPerDay: stats.goldPerDay, matsPerDay: stats.matsPerDay, foodPerDay: stats.foodPerDay });
       building.upgradeEndDate = null;
       building.upgradePrevLevel = null;
       building.upgradeBuildersCount = null;
-      completed.push({ id: building.id, name: building.name, date: nextDate, level: building.level });
+      completed.push({ id: building.id, name: building.name, date: nextDate, level: LEVEL_LABEL[building.level as Level] ?? building.level });
     }
   }
   city.currentDate = toDate;
   if (days > 0 && toDate > (city.experienceThroughDate ?? "")) city.experienceThroughDate = toDate;
   return {
-    city, buildings, citizens, completed, discoveries, accidents, rested, days, rates: initialRates.daily,
+    city, buildings: buildings.filter(b => b.id !== PALISADE_PROJECT || b.upgradeEndDate), citizens, completed, discoveries, accidents, rested, days, rates: initialRates.daily,
     gold: round(city.gold - starting.gold), materials: round(city.materials - starting.materials), food: round(city.food - starting.food),
   };
 }

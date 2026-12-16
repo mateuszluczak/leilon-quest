@@ -30,6 +30,7 @@ const LEVEL_BADGE_COLOR: Record<number, string> = {
 };
 
 interface PalisadeNameplateProps {
+  underConstruction?: boolean;
   level: number;
   mapX: number;
   mapY: number;
@@ -37,7 +38,7 @@ interface PalisadeNameplateProps {
   onClick: (rect: DOMRect) => void;
 }
 
-export default function PalisadeNameplate({ level, mapX, mapY, mapScale, onClick }: PalisadeNameplateProps) {
+export default function PalisadeNameplate({ underConstruction, level, mapX, mapY, mapScale, onClick }: PalisadeNameplateProps) {
   return (
     <div
       className="absolute"
@@ -78,7 +79,7 @@ export default function PalisadeNameplate({ level, mapX, mapY, mapScale, onClick
           className="text-[7px] leading-tight"
           style={{ color: LEVEL_BADGE_COLOR[level] }}
         >
-          {LEVEL_LABEL[level]}
+          {underConstruction ? "⚒ Building…" : LEVEL_LABEL[level]}
         </span>
       </button>
     </div>

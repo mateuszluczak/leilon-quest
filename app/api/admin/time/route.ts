@@ -1,3 +1,4 @@
+import { PALISADE_PROJECT } from "@/lib/gates";
 import { syncPopulation } from "@/lib/create-citizen";
 import { roster } from "@/lib/roster";
 import { NextRequest, NextResponse } from "next/server";
@@ -35,7 +36,7 @@ export async function GET(req: NextRequest) {
     city: cityRow, buildings: db.select().from(buildings).all(), citizens: roster(),
     fallbackPopulation: db.select().from(population).where(eq(population.id, 1)).get(),
   }, newDate, firstDayProduction);
-  return NextResponse.json({ newDate, firstDayProduction, days: preview.days, gold: preview.gold, materials: preview.materials, food: preview.food, rates: preview.rates, foodShortage: preview.city.foodShortage, debtDays: preview.city.debtDays, rested: preview.rested, accidents: preview.accidents });
+  return NextResponse.json({ newDate, firstDayProduction, days: preview.days, gold: preview.gold, materials: preview.materials, food: preview.food, rates: preview.rates, foodShortage: preview.city.foodShortage, debtDays: preview.city.debtDays, completed: preview.completed, rested: preview.rested, accidents: preview.accidents });
 }
 
 export async function POST(req: NextRequest) {
@@ -52,7 +53,7 @@ export async function POST(req: NextRequest) {
       fallbackPopulation: tx.select().from(population).where(eq(population.id, 1)).get(),
     }, newDate, firstDayProduction);
     tx.update(city).set({
-      currentDate: newDate, gold: simulated.city.gold, materials: simulated.city.materials,
+      palisadeLevel: simulated.city.palisadeLevel, currentDate: newDate, gold: simulated.city.gold, materials: simulated.city.materials,
       foodShortage: simulated.city.foodShortage, debtDays: simulated.city.debtDays, lastPatrol: simulated.city.lastPatrol,
       food: simulated.city.food, experienceThroughDate: simulated.city.experienceThroughDate,
     }).where(eq(city.id, 1)).run();
@@ -63,8 +64,12 @@ export async function POST(req: NextRequest) {
     record(newDate, "time_advance", `Time advanced ${simulated.days} days to ${formatHarptosDate(newDate)}${productionNote}. Net: ${fmt(simulated.gold)} gold, ${fmt(simulated.materials)} materials, ${fmt(simulated.food)} food.`);
     for (const discovery of simulated.discoveries) record(discovery.date, "trait", discovery.description);
     for (const completion of simulated.completed) {
-      const building = simulated.buildings.find((b) => b.id === completion.id)!;
-      tx.update(buildings).set(building).where(eq(buildings.id, building.id)).run();
+      if (completion.id === PALISADE_PROJECT) {
+        tx.delete(buildings).where(eq(buildings.id, PALISADE_PROJECT)).run();
+      } else {
+        const building = simulated.buildings.find((b) => b.id === completion.id)!;
+        tx.update(buildings).set(building).where(eq(buildings.id, building.id)).run();
+      }
       record(completion.date, "upgrade", `${completion.name} construction complete — now ${completion.level}.`);
     }
     for (const citizen of simulated.citizens) {

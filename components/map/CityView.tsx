@@ -198,7 +198,7 @@ export default function CityView({ initial }: CityViewProps) {
         />
       )}
 
-      <MusicPlayer track={snapshot.city.musicTrack ?? null} />
+      {process.env.NEXT_PUBLIC_DISABLE_MUSIC !== "true" && <MusicPlayer track={snapshot.city.musicTrack ?? null} />}
 
       {selectedBuilding && (isMobile || anchorRect) && (
         <BuildingModal

@@ -1,5 +1,6 @@
 "use client";
 
+import { MobileBackProvider } from "./MobileBack";
 import { createContext, useContext, type ReactNode } from "react";
 import { DraftingCompass, Building2, ChartColumn, ScrollText, Swords, Users } from "lucide-react";
 
@@ -7,7 +8,7 @@ export type MobileSection = "city" | "citizens" | "economy" | "tech" | "quests" 
 type Navigation = { active: MobileSection; onNavigate: (section: MobileSection) => void; mobile: boolean };
 const Context = createContext<Navigation | null>(null);
 export function MobileNavigationProvider({ value, children }: { value: Navigation; children: ReactNode }) {
-  return <Context.Provider value={value}>{children}</Context.Provider>;
+  return <Context.Provider value={value}><MobileBackProvider mobile={value.mobile}>{children}</MobileBackProvider></Context.Provider>;
 }
 export function useMobileNavigation() { return useContext(Context); }
 const sections = [

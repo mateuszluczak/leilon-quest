@@ -474,6 +474,7 @@ body {
  .civic-modal-header .civic-modal-heading { flex:1; }
  .civic-close-icon { display:none; }
  .civic-back-icon { display:block; }
+ .civic-modal-close[data-swiping] { color:var(--civic-ink); background:var(--civic-border); }
  .civic-modal-header .civic-modal-title { font-size:20px; }
  .civic-modal-header .civic-modal-eyebrow { font-size:8px; }
  .civic-filter { min-height:42px; padding:8px 12px; font-size:11px; }

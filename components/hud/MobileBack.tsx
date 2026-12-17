@@ -67,18 +67,29 @@ export function useSwipeBack() {
     queueMicrotask(stack.sync);
 
     let start: Touch | undefined;
+    let edgeTap: HTMLElement | null = null;
     function cancel() {
       start = undefined;
+      edgeTap = null;
       button.removeAttribute("data-swiping");
     }
     function begin(event: TouchEvent) {
       cancel();
-      if (event.target instanceof Element && event.target.closest("dialog, [role=dialog]") !== panel) return;
+      const target = event.target;
+      if (!(target instanceof Element) || target.closest("dialog, [role=dialog]") !== panel) return;
       const touch = event.touches[0];
-      if (event.touches.length !== 1 || touch.clientX > 40) return;
-      if (event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable=true]")) return;
-      for (let node = event.target as HTMLElement; node && node !== panel; node = node.parentElement!) {
-        if (node.scrollLeft > 0) return;
+      if (event.touches.length !== 1 || touch.clientX > 56) return;
+      if (target.closest("input, textarea, select, [contenteditable=true]")) return;
+
+      // WebKit can start page navigation before the first touchmove. Reserve
+      // only the outer edge, and only while a dismissible panel is open.
+      if (touch.clientX <= 20 && event.cancelable) {
+        event.preventDefault();
+        edgeTap = target.closest<HTMLElement>("button, a[href], label, [role=button], summary");
+      } else {
+        for (let node: Element | null = target; node && node !== panel; node = node.parentElement) {
+          if (node.scrollLeft > 0) return;
+        }
       }
       start = touch;
     }
@@ -87,6 +98,7 @@ export function useSwipeBack() {
       if (event.touches.length !== 1) return cancel();
       const dx = event.touches[0].clientX - start.clientX;
       const dy = Math.abs(event.touches[0].clientY - start.clientY);
+      if (Math.abs(dx) > 8 || dy > 8) edgeTap = null;
       if (dx < -8 || (dy > 10 && dy > dx * .65)) return cancel();
       if (dx > 10) {
         if (event.cancelable) event.preventDefault();
@@ -98,13 +110,17 @@ export function useSwipeBack() {
       const touch = event.changedTouches[0];
       const dx = touch.clientX - start.clientX;
       const dy = Math.abs(touch.clientY - start.clientY);
+      // Cancelling touchstart also suppresses the browser's synthetic click.
+      const tap = edgeTap;
       cancel();
-      if (dx >= 72 && dy < dx * .65 && !event.touches.length) {
+      if (tap && Math.abs(dx) <= 8 && dy <= 8 && !event.touches.length) {
+        tap.click();
+      } else if (dx >= 72 && dy < dx * .65 && !event.touches.length) {
         if (event.cancelable) event.preventDefault();
         button.click();
       }
     }
-    panel.addEventListener("touchstart", begin, {passive: true});
+    panel.addEventListener("touchstart", begin, {capture: true, passive: false});
     panel.addEventListener("touchmove", move, {passive: false});
     panel.addEventListener("touchend", end, {passive: false});
     panel.addEventListener("touchcancel", cancel);
@@ -112,7 +128,7 @@ export function useSwipeBack() {
       cancel();
       stack.buttons.delete(button);
       queueMicrotask(stack.sync);
-      panel.removeEventListener("touchstart", begin);
+      panel.removeEventListener("touchstart", begin, true);
       panel.removeEventListener("touchmove", move);
       panel.removeEventListener("touchend", end);
       panel.removeEventListener("touchcancel", cancel);

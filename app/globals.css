@@ -473,6 +473,7 @@ body {
  .civic-modal-header .civic-modal-close { order:-1; width:44px; height:44px; border:0; flex-shrink:0; }
  .civic-modal-header .civic-modal-heading { flex:1; }
  .civic-close-icon { display:none; }
+ html:has(.civic-modal[open], .civic-building-popup) { overscroll-behavior-x:none; }
  .civic-back-icon { display:block; }
  .civic-modal-close[data-swiping] { color:var(--civic-ink); background:var(--civic-border); }
  .civic-modal-header .civic-modal-title { font-size:20px; }

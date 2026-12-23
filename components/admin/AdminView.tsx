@@ -32,9 +32,10 @@ const TABS: { id: Tab; label: string }[] = [
 
 interface AdminViewProps {
   initial: CitySnapshot;
+  sprites: string[];
 }
 
-export default function AdminView({ initial }: AdminViewProps) {
+export default function AdminView({ initial, sprites }: AdminViewProps) {
   const [snapshot, setSnapshot] = useState<CitySnapshot>(initial);
   const [activeTab, setActiveTab] = useState<Tab>("buildings");
   const [notification, setNotification] = useState<{ type: "success" | "error"; message: string } | null>(null);
@@ -189,6 +190,7 @@ export default function AdminView({ initial }: AdminViewProps) {
       <div className="flex-1 overflow-y-auto p-6">
         {activeTab === "buildings" && (
           <BuildingManager
+            sprites={sprites}
             gateGuards={snapshot.gates?.workers}
             buildings={snapshot.buildings}
             city={snapshot.city}

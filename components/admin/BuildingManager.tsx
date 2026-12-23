@@ -1,10 +1,11 @@
 "use client";
+import { missingSpriteWarning } from "@/lib/building-sprites";
 import { PALISADE_PROJECT } from "@/lib/gates";
 
 import { guildDowngradeBlocked, guildRequirement, levels, tierOf } from "@/lib/guild";
 import { dailyCrewTotals, daysBetween } from "@/lib/resources";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Lock, CheckCircle2, Wrench } from "lucide-react";
 import type { BuildingWithNpcs, UpgradeQuest } from "@/lib/types";
 import type { City } from "@/lib/schema";
@@ -29,6 +30,7 @@ const LEVEL_BADGE: Record<Level, string> = {
 };
 
 interface BuildingManagerProps {
+  sprites: string[];
   gateGuards?: number;
   buildings: BuildingWithNpcs[];
   city: City;
@@ -36,6 +38,7 @@ interface BuildingManagerProps {
 }
 
 export default function BuildingManager({
+  sprites,
   gateGuards = 0,
   buildings,
   city,
@@ -67,6 +70,7 @@ export default function BuildingManager({
         {filtered.map((b) => (
           <BuildingCard
             key={b.id}
+            sprites={sprites}
             building={b}
             city={city}
             buildings={buildings}
@@ -105,7 +109,7 @@ function PalisadeCard({
   const cost = next?.cost;
   const requirement = next ? guildRequirement("palisade", level + 1, guildTier) : null;
   const cantAfford = !!cost && (city.gold < cost.gold || city.materials < cost.materials);
-  const canDowngrade = level > 0;
+
 
   return (
     <div className="rounded-xl border border-stone-700/60 bg-stone-900/60 p-4">
@@ -119,38 +123,12 @@ function PalisadeCard({
         <span className="text-xs text-stone-500">{level >= 2 && `${gateGuards}/4 guards · `}Town safety +{palisadeBonus(level, gateGuards)} points</span>
       </div>
 
-      {due ? <div className="flex flex-wrap items-center gap-3">
-        <p className="text-sm text-amber-300">{next?.name} · {remaining} day{remaining === 1 ? "" : "s"} remaining · Due {formatHarptosDate(due)}</p>
-        <DangerButton label="Cancel construction" onClick={() => {
-          if (confirm("Cancel Palisade construction? Spent resources will be lost.")) {
-            onAction("/api/admin/buildings", { buildingId: "palisade", action: "cancel_upgrade" });
-          }
-        }} />
-      </div> : <>
-        {requirement && <p className="mb-2 text-xs text-amber-300">{requirement}</p>}
-        {construction && next && <p className="mb-2 text-xs text-amber-300">{construction.name} is already under construction.</p>}
-        <div className="flex flex-wrap gap-2">
-          {next && (
-            <ActionButton
-              label={`Upgrade → Lvl ${level + 1} · ${next.name} · ${next.days} days`}
-              cost={cost ?? undefined}
-              disabled={!!construction || !!requirement || cantAfford}
-              dimmed={!!construction || !!requirement || cantAfford}
-              onClick={() => onAction("/api/admin/buildings", { buildingId: "palisade", action: "upgrade" })}
-            />
-          )}
-          {canDowngrade && (
-            <DangerButton
-              label="Downgrade"
-              onClick={() => {
-                if (confirm(`Downgrade palisade to Level ${level - 1}? This represents damage or neglect.`))
-                  onAction("/api/admin/buildings", { buildingId: "palisade", action: "downgrade" });
-              }}
-            />
-          )}
-        </div>
-
-      </>}
+      {due && <p className="mb-2 text-sm text-amber-300">{next?.name} · {remaining} days remaining · Due {formatHarptosDate(due)}</p>}
+      {!due && requirement && <p className="mb-2 text-xs text-amber-300">{requirement}</p>}
+      {!due && construction && next && <p className="mb-2 text-xs text-amber-300">{construction.name} is already under construction.</p>}
+      <LevelActions key={level} id="palisade" name="Palisade" level={levels[level]} started={!!due}
+        canStart={!construction && !requirement} cost={cost} days={next?.days} stepName={next?.name}
+        cantAfford={cantAfford} onAction={onAction} />
       <PalisadePositionEditor
         mapX={city.palisadeMapX}
         mapY={city.palisadeMapY}
@@ -214,11 +192,13 @@ function PalisadePositionEditor({
 }
 
 function BuildingCard({
+  sprites,
   building,
   city,
   buildings,
   onAction,
 }: {
+  sprites: string[];
   building: BuildingWithNpcs;
   city: City;
   buildings: BuildingWithNpcs[];
@@ -228,6 +208,8 @@ function BuildingCard({
   const currentLevel = building.level as Level;
   const nextLevel = NEXT_LEVEL[currentLevel];
   const prevLevel = PREV_LEVEL[currentLevel];
+  const upWarning = nextLevel ? missingSpriteWarning(building.id, nextLevel, sprites) : "";
+  const downWarning = prevLevel ? missingSpriteWarning(building.id, prevLevel, sprites) : "";
   const baseCost = bp[currentLevel].upgradeCost;
 
   const guild = buildings.find(b => b.id === "builders_guild");
@@ -368,41 +350,10 @@ function BuildingCard({
       {/* Actions */}
       {requirement && <p className="mb-2 text-xs text-amber-300">{requirement}</p>}
       {downgradeBlocked && <p className="mb-2 text-xs text-stone-400">Downgrade blocked by other buildings.</p>}
-      <div className="flex gap-2">
-        {!underConstruction && nextLevel && (
-          <ActionButton
-            label={cost
-              ? buildersCount > 0 && building.id !== "builders_guild"
-                ? `Start (${cost.gold}g / ${cost.materials}m, ${daysIfStarted}d)`
-                : `Start (${cost.gold}g / ${cost.materials}m, ${daysIfStarted}d)`
-              : "Start Upgrade"
-            }
-            cost={cost ?? undefined}
-            disabled={!canUpgrade}
-            dimmed={!!requirement || cantAfford || questBlocked || (isAnyUnderConstruction && !underConstruction)}
-            questTitle={questBlocked ? quest!.title : undefined}
-            onClick={() => onAction("/api/admin/buildings", { buildingId: building.id, action: "upgrade" })}
-          />
-        )}
-        {underConstruction && (
-          <DangerButton
-            label="Cancel Construction"
-            onClick={() => {
-              if (confirm(`Cancel construction of ${building.name}? Resources are lost and the level will revert.`))
-                onAction("/api/admin/buildings", { buildingId: building.id, action: "cancel_upgrade" });
-            }}
-          />
-        )}
-        {!downgradeBlocked && !underConstruction && prevLevel !== null && (
-          <DangerButton
-            label="↓"
-            onClick={() => {
-              if (confirm(`Downgrade ${building.name} to ${LEVEL_LABEL[prevLevel!]}?`))
-                onAction("/api/admin/buildings", { buildingId: building.id, action: "downgrade" });
-            }}
-          />
-        )}
-      </div>
+      <LevelActions key={currentLevel} id={building.id} name={building.name} level={currentLevel}
+        started={underConstruction} canStart={canUpgrade} cost={cost} days={daysIfStarted}
+        cantAfford={cantAfford} downgradeBlocked={!!downgradeBlocked}
+        upWarning={upWarning} downWarning={downWarning} onAction={onAction} />
 
       {/* Worker assignment for worker-based buildings */}
       {bp[currentLevel].workersMax > 0 && (
@@ -843,51 +794,85 @@ function RealInput({
   );
 }
 
-function ActionButton({
-  label,
-  disabled,
-  dimmed,
-  onClick,
-  cost,
-  questTitle,
+function LevelActions({
+  id, name, level, started, canStart, cantAfford, cost, days, stepName,
+  downgradeBlocked, upWarning, downWarning, onAction,
 }: {
-  label: string;
-  disabled: boolean;
-  dimmed?: boolean;
-  onClick: () => void;
-  cost?: { gold: number; materials: number };
-  questTitle?: string;
+  id: string;
+  name: string;
+  level: Level;
+  started: boolean;
+  canStart: boolean;
+  cantAfford: boolean;
+  cost?: LevelStats["upgradeCost"];
+  days?: number;
+  stepName?: string;
+  downgradeBlocked?: boolean;
+  upWarning?: string;
+  downWarning?: string;
+  onAction: BuildingManagerProps["onAction"];
 }) {
-  const title = questTitle
-    ? `Complete the quest "${questTitle}" first`
-    : dimmed && cost
-    ? `Need ${cost.gold} gold and ${cost.materials} materials`
-    : undefined;
+  const dialog = useRef<HTMLDialogElement>(null);
+  const next = NEXT_LEVEL[level];
+  const prev = PREV_LEVEL[level];
+  const act = (action: string, extra = {}) =>
+    onAction("/api/admin/buildings", { buildingId: id, action, ...extra });
+  function upgrade(payment: "pay" | "skip" | "paid") {
+    dialog.current?.close();
+    act("instant_upgrade", { expectedLevel: level, payment, expectedCost: payment === "pay" ? cost : undefined });
+  }
+  const button = "flex-1 rounded-lg border px-2 py-2 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50";
+  const danger = button + " border-red-900/60 text-red-400 hover:border-red-700";
   return (
-    <button
-      onClick={onClick}
-      disabled={disabled}
-      title={title}
-      className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition
-        ${disabled
-          ? "cursor-not-allowed bg-stone-800 text-stone-600"
-          : "bg-amber-700 text-amber-100 hover:bg-amber-600"
-        }
-        ${dimmed ? "opacity-60" : ""}
-      `}
-    >
-      {label}
-    </button>
-  );
-}
-
-function DangerButton({ label, onClick }: { label: string; onClick: () => void }) {
-  return (
-    <button
-      onClick={onClick}
-      className="rounded-lg px-3 py-1.5 text-xs font-semibold text-red-400 transition border border-red-900/50 hover:border-red-700 hover:text-red-300"
-    >
-      {label}
-    </button>
+    <div className="space-y-2 text-xs">
+      {!started && next && cost && (
+        <button type="button" disabled={!canStart || cantAfford}
+          className="flex w-full flex-wrap items-center justify-center gap-x-2 rounded-lg bg-amber-700 px-2 py-2 font-semibold text-amber-50 hover:bg-amber-600 disabled:cursor-not-allowed disabled:bg-stone-800 disabled:text-stone-400"
+          onClick={() => {
+            if (!upWarning || confirm(`${upWarning}\n\nStart construction anyway?`)) act("upgrade");
+          }}>
+          <span>Start upgrade{stepName && ` · ${stepName}`}</span>
+          <span className="font-normal tabular-nums">{cost.gold}g · {cost.materials}m · {days}d</span>
+        </button>
+      )}
+      <div className="flex gap-2">
+        {next && <button type="button" className={button + " border-amber-700/60 text-amber-300 hover:bg-amber-900/30"}
+          onClick={() => dialog.current?.showModal()}>
+          {started ? "Finish now" : "Instant upgrade"}
+        </button>}
+        {started ? (
+          <button type="button" className={danger} onClick={() => {
+            if (confirm(`Cancel construction of ${name}? Spent resources will be lost.`)) act("cancel_upgrade");
+          }}>Cancel construction</button>
+        ) : prev && (
+          <button type="button" className={danger} disabled={downgradeBlocked} onClick={() => {
+            if (confirm([`Downgrade ${name} to ${LEVEL_LABEL[prev]}?`, downWarning].filter(Boolean).join("\n\n"))) act("downgrade");
+          }}>Downgrade</button>
+        )}
+      </div>
+      {next && (
+        <dialog ref={dialog} aria-label="Instant upgrade"
+          className="m-auto w-96 max-w-[calc(100vw-2rem)] space-y-4 rounded-xl border border-stone-700 bg-stone-900 p-5 text-sm text-stone-200 shadow-xl backdrop:bg-black/70">
+          <h3 className="text-base font-semibold">{name} → {LEVEL_LABEL[next]}</h3>
+          <p className="text-stone-300">{started
+            ? "Finish construction now? The city has already paid for this project."
+            : "Upgrade immediately, bypassing Guild and quest requirements. Should the city pay for this upgrade?"}</p>
+          {upWarning && <p className="rounded-lg border border-amber-800/60 bg-amber-950/40 p-3 text-xs text-amber-200">{upWarning}</p>}
+          {!started && cost && (
+            <p className="font-medium">{cost.gold} gold · {cost.materials} materials
+              {cantAfford && <span className="block text-xs text-red-300">Insufficient resources</span>}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" className="px-2 py-2 text-xs text-stone-300 hover:text-white" onClick={() => dialog.current?.close()}>Cancel</button>
+            {!started && <button type="button" className={button + " border-stone-600 hover:bg-stone-800"} onClick={() => upgrade("skip")}>Skip costs</button>}
+            <button type="button" className={button + " border-amber-700 bg-amber-700 text-white hover:bg-amber-600"}
+              disabled={!started && (cantAfford || !cost)} onClick={() => upgrade(started ? "paid" : "pay")}>
+              {started ? "Finish now" : "Pay costs"}
+            </button>
+          </div>
+        </dialog>
+      )}
+    </div>
   );
 }

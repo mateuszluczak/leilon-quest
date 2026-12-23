@@ -1010,6 +1010,51 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
   assert(!guildTree("palisade").finish);
   await expectStatus(await changeLevel("fishery"),409);
   reset();
+  const instant = (buildingId, expectedLevel, payment = "skip", expectedCost) =>
+    adminBuildings.PATCH(request("/api/admin/buildings", { buildingId, action: "instant_upgrade", expectedLevel, payment, expectedCost }));
+  const quote = guildTree("tavern").steps[1].cost;
+  const treasury = snapshot().city;
+  await expectStatus(await instant("tavern","level_1","pay",{gold:1,materials:1}),409);
+  await expectStatus(await instant("tavern","level_1","paid"),409);
+  await expectStatus(await instant("tavern","level_1","pay",quote),200);
+  assert.deepEqual(snapshot().city,{...treasury,gold:treasury.gold-quote.gold,materials:treasury.materials-quote.materials});
+  reset();
+  await expectStatus(await changeLevel("palisade"),200);
+  database.insert(schema.quests).values({id:900,title:"Find ale",description:"",dateAdded:"1492-01-01"}).run();
+  database.update(buildings).set({upgradeQuestId:900}).where(eq(buildings.id,"tavern")).run();
+  database.update(city).set({gold:0,materials:0}).run();
+  const beforeInstant = snapshot().city;
+  await expectStatus(await instant("tavern","level_1","pay",quote),400);
+  await expectStatus(await instant("tavern","level_1"),200);
+  await expectStatus(await instant("tavern","level_1"),409);
+  test("GM override skips time, Guild, quest and costs without disturbing the current project",()=>{
+    const tavern=snapshot().buildings.find(b=>b.id==="tavern");
+    assert.equal(tavern.level,"level_2");
+    assert.equal(tavern.goldPerDay,BUILDING_BLUEPRINTS.tavern.level_2.goldPerDay);
+    assert.equal(tavern.upgradeQuestId,900);
+    assert.deepEqual(snapshot().city,beforeInstant);
+    assert(guildTree("palisade").finish);
+  });
+  await expectStatus(await instant("palisade","ruined","paid"),200);
+  assert.deepEqual(snapshot().city,{...beforeInstant,palisadeLevel:1});
+  assert(!guildTree("palisade").finish);
+  await expectStatus(await instant("residential","level_3"),400);
+  database.delete(schema.quests).where(eq(schema.quests.id,900)).run();
+  reset();
+  await expectStatus(await changeLevel("builders_guild"),200);
+  const afterPayment = snapshot().city;
+  await expectStatus(await instant("builders_guild","level_1","paid"),200);
+  const finishedGuild=snapshot().buildings.find(b=>b.id==="builders_guild");
+  assert.deepEqual(snapshot().city,afterPayment);
+  assert.deepEqual([finishedGuild.level,finishedGuild.upgradeEndDate,finishedGuild.upgradePrevLevel,finishedGuild.upgradeBuildersCount],["level_2",null,null,null]);
+  test("adjacent level warnings match map sprite fallbacks",()=>{
+    const {missingSpriteWarning}=require("../lib/building-sprites.ts");
+    const images=["/sprites/buildings/tavern-level_1.png"];
+    assert.equal(missingSpriteWarning("tavern","level_1",images),"");
+    assert.match(missingSpriteWarning("tavern","level_2",images),/level_2.png.*level_1.png/);
+    assert.match(missingSpriteWarning("tavern","ruined",images),/placeholder/);
+  });
+  reset();
   test("palisade safety adds to guards even with ruined barracks and caps at 99%", () => {
     const { townSafety } = require("../lib/game-data.ts");
     assert.deepEqual([0,1,2,3].map(n=>townSafety("level_1", 3,n,40).total), [48,53,53,58]);

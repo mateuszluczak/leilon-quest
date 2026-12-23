@@ -1,7 +1,7 @@
 import { tierOf } from "./guild";
 import { workplaces, PALISADE_PROJECT } from "./gates";
 import type { Building, City } from "./schema";
-import { BUILDING_BLUEPRINTS, LEVEL_LABEL, NEXT_LEVEL, townSafety, type Level } from "./game-data";
+import { completedUpgrade, LEVEL_LABEL, NEXT_LEVEL, townSafety, type Level } from "./game-data";
 import { addDays } from "./harptos";
 import { calculateDailyRates, cityConditions, daysBetween } from "./resources";
 import { DISCOVERY_DAYS, foodBudget, isWorker, workplaceAccident, TRAITS, type Resident } from "./traits";
@@ -92,13 +92,9 @@ export function simulateTime(initial: { city: City; buildings: Building[]; citiz
     for (const building of buildings) {
       if (!building.upgradeEndDate || building.upgradeEndDate > nextDate) continue;
       const level = NEXT_LEVEL[building.level as Level];
-      const stats = level ? BUILDING_BLUEPRINTS[building.id]?.[level] : null;
-      if (level && building.id === PALISADE_PROJECT) city.palisadeLevel = tierOf(level);
-      if (level) building.level = level;
-      if (stats) Object.assign(building, { goldPerDay: stats.goldPerDay, matsPerDay: stats.matsPerDay, foodPerDay: stats.foodPerDay });
-      building.upgradeEndDate = null;
-      building.upgradePrevLevel = null;
-      building.upgradeBuildersCount = null;
+      if (!level) continue;
+      if (building.id === PALISADE_PROJECT) city.palisadeLevel = tierOf(level);
+      Object.assign(building, completedUpgrade(building.id, level));
       completed.push({ id: building.id, name: building.name, date: nextDate, level: LEVEL_LABEL[building.level as Level] ?? building.level });
     }
   }

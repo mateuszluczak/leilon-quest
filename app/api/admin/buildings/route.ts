@@ -13,6 +13,7 @@ import {
   PREV_LEVEL,
   LEVEL_LABEL,
   palisadeUpgrade,
+  completedUpgrade,
   computeUpgradeCost,
   computeUpgradeDays,
   type Level,
@@ -23,7 +24,10 @@ import { emitCityUpdate } from "@/lib/sse";
 export async function PATCH(req: NextRequest) {
   const body = (await req.json()) as {
     buildingId: string;
-    action: "upgrade" | "downgrade" | "reposition" | "set_workers" | "cancel_upgrade" | "edit_description" | "edit_resources" | "link_quest";
+    expectedLevel?: Level;
+    payment?: "pay" | "skip" | "paid";
+    expectedCost?: { gold: number; materials: number };
+    action: "instant_upgrade" | "upgrade" | "downgrade" | "reposition" | "set_workers" | "cancel_upgrade" | "edit_description" | "edit_resources" | "link_quest";
     mapX?: number;
     mapY?: number;
     spriteSize?: number;
@@ -41,6 +45,64 @@ export async function PATCH(req: NextRequest) {
   const { buildingId, action } = body;
 
   if (buildingId === PALISADE_PROJECT) return NextResponse.json({ error: "Use the Palisade controls." }, { status: 400 });
+  if (action === "instant_upgrade") {
+    const result = db.transaction((tx) => {
+      const currentCity = tx.select().from(city).where(eq(city.id, 1)).get()!;
+      const wall = buildingId === "palisade";
+      const building = wall ? null : tx.select().from(buildings).where(eq(buildings.id, buildingId)).get();
+      if (!wall && (!building || !BUILDING_BLUEPRINTS[buildingId])) {
+        return NextResponse.json({ error: "Building not found" }, { status: 404 });
+      }
+      const level = wall ? levels[currentCity.palisadeLevel] : building!.level as Level;
+      if (body.expectedLevel !== level) {
+        return NextResponse.json({ error: "Building level changed. Refresh and try again." }, { status: 409 });
+      }
+      const next = NEXT_LEVEL[level];
+      if (!next) return NextResponse.json({ error: "Already at maximum level." }, { status: 400 });
+
+      const started = wall
+        ? tx.select().from(buildings).where(eq(buildings.id, PALISADE_PROJECT)).get()?.upgradeEndDate
+        : building?.upgradeEndDate;
+      if (started ? body.payment !== "paid" : body.payment !== "pay" && body.payment !== "skip") {
+        return NextResponse.json({ error: "Check construction status and confirm payment again." }, { status: 409 });
+      }
+      let paymentNote = "";
+      if (body.payment === "pay") {
+        const guild = tx.select().from(buildings).where(eq(buildings.id, "builders_guild")).get();
+        const crew = buildingId !== "builders_guild" && guild && guild.level !== "ruined" &&
+          !guild.upgradeEndDate && !JSON.parse(currentCity.hiddenBuildings).includes(guild.id)
+          ? withWorkforce([guild], roster(), currentCity.professionsEnabled === 1, currentCity.currentDate)[0].effectiveWorkers
+          : 0;
+        const cost = wall ? palisadeUpgrade(currentCity.palisadeLevel, crew)!.cost
+          : computeUpgradeCost(BUILDING_BLUEPRINTS[buildingId][level].upgradeCost!, crew);
+        if (body.expectedCost?.gold !== cost.gold || body.expectedCost.materials !== cost.materials) {
+          return NextResponse.json({ error: "Upgrade cost changed. Refresh and try again." }, { status: 409 });
+        }
+        if (currentCity.gold < cost.gold || currentCity.materials < cost.materials) {
+          return NextResponse.json({ error: "Insufficient gold or materials." }, { status: 400 });
+        }
+        tx.update(city).set({
+          gold: currentCity.gold - cost.gold, materials: currentCity.materials - cost.materials,
+        }).where(eq(city.id, 1)).run();
+        paymentNote = ` Cost: ${cost.gold} gold, ${cost.materials} materials.`;
+      }
+
+      // The GM can finish this site without disturbing another active project.
+      if (wall) {
+        tx.update(city).set({ palisadeLevel: tierOf(next) }).where(eq(city.id, 1)).run();
+        tx.delete(buildings).where(eq(buildings.id, PALISADE_PROJECT)).run();
+      } else {
+        tx.update(buildings).set(completedUpgrade(buildingId, next)).where(eq(buildings.id, buildingId)).run();
+      }
+      tx.insert(townRecords).values({
+        gameDate: currentCity.currentDate, realTs: new Date().toISOString(), type: "upgrade",
+        description: `${building?.name ?? "Palisade"} construction complete — now ${LEVEL_LABEL[next]}.${paymentNote}`,
+      }).run();
+      return NextResponse.json({ ok: true });
+    });
+    if (result.ok) emitCityUpdate();
+    return result;
+  }
   if (action === "set_workers") {
     const blueprint = BUILDING_BLUEPRINTS[buildingId];
     if (!blueprint) {
@@ -298,6 +360,7 @@ export async function PATCH(req: NextRequest) {
       })
       .run();
   } else {
+    if (action !== "downgrade") return NextResponse.json({ error: "Unknown action" }, { status: 400 });
     const prevLevel = PREV_LEVEL[currentLevel];
     if (!prevLevel) {
       return NextResponse.json(

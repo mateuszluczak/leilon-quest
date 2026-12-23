@@ -1,3 +1,5 @@
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
 import { workplaces } from "@/lib/gates";
 import { roster } from "@/lib/roster";
 import { foodBudget } from "@/lib/traits";
@@ -94,5 +96,7 @@ export default async function AdminPage() {
     },
   };
 
-  return <AdminView initial={initial} />;
+  const sprites = readdirSync(join(process.cwd(), "public/sprites/buildings"))
+    .map(file => `/sprites/buildings/${file}`);
+  return <AdminView initial={initial} sprites={sprites} />;
 }

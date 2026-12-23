@@ -267,3 +267,13 @@ export function townSafety(level: Level, workers: number, palisadeLevel: number,
   const palisade = palisadeBonus(palisadeLevel, gateGuards);
   return { guards, capacity, patrol, palisade, workload, total: Math.min(99, patrol + palisade) };
 }
+
+/** Same completion effects for a scheduled project and a GM level change. */
+export function completedUpgrade(id: string, level: Level) {
+  const stats = BUILDING_BLUEPRINTS[id]?.[level];
+  return {
+    level,
+    ...(stats && { goldPerDay: stats.goldPerDay, matsPerDay: stats.matsPerDay, foodPerDay: stats.foodPerDay }),
+    upgradeEndDate: null, upgradePrevLevel: null, upgradeBuildersCount: null,
+  };
+}

@@ -2,6 +2,7 @@
 // native sprite coordinates. Holes leave chimneys, dormers and damage visible.
 import { mkdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { noiseField } from "./snow-noise.mjs";
 import sharp from "sharp";
 
 const residential = [
@@ -56,21 +57,6 @@ const roofs = {
   "tower_of_talivar-ruined": ["M90 83Q132 47 151 3L175 30L159 34L171 127L149 129Q142 40 113 69L97 92Z M76 351L102 326L116 331L100 363Z",
     "M171 92L206 101L224 110L184 132Z M166 346L185 343L196 377L171 372Z"],
 };
-
-// Seeded, smoothly interpolated noise keeps the drifts stable across rebuilds.
-function noiseField(seed) {
-  const values = Float32Array.from({ length: 256 * 256 }, () => {
-    seed = seed * 16807 % 2147483647;
-    return seed / 2147483647 * 2 - 1;
-  });
-  const sample = (x,y) => values[(x & 255) + (y & 255) * 256];
-  const mix = (a,b,t) => a + (b-a)*t*t*(3-2*t);
-  return (x,y) => {
-    const u = Math.floor(x), v = Math.floor(y);
-    return mix(mix(sample(u,v),sample(u+1,v),x-u),
-      mix(sample(u,v+1),sample(u+1,v+1),x-u),y-v);
-  };
-}
 
 const dir = new URL("../public/sprites/snow/", import.meta.url);
 await mkdir(dir, {recursive:true});

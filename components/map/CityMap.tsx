@@ -305,6 +305,14 @@ export default function CityMap({
           />
         )}
 
+        {weather === "snow" && !bgError && (
+          <img
+            src="/sprites/terrain-snow.webp"
+            alt=""
+            className="pointer-events-none absolute inset-0 h-full w-full"
+            draggable={false}
+          />
+        )}
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 transition-opacity duration-1000"
           style={{ background: "rgba(7, 7, 10, .73)", opacity: nightMode ? 1 : 0 }} />
         {buildings

@@ -423,7 +423,7 @@ function StormSprite({ mapScale, onOpen }: { mapScale: number; onOpen: () => voi
   const badgePx = 44; // on-screen size in pixels
 
   return (
-    <div className="pointer-events-none absolute select-none" style={{ bottom: 0, right: 0, width: STORM_W, height: STORM_H }}>
+    <div className="pointer-events-none absolute z-10 select-none" style={{ bottom: 0, right: 0, width: STORM_W, height: STORM_H }}>
       {!spriteErr ? (
         <img
           src={STORM_SPRITE}

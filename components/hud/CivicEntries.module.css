@@ -1,5 +1,8 @@
 .records {
-  flex: 1;
+  /* Let rows size the auto-height dialog before the viewport caps it.
+     A zero flex basis can collapse the entire list in Safari. */
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
 }

@@ -71,7 +71,7 @@ for (let y = 0; y < height; y++) {
     const r = terrain[3*i], g = terrain[3*i+1], b = terrain[3*i+2];
     const cover = mask[i] / 255;
     // The sea is teal even in the shallows. Keep slate roofs above the docks.
-    if (b > r && g > r && cover < .71 && (y > height*.64 || x < width*.32 || (x < width*.54 && y > height*.51))) continue;
+    if (b > r && g > r && cover < .71) continue;
     const light = .4*r + .5*g + .1*b;
     const drift = noise(x/115,y/82)*.115 + noise(x/32,y/22)*.09
       + noise(x/9,y/7)*.055 + noise(x/3,y/2)*.036;

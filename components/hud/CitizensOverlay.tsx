@@ -6,6 +6,7 @@ import { useIsMobile } from "@/lib/useMediaQuery";
 import type { CitizenAssignmentOptions, CitizenWithDetails } from "@/lib/types";
 import { canWork, citizenLocationLabel, citizenTypeLabel } from "@/lib/names";
 import CivicFilters from "./CivicFilters";
+import styles from "./CivicEntries.module.css";
 import { CitizenActions, CitizenPortrait, WorkLocationPicker, useWorkplace } from "./CitizenActions";
 import CivicModal from "./CivicModal";
 import CitizenProfile from "./CitizenProfile";
@@ -432,7 +433,7 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
         )}
 
         {/* ── Citizens list ── */}
-        <div style={{ flex: 1, overflowY: "auto", flexShrink: 1 }}>
+        <div className={styles.records}>
           {loading && (
             <p style={{
               textAlign: "center",

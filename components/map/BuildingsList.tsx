@@ -63,6 +63,7 @@ export default function BuildingsList({ snapshot, onBuildingClick, onPoiClick, o
     {city.foodShortage > 0 && <p className="mobile-city-notice">Missed meals yesterday · −20 morale</p>}
     {city.gold < 0 && <p className="mobile-city-notice">Treasury deficit · −{debtPenalty(city.gold, city.debtDays)} morale</p>}
     {city.locked === 1 && <p className="mobile-city-notice">The DM has paused player-side changes.</p>}
+    {city.weather && city.weather !== "clear" && <p className="mobile-city-notice">Weather · {({ rain: "Rain", snow: "Snow", storm: "Thunderstorm" })[city.weather]}</p>}
     {mapSettings.stormActive && <p className="mobile-city-notice">Storm active · {mapSettings.stormMessage || "production is affected"}</p>}
     <section className="mobile-buildings-section">
       <div className="mobile-buildings-title"><h2>Locations</h2><span>{visible.length + 1 + POINTS_OF_INTEREST.length} locations</span></div>

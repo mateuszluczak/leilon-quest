@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { CloudLightning, CloudRain, Snowflake, Sun } from "lucide-react";
+import { WEATHER, type Weather } from "@/lib/weather";
 import type { BuildingWithNpcs } from "@/lib/types";
 
 const field = "rounded border border-stone-700/60 bg-stone-800/60 px-3 py-2 text-sm text-stone-100 placeholder-stone-600 focus:border-amber-600/60 focus:outline-none";
@@ -9,7 +11,10 @@ interface SettingsManagerProps {
   buildings: BuildingWithNpcs[];
 }
 
+const weatherIcons = { clear: Sun, rain: CloudRain, snow: Snowflake, storm: CloudLightning };
+
 interface Settings {
+  weather: Weather;
   playerPassword:     string | null;
   hiddenBuildings:    string[];
   concealedBuildings: string[];
@@ -18,6 +23,18 @@ interface Settings {
   musicTrack:         string | null;
   nightMode:          boolean;
 }
+
+const Toggle = ({ on, onClick }: { on: boolean; onClick: () => void }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    className={`relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 transition-colors duration-200 ${
+      on ? "border-amber-600 bg-amber-600" : "border-stone-600 bg-stone-700"
+    }`}
+  >
+    <span className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform duration-200 mt-px ${on ? "translate-x-4" : "translate-x-0.5"}`} />
+  </button>
+);
 
 export default function SettingsManager({ buildings }: SettingsManagerProps) {
   const [settings, setSettings]   = useState<Settings | null>(null);
@@ -57,8 +74,8 @@ export default function SettingsManager({ buildings }: SettingsManagerProps) {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
-    });
-    if (res.ok) {
+    }).catch(() => null);
+    if (res?.ok) {
       setSettings((prev) => prev ? { ...prev, ...body } : prev);
       showMessage(true, "Saved.");
     } else {
@@ -110,18 +127,6 @@ export default function SettingsManager({ buildings }: SettingsManagerProps) {
     await patch("storm", { stormMessage: stormMessageDraft });
   }
 
-  const Toggle = ({ on, onClick }: { on: boolean; onClick: () => void }) => (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 transition-colors duration-200 ${
-        on ? "border-amber-600 bg-amber-600" : "border-stone-600 bg-stone-700"
-      }`}
-    >
-      <span className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform duration-200 mt-px ${on ? "translate-x-4" : "translate-x-0.5"}`} />
-    </button>
-  );
-
   return (
     <div className="space-y-6 max-w-2xl">
       {message && (
@@ -130,12 +135,30 @@ export default function SettingsManager({ buildings }: SettingsManagerProps) {
         </p>
       )}
 
+      {!loading && settings && (
+        <section className="rounded-xl border border-stone-700/50 bg-stone-900/50 p-5">
+          <h3 className="mb-1 text-xs font-bold uppercase tracking-widest text-stone-500">Map weather</h3>
+          <p className="mb-4 text-xs text-stone-400">Visual only. Storm adds rain, dark skies and occasional lightning. Use Storm Event separately for the morale penalty.</p>
+          <div role="group" aria-label="Map weather" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {WEATHER.map(weather => {
+              const Icon = weatherIcons[weather];
+              return <button type="button" key={weather} aria-pressed={settings.weather === weather}
+                disabled={saving !== null}
+                onClick={() => void patch("weather", { weather })}
+                className="flex items-center justify-center gap-2 rounded-lg border border-stone-700 bg-stone-800/60 px-3 py-3 text-sm font-semibold capitalize text-stone-300 hover:border-stone-500 aria-pressed:border-amber-600 aria-pressed:bg-amber-950/50 aria-pressed:text-amber-200 disabled:opacity-60">
+                <Icon size={17} aria-hidden />{weather}
+              </button>;
+            })}
+          </div>
+        </section>
+      )}
+
       {/* Night Mode */}
       {!loading && settings && (
         <div className="rounded-xl border border-stone-700/50 bg-stone-900/50 p-5">
           <h3 className="mb-1 text-xs font-bold uppercase tracking-widest text-stone-500">Night Mode</h3>
           <p className="mb-4 text-xs text-stone-500">
-            Drapes a dark blue veil over the city map to simulate nighttime.
+            Darkens the city and lights up windows, hearths and campfires.
           </p>
           <button
             type="button"
@@ -231,7 +254,7 @@ export default function SettingsManager({ buildings }: SettingsManagerProps) {
                   <div>
                     <p className="text-sm font-medium text-stone-200">{b.name}</p>
                     {isConcealed && !isHidden && (
-                      <p className="text-[10px] text-amber-500/70 italic">Players see "??? · Level ?"</p>
+                      <p className="text-[10px] text-amber-500/70 italic">Players see “??? · Level ?”</p>
                     )}
                     {isHidden && (
                       <p className="text-[10px] text-red-400/70 italic">Hidden from map</p>

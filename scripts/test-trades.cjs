@@ -191,6 +191,18 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
     assert.equal(resident().status,'healthy');
   }
 
+  reset();
+  dm = false;
+  await expectStatus(await settingsRoute.PATCH(request('/api/admin/settings', { weather: 'rain' })), 401);
+  dm = true;
+  await expectStatus(await settingsRoute.PATCH(request('/api/admin/settings', { weather: 'fog' })), 400);
+  const beforeWeather = snapshot().city;
+  for (const weather of ['rain', 'snow', 'storm', 'clear']) {
+    await expectStatus(await settingsRoute.PATCH(request('/api/admin/settings', { weather })), 200);
+    assert.equal((await (await settingsRoute.GET()).json()).weather, weather);
+    assert.deepEqual(snapshot().city, { ...beforeWeather, weather });
+  }
+
   // The game view respects the city lock even with an active DM session.
   reset();
   const changeWorkplace = buildingId => workplaceRoute.PATCH(request('/api/citizens', { citizenId: 1, buildingId }));

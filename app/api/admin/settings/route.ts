@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { city, townRecords } from "@/lib/schema";
 import { emitCityUpdate } from "@/lib/sse";
+import { isWeather } from "@/lib/weather";
 import { sanitizeMusicFilename } from "@/lib/music";
 
 export async function GET() {
@@ -12,6 +13,7 @@ export async function GET() {
     playerPassword:     city.playerPassword,
     hiddenBuildings:    city.hiddenBuildings,
     concealedBuildings: city.concealedBuildings,
+    weather:            city.weather,
     stormActive:        city.stormActive,
     stormMessage:       city.stormMessage,
     musicTrack:         city.musicTrack,
@@ -24,6 +26,7 @@ export async function GET() {
     playerPassword:     row?.playerPassword     ?? null,
     hiddenBuildings:    JSON.parse(row?.hiddenBuildings    ?? "[]") as string[],
     concealedBuildings: JSON.parse(row?.concealedBuildings ?? "[]") as string[],
+    weather:            row?.weather ?? "clear",
     stormActive:        (row?.stormActive ?? 0) === 1,
     stormMessage:       row?.stormMessage ?? "",
     musicTrack:         row?.musicTrack ?? null,
@@ -39,6 +42,7 @@ export async function PATCH(req: NextRequest) {
     playerPassword?:     string;
     hiddenBuildings?:    string[];
     concealedBuildings?: string[];
+    weather?: unknown;
     stormActive?:        boolean;
     stormMessage?:       string;
     musicTrack?:         string | null;
@@ -61,6 +65,10 @@ export async function PATCH(req: NextRequest) {
   }
   if (body.concealedBuildings !== undefined) {
     update.concealedBuildings = JSON.stringify(body.concealedBuildings);
+  }
+  if (body.weather !== undefined) {
+    if (!isWeather(body.weather)) return NextResponse.json({ error: "Invalid weather" }, { status: 400 });
+    update.weather = body.weather;
   }
   if (body.stormActive !== undefined) {
     update.stormActive = body.stormActive ? 1 : 0;

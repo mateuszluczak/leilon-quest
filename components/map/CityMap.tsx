@@ -5,6 +5,8 @@ import { POINTS_OF_INTEREST, type PointOfInterest } from "@/lib/points-of-intere
 import CivicModal from "@/components/hud/CivicModal";
 import type { BuildingWithNpcs } from "@/lib/types";
 import BuildingSpot, { BuildingNameplate } from "./BuildingSpot";
+import type { Weather } from "@/lib/weather";
+import WeatherLayer from "./WeatherLayer";
 import PalisadeNameplate from "./PalisadeNameplate";
 
 // Canonical map canvas dimensions — all coordinates and sizes are in these pixels
@@ -52,6 +54,7 @@ interface CityMapProps {
   onPalisadeClick?: (rect: DOMRect) => void;
   hiddenBuildings?: string[];
   concealedBuildings?: string[];
+  weather?: Weather;
   stormActive?: boolean;
   stormMessage?: string;
   nightMode?: boolean;
@@ -70,6 +73,7 @@ export default function CityMap({
   onPalisadeClick,
   hiddenBuildings = [],
   concealedBuildings = [],
+  weather = "clear",
   stormActive = false,
   stormMessage = "",
   nightMode = false,
@@ -301,13 +305,16 @@ export default function CityMap({
           />
         )}
 
-        {/* Building sprites — sit BELOW the night veil so they're dimmed at night */}
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 transition-opacity duration-1000"
+          style={{ background: "rgba(7, 7, 10, .73)", opacity: nightMode ? 1 : 0 }} />
         {buildings
           .filter((b) => !hiddenBuildings.includes(b.id))
           .map((building) => (
             <BuildingSpot
               key={building.id}
               building={building}
+              nightMode={nightMode}
+              snow={weather === "snow"}
               onClick={onBuildingClick}
               isSelected={selectedBuildingId === building.id}
               concealed={concealedBuildings.includes(building.id)}
@@ -318,12 +325,10 @@ export default function CityMap({
           <StormSprite mapScale={scale} onOpen={() => setStormModalOpen(true)} />
         )}
 
-        {/* Night veil — covers background and sprites; name plates render above it */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 transition-opacity duration-1000 ease-in-out"
-          style={{ background: "rgba(5, 15, 55, 0.60)", opacity: nightMode ? 1 : 0 }}
-        />
+        {weather !== "clear" && (
+          <WeatherLayer key={weather} weather={weather} nightMode={nightMode} viewport={containerRef}
+            scale={scale} offset={offset} />
+        )}
 
         {/* Building name plates — above the veil so they stay readable at night */}
         {buildings
@@ -410,7 +415,7 @@ function StormSprite({ mapScale, onOpen }: { mapScale: number; onOpen: () => voi
   const badgePx = 44; // on-screen size in pixels
 
   return (
-    <div className="absolute select-none" style={{ bottom: 0, right: 0, width: STORM_W, height: STORM_H }}>
+    <div className="pointer-events-none absolute select-none" style={{ bottom: 0, right: 0, width: STORM_W, height: STORM_H }}>
       {!spriteErr ? (
         <img
           src={STORM_SPRITE}
@@ -434,6 +439,7 @@ function StormSprite({ mapScale, onOpen }: { mapScale: number; onOpen: () => voi
       <button
         onClick={onOpen}
         onMouseDown={(e) => e.stopPropagation()}
+        className="pointer-events-auto"
         title="Storm warning"
         style={{
           position: "absolute",

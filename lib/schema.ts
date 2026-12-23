@@ -1,3 +1,4 @@
+import { WEATHER } from "./weather";
 import type { Race } from "./names";
 import type { CitizenTrait } from "./traits";
 import { index, integer, primaryKey, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
@@ -19,6 +20,7 @@ export const city = sqliteTable("city", {
   playerPassword: text("player_password"), // shared password for player access (nullable = no login required yet)
   hiddenBuildings: text("hidden_buildings").notNull().default("[]"),    // JSON array of building IDs not shown on map
   concealedBuildings: text("concealed_buildings").notNull().default("[]"), // JSON array of building IDs shown as "???"
+  weather: text("weather", { enum: WEATHER }).notNull().default("clear"),
   stormActive: integer("storm_active").notNull().default(0),             // 1 = storm event active
   stormMessage: text("storm_message").notNull().default(""),             // DM-editable message shown to players
   musicTrack: text("music_track"),                                       // filename served at /api/music/<name>; null = no music

@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { buildingStatusLabel } from "@/lib/game-data";
+import { useState, useEffect, useRef } from "react";
+import nightLights from "@/lib/night-lights.json";
+import { buildingStatusLabel, isBuildingClosed } from "@/lib/game-data";
 import type { BuildingWithNpcs } from "@/lib/types";
 
 const LEVEL_ORDER = ["ruined", "level_1", "level_2", "level_3"] as const;
@@ -66,6 +67,8 @@ interface BuildingSpotProps {
   building: BuildingWithNpcs;
   onClick: (building: BuildingWithNpcs, rect: DOMRect) => void;
   isSelected: boolean;
+  nightMode: boolean;
+  snow: boolean;
   concealed?: boolean;
 }
 
@@ -73,38 +76,22 @@ export default function BuildingSpot({
   building,
   onClick,
   isSelected,
+  nightMode,
+  snow,
   concealed = false,
 }: BuildingSpotProps) {
-  const [showPlaceholder, setShowPlaceholder] = useState(false);
-  const imgRef = useRef<HTMLImageElement>(null);
-  const fallbacksRef = useRef<string[]>([]);
-  const fallbackIdxRef = useRef(0);
-
-  const underConstruction = !!building.upgradeEndDate;
-
-  // Recompute fallback list whenever building changes (level, construction state) and reset state
+  const sprites = spriteFallbacks(building.id, building.level, !!building.upgradeEndDate);
+  const [fallback, setFallback] = useState({ primary: "", index: 0 });
+  const index = fallback.primary === sprites[0] ? fallback.index : 0;
+  const src = sprites[index];
+  const image = useRef<HTMLImageElement>(null);
   useEffect(() => {
-    fallbacksRef.current = spriteFallbacks(building.id, building.level, underConstruction);
-    fallbackIdxRef.current = 0;
-    setShowPlaceholder(false);
-    if (imgRef.current) {
-      imgRef.current.src = fallbacksRef.current[0] ?? "";
-    }
-  }, [building.id, building.level, underConstruction]);
-
-  function handleImgError() {
-    const next = fallbackIdxRef.current + 1;
-    if (next < fallbacksRef.current.length) {
-      fallbackIdxRef.current = next;
-      if (imgRef.current) {
-        imgRef.current.src = fallbacksRef.current[next];
-      }
-    } else {
-      setShowPlaceholder(true);
-    }
-  }
-
-  const initialSrc = spriteFallbacks(building.id, building.level, underConstruction)[0] ?? "";
+    // A missing sprite can fail before hydration attaches the error handler.
+    const element = image.current;
+    if (src && element?.complete && !element.naturalWidth) element.src = src;
+  }, [src]);
+  const sprite = src?.split("/").pop()?.replace(/\.png$/, "");
+  const lit = nightMode && !isBuildingClosed(building) && sprite && nightLights.includes(sprite);
 
   const spriteH = building.spriteHeight || building.spriteSize;
 
@@ -127,12 +114,13 @@ export default function BuildingSpot({
           ${isSelected ? "scale-110" : "group-hover:scale-105"}
         `}
       >
-        {!showPlaceholder ? (
+        {src ? (
           <img
-            ref={imgRef}
-            src={initialSrc}
+            ref={image}
+            src={src}
             alt={building.name}
-            onError={handleImgError}
+            onError={() => setFallback({ primary: sprites[0], index: index + 1 })}
+            style={{ filter: nightMode ? "brightness(.32) saturate(.65)" : undefined, transition: "filter 1s" }}
             className="w-full h-full object-contain"
             draggable={false}
           />
@@ -147,6 +135,19 @@ export default function BuildingSpot({
           >
             <BuildingPlaceholder id={building.id} level={building.level} />
           </div>
+        )}
+
+        {snow && sprite && (
+          <img aria-hidden="true" alt="" draggable={false}
+            src={`/sprites/snow/${sprite}.png`}
+            style={{ filter: nightMode ? "brightness(.41)" : undefined, transition: "filter 1s" }}
+            className="pointer-events-none absolute inset-0 h-full w-full object-contain" />
+        )}
+
+        {lit && (
+          <img aria-hidden="true" alt="" draggable={false}
+            src={`/sprites/lights/${sprite}.png`}
+            className="pointer-events-none absolute inset-0 h-full w-full object-contain" />
         )}
 
         {/* Selection glow */}

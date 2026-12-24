@@ -1,3 +1,4 @@
+import { formatHarptosDate } from "@/lib/harptos";
 import { daytimeWalkers, residentialPool } from "@/lib/walkers";
 import { workplaces } from "@/lib/gates";
 import { linkQuests } from "@/lib/quest-mentions";
@@ -15,6 +16,11 @@ import { isDmAuthenticated, isPlayerAuthenticated } from "@/lib/auth";
 import CityView from "@/components/map/CityView";
 
 export const dynamic = "force-dynamic";
+
+export function generateMetadata() {
+  const row = db.select({ date: city.currentDate }).from(city).where(eq(city.id, 1)).get();
+  return { title: row ? `Leilon - ${formatHarptosDate(row.date)}` : "Leilon" };
+}
 
 export default async function PlayerPage() {
   const cityRow = db.select().from(city).where(eq(city.id, 1)).get();

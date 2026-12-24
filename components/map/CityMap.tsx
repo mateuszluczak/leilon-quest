@@ -10,7 +10,7 @@ import { isBuildingClosed } from "@/lib/game-data";
 import Walkers, { Builders, Patrols, TavernGuests, Neighbors } from "./Walkers";
 import BayWaves from "./BayWaves";
 import MarketCart from "./MarketCart";
-import FishingBoat from "./FishingBoat";
+import FishingFleet from "./FishingBoat";
 import Woodcutters from "./Woodcutters";
 import type { Walker } from "@/lib/walkers";
 import type { Weather } from "@/lib/weather";
@@ -27,6 +27,16 @@ const STORM_SPRITE = "/sprites/storm.png";
 const STORM_W = 1665; // px in map-canvas coordinates
 const STORM_H = 972;  // px in map-canvas coordinates
 // ──────────────────────────────────────────────────────────────────────────
+
+// Silhouettes traced on the base map. Only these pixels cover passing sprites.
+const foregroundDetails = [
+  { left: 2910, top: 1070, width: 82, height: 135, // green gable in front of the tavern
+    outline: "0px 24px,4px 21px,16px 30px,28px 36px,36px 39px,42px 38px,46px 42px,46px 49px,58px 61px,68px 68px,68px 69px,61px 69px,65px 76px,59px 81px,59px 94px,55px 96px,55px 113px,38px 123px,0px 132px" },
+  { left: 1996, top: 880, width: 48, height: 92, // chimney
+    outline: "22px 13px,31px 29px,31px 34px,32px 35px,32px 59px,35px 61px,35px 91px,13px 91px,13px 64px,15px 62px,14px 34px,17px 33px,17px 28px" },
+  { left: 1590, top: 1570, width: 220, height: 184, // quay crane, including the two ropes
+    outline: "61px 18px,65px 10px,73px 6px,83px 14px,181px 48px,187px 55px,184px 67px,185px 109px,189px 115px,193px 152px,177px 157px,174px 149px,178px 117px,182px 109px,182px 67px,172px 68px,166px 60px,92px 39px,92px 137px,76px 137px,76px 31px,66px 24px,51px 136px,49px 136px,64px 23px" },
+];
 
 const MAX_SCALE = 4;
 
@@ -345,22 +355,20 @@ export default function CityMap({
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 transition-opacity duration-1000"
           style={{ background: "rgba(7, 7, 10, .73)", opacity: nightMode ? 1 : 0 }} />
         <div className="absolute inset-0 isolate pointer-events-none">
-          {/* The blue-roofed house is baked into the terrain. Redraw only its
-              chimney in front of feet north of its base, including snow and dusk. */}
-          {!bgError && (
-            <div aria-hidden="true" className="absolute pointer-events-none" style={{
-              left: 1996, top: 880, width: 48, height: 92, zIndex: 972,
-              clipPath: "polygon(22px 13px,31px 29px,31px 34px,32px 35px,32px 59px,35px 61px,35px 91px,13px 91px,13px 64px,15px 62px,14px 34px,17px 33px,17px 28px)",
+          {!bgError && foregroundDetails.map(({left, top, width, height, outline}) => (
+            <div key={left} aria-hidden="true" className="absolute pointer-events-none" style={{
+              left, top, width, height, zIndex: top + height,
+              clipPath: `polygon(${outline})`,
               backgroundImage: weather === "snow"
                 ? "url(/sprites/terrain-snow.webp), url(/sprites/map-background.webp)"
                 : "url(/sprites/map-background.webp)",
-              backgroundPosition: "-1996px -880px",
+              backgroundPosition: `-${left}px -${top}px`,
               backgroundSize: `${MAP_W}px ${MAP_H}px`,
             }}>
               <div className="absolute inset-0 transition-opacity duration-1000"
                 style={{ background: "rgba(7, 7, 10, .73)", opacity: nightMode ? 1 : 0 }} />
             </div>
-          )}
+          ))}
           {guild && (project || palisadeBuilding) && (
             <Builders path={builderRoute(guild, project ?? null, palisadeMapX, palisadeMapY)} count={workerPairs("builders_guild")} />
           )}
@@ -369,9 +377,7 @@ export default function CityMap({
           {guests && <TavernGuests />}
           <Patrols count={workerPairs("barracks")} night={nightMode} />
           <Woodcutters count={workerPairs("lumberyard")} />
-          {Array.from({ length: boatCount }, (_, index) => (
-            <FishingBoat key={index} index={index} count={boatCount} />
-          ))}
+          {boatCount > 0 && <FishingFleet count={boatCount} />}
           {!nightMode && walkers?.length ? <Walkers names={walkers.filter(name => name !== "brina" && name !== "torver")} /> : null}
           {buildings
             .filter((b) => !hiddenBuildings.includes(b.id))

@@ -74,7 +74,7 @@ function Woodcutter({ trail, index }: { trail: string; index: number }) {
     style={{ transform: "translateX(-200px)" }}>
     <div style={{ ...pose, transform: "matrix(1, 0, var(--shadow-x), -0.4, 0, 0) scale(.26)",
       filter: "brightness(0) blur(4px)", opacity: 0.28 }} />
-    <div style={pose} />
+    <div className="sprite-outline woodcutter" style={pose} />
   </div>;
 }
 

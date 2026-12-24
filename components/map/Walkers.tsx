@@ -302,7 +302,7 @@ function Pedestrian({ name, path: originalPath, crewPhase, patrolPhase, night, g
         style={{ background: "radial-gradient(ellipse, #1d130b70, transparent 70%)" }} />
       <div style={{ ...frame, transform: `matrix(1, 0, -0.22, -0.4, 0, 0) ${frame.transform}`,
         filter: "brightness(0) blur(1.35px)", opacity: 0.25 }} />
-      <div style={guests ? { ...frame, filter: "brightness(.56)" } : frame} />
+      <div className={guests ? "sprite-outline tavern-guests" : "sprite-outline"} style={frame} />
       {guard && night && <Torch />}
     </div>
   );

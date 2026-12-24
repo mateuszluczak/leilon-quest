@@ -1,4 +1,5 @@
 "use client";
+import { formatHarptosDate } from "@/lib/harptos";
 import { PALISADE_PROJECT } from "@/lib/gates";
 
 import { revealCity } from "@/components/auth/cityEntrance";
@@ -35,6 +36,9 @@ export default function CityView({ initial }: CityViewProps) {
   }, []);
 
   const [snapshot, setSnapshot] = useState<CitySnapshot>(initial);
+  useEffect(() => {
+    document.title = `Leilon - ${formatHarptosDate(snapshot.city.currentDate)}`;
+  }, [snapshot.city.currentDate]);
   const [selectedBuilding, setSelectedBuilding] =
     useState<BuildingWithNpcs | null>(null);
   const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null);

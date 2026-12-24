@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect x="1" y="1" width="62" height="62" rx="11" fill="#17110c" stroke="#ab8745" stroke-width="2"/>
+  <!-- Cinzel L, simplified for small sizes -->
+  <path fill="#f0dfbb" d="M13 11h20v1q-5 0-5 5v32h7q10 0 14-11h1l-3 15H13v-1q5 0 5-5V17q0-5-5-5Z"/>
+  <path fill="#d6af57" d="M43 12q1 10 9 12-8 2-9 12-1-10-9-12 8-2 9-12Z"/>
+</svg>

@@ -28,7 +28,7 @@ function SmithAtWork() {
   if (resting) return null;
   return (
     <>
-      <div className="torver-smith" onAnimationIteration={() => {
+      <div className="torver-smith sprite-outline" onAnimationIteration={() => {
         if (--strikesLeft.current <= 0) setResting(true);
       }} />
       <div className="torver-spark" />
@@ -121,6 +121,9 @@ export default function BuildingSpot({
   const lit = (nightMode || dayFire) && !isBuildingClosed(building) && sprite && nightLights.includes(sprite);
 
   const spriteH = building.spriteHeight || building.spriteSize;
+  // The quay passes the left edge of the fishery halfway down the sprite.
+  // Sort just above that crossing so walkers stay in front along the entire pier.
+  const depth = building.id === "fishery" ? 0.41 : 0.88;
 
   return (
     <button
@@ -129,7 +132,7 @@ export default function BuildingSpot({
       style={{
         left:   `${(building.mapX / MAP_W) * 100}%`,
         top:    `${(building.mapY / MAP_H) * 100}%`,
-        zIndex: Math.round(building.mapY + spriteH * 0.88),
+        zIndex: Math.round(building.mapY + spriteH * depth),
         width:  building.spriteSize,
         height: spriteH,
       }}

@@ -1,76 +1,161 @@
 "use client";
 
-import { workerTrips } from "./workerTrips";
 import { useEffect, useRef } from "react";
 
 // Coordinates on the same 1500px terrain preview as the walking routes.
-// The return leg passes north of Idol Island and south of the quay.
-const legs = [
+const shortTrip = [
   "M658 685 C640 711 572 757 522 738",
   "M522 738 C474 699 442 677 374 662",
   "M374 662 C304 640 293 554 345 529",
   "M345 529 C407 495 480 546 529 602",
   "M529 602 C545 674 609 704 658 685",
 ];
+// Round the east side of Idol Island, fish beyond its southern shore,
+// then return along the open water west of the statues.
+const islandTrip = [
+  "M658 685 C637 711 578 743 568 792",
+  "M568 792 C535 797 502 807 475 836 S450 869 430 876",
+  "M430 876 C382 884 307 936 204 925",
+  "M204 925 C111 914 96 815 151 753",
+  "M151 753 C210 693 325 682 345 529",
+  ...shortTrip.slice(3),
+];
+
+function makeRoute(legs: string[]) {
+  return legs.map((d, i) => {
+    const curve = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    curve.setAttribute("d", d);
+    const length = curve.getTotalLength();
+    const duration = length / 15;
+    const stop = i === legs.length - 1 ? 4 : 6;
+    const facing = curve.getPointAtLength(length).x < curve.getPointAtLength(0).x ? -1 : 1;
+    return { curve, length, duration, total: duration + stop, facing };
+  });
+}
+
 const mapScale = 4096 / 1500;
 const rowing = [0, 1, 2, 1];
 const fishing = [3, 4, 5, 6, 7];
 
-export default function FishingBoat({ index, count }: { index: number; count: number }) {
-  const ref = useRef<HTMLDivElement>(null);
+// Plan on a shared quarter-second clock, including fishing and unloading.
+// At peak speed a boat moves <5 preview pixels per tick. The extra clearance
+// covers interpolation between samples, bobbing, and the 100px sprite width.
+const ticksPerSecond = 4;
+const clearance = 44;
+type Sample = { x: number; y: number; facing: number; frame: number };
+type Trip = { samples: Sample[]; start: number };
 
-  useEffect(() => {
-    const boat = ref.current;
-    if (!boat) return;
-    const route = legs.map((d, i) => {
-      const curve = document.createElementNS("http://www.w3.org/2000/svg", "path");
-      curve.setAttribute("d", d);
-      const length = curve.getTotalLength();
-      const duration = length / 15;
-      const stop = i === legs.length - 1 ? 4 : 6;
-      return { curve, length, duration, total: duration + stop };
-    });
-    // Include fishing stops when spacing boats around the circuit.
-    const circuit = route.reduce((sum, section) => sum + section.total, 0);
-    let leg = 0;
-    let time = circuit * index / count;
-    while (time >= route[leg].total) {
-      time -= route[leg].total;
-      leg++;
-    }
-    let previousFrame = -1;
-
-    return workerTrips(boat, (now, seconds) => {
-      const { curve, length, duration } = route[leg];
-      time += seconds;
+function sampleTrip(legs: string[]) {
+  const samples: Sample[] = [];
+  for (const [i, leg] of makeRoute(legs).entries()) {
+    const { curve, length, duration, facing, total } = leg;
+    for (let tick = 0; tick < total * ticksPerSecond; tick++) {
+      const time = tick / ticksPerSecond;
       const progress = Math.min(time / duration, 1);
       const eased = progress * progress * (3 - 2 * progress);
-      const point = curve.getPointAtLength(length * (progress + eased) / 2);
-      const docked = leg === route.length - 1;
-      const stopTime = time - duration;
-      const bob = Math.sin(now / 580 + index * 2);
-      const facing = leg < 3 ? -1 : 1;
-      boat.style.transform = `translate3d(${point.x * mapScale - 50}px, ${point.y * mapScale - 40 + bob * 1.5}px, 0) scaleX(${facing}) rotate(${bob * 1.4}deg)`;
-      // Each cell is 100 × 450. The boat, oars and ripples occupy rows 190–269.
-      const frame = stopTime < 0
-        ? rowing[Math.floor(time * 4) % rowing.length]
-        : docked ? 0 : fishing[Math.floor(stopTime / 0.6) % fishing.length];
-      if (frame !== previousFrame) {
-        boat.style.backgroundPosition = `-${frame * 100}px -190px`;
-        previousFrame = frame;
-      }
-      if (time >= route[leg].total) {
-        time -= route[leg].total;
-        leg = (leg + 1) % route.length;
-      }
-      return docked && leg === 0;
-    }, 20, 45);
-  }, [index, count]);
+      const { x, y } = curve.getPointAtLength(length * (progress + eased) / 2);
+      const frame = time < duration ? rowing[tick % rowing.length]
+        : i === legs.length - 1 ? 0 : fishing[Math.floor((time - duration) / 0.6) % fishing.length];
+      samples.push({ x, y, facing, frame });
+    }
+  }
+  return samples;
+}
 
-  return <div ref={ref} aria-hidden="true"
-    className="pointer-events-none absolute left-0 top-0 transition-opacity duration-700 motion-reduce:hidden"
-    style={{
-      width: 100, height: 80, transform: "translateX(-100px)",
-      background: "url(/sprites/buildings-workers/fishery.png) no-repeat 0 -190px",
-    }} />;
+function safeTrip(candidate: Trip, fleet: (Trip | null)[], now: number) {
+  return fleet.every(other => {
+    if (!other) return true;
+    const end = Math.min(candidate.start + candidate.samples.length, other.start + other.samples.length);
+    for (let t = now; t < end; t++) {
+      const a = candidate.samples[t - candidate.start];
+      const b = other.samples[t - other.start];
+      if ((a.x - b.x) ** 2 + (a.y - b.y) ** 2 < clearance ** 2) return false;
+    }
+    return true;
+  });
+}
+
+export default function FishingFleet({ count }: { count: number }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!ref.current) return;
+    const boats = Array.from(ref.current.querySelectorAll("div"));
+    const routes = [sampleTrip(shortTrip), sampleTrip(islandTrip)];
+    const fleet: (Trip | null)[] = boats.map(() => null);
+    const ready = boats.map(() => 0);
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let clock = 0;
+    let last = 0;
+    let request = 0;
+
+    // Populate the bay at first paint without stacking boats at the dock.
+    fleet.forEach((_, i) => {
+      const samples = routes[count === 1 ? Math.floor(Math.random() * 2) : i % 2];
+      const offset = Math.floor(samples.length * i / count);
+      for (let step = 0; step < samples.length; step += ticksPerSecond) {
+        const trip = { samples, start: -((offset + step) % samples.length) };
+        if (safeTrip(trip, fleet, 0)) {
+          fleet[i] = trip;
+          break;
+        }
+      }
+    });
+
+    function draw(now: number) {
+      if (last) clock += Math.min(100, now - last) * ticksPerSecond / 1000;
+      last = now;
+      const tick = Math.floor(clock);
+      boats.forEach((boat, i) => {
+        let trip = fleet[i];
+        if (trip && tick >= trip.start + trip.samples.length) {
+          fleet[i] = trip = null;
+          if (Math.random() < 0.5) ready[i] = tick + Math.ceil((20 + Math.random() * 25) * ticksPerSecond);
+        }
+        if (!trip && tick >= ready[i]) {
+          const first = Math.floor(Math.random() * 2);
+          for (const samples of [routes[first], routes[1 - first]]) {
+            const candidate = { samples, start: tick };
+            if (safeTrip(candidate, fleet, tick)) {
+              fleet[i] = trip = candidate;
+              break;
+            }
+          }
+          if (!trip) ready[i] = tick + ticksPerSecond;
+        }
+        if (!trip) {
+          boat.style.opacity = "0";
+          return;
+        }
+        const index = tick - trip.start;
+        const a = trip.samples[index];
+        const b = trip.samples[index + 1] ?? a;
+        const x = a.x + (b.x - a.x) * (clock - tick);
+        const y = a.y + (b.y - a.y) * (clock - tick);
+        const bob = Math.sin(now / 580 + i * 2);
+        boat.style.opacity = "1";
+        boat.style.transform = `translate3d(${x * mapScale - 50}px, ${y * mapScale - 40 + bob * 1.5}px, 0) scaleX(${a.facing}) rotate(${bob * 1.4}deg)`;
+        boat.style.backgroundPosition = `${-a.frame * 100}px -190px`;
+      });
+      request = requestAnimationFrame(draw);
+    }
+    function sync() {
+      cancelAnimationFrame(request);
+      last = 0;
+      if (!motion.matches) request = requestAnimationFrame(draw);
+    }
+    sync();
+    motion.addEventListener("change", sync);
+    return () => {
+      cancelAnimationFrame(request);
+      motion.removeEventListener("change", sync);
+    };
+  }, [count]);
+
+  return <div ref={ref} aria-hidden="true" className="contents pointer-events-none motion-reduce:hidden">
+    {Array.from({ length: count }, (_, i) => (
+      <div key={i} className="sprite-outline absolute left-0 top-0 transition-opacity duration-700"
+        style={{ width: 100, height: 80, transform: "translateX(-100px)",
+          background: "url(/sprites/buildings-workers/fishery.png) no-repeat 0 -190px" }} />
+    ))}
+  </div>;
 }

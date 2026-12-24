@@ -71,7 +71,7 @@ export default function MarketCart() {
   }, []);
 
   return (
-    <div ref={ref} aria-hidden="true" className="absolute pointer-events-none motion-reduce:hidden"
+    <div ref={ref} aria-hidden="true" className="sprite-outline absolute pointer-events-none motion-reduce:hidden"
       style={{
         transformOrigin: "42px 57px", left: -42, top: -57, width: 84, height: 72, transform: "translateX(-100px)",
         background: "url(/sprites/buildings-workers/market.png) no-repeat 0 -165px / 672px 378px",

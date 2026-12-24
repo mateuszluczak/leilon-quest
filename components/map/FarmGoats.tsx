@@ -92,6 +92,6 @@ export default function FarmGoats({ width, height }: { width: number; height: nu
 
   const scale = Math.min(width / 333, height / 196);
   return <canvas ref={ref} aria-hidden="true" width={999} height={588}
-    className="pointer-events-none absolute"
+    className="sprite-outline pointer-events-none absolute"
     style={{ width: 333 * scale, height: 196 * scale }} />;
 }

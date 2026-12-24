@@ -733,3 +733,18 @@ body {
   62% { transform: translate(-14%, -3%); opacity: .63; }
   to { transform: translate(-25%, -12%); opacity: .88; }
 }
+
+/* Outline the transparent silhouette only. Keep the existing night exposure. */
+.sprite-outline {
+  --sprite-ink: drop-shadow(0 0 0.75px rgb(34 19 9 / 85%));
+  filter: var(--sprite-ink);
+}
+
+.sprite-outline.woodcutter {
+  /* Lumberjack frames are scaled down to 26% after filtering. */
+  --sprite-ink: drop-shadow(0 0 2.8px rgb(34 19 9 / 85%));
+}
+
+.sprite-outline.tavern-guests {
+  filter: brightness(.56) var(--sprite-ink);
+}

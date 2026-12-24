@@ -6,6 +6,53 @@ import { buildingStatusLabel, isBuildingClosed } from "@/lib/game-data";
 import type { BuildingWithNpcs } from "@/lib/types";
 
 import { spriteFallbacks } from "@/lib/building-sprites";
+import FarmGoats from "./FarmGoats";
+
+function BuildingLight({ id, sprite }: { id: string; sprite: string }) {
+  const light = useRef<HTMLImageElement>(null);
+
+  useEffect(() => {
+    const element = light.current;
+    if (!element) return;
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const fire = id === "settlers_camp" || id === "smithy";
+    let animation: Animation | undefined;
+
+    function updateMotion() {
+      animation?.cancel();
+      if (motion.matches) return;
+
+      // Slow changes in the flame with shorter, occasional dips in brightness.
+      const frames = [];
+      let strength = 0.7;
+      for (let i = 0; i < 160; i++) {
+        strength = strength * 0.8 + Math.random() * 0.2;
+        const dip = Math.random() < 0.1 ? 0.28 : 0;
+        const intensity = strength * 0.7 + Math.random() * 0.3 - dip;
+        frames.push({
+          opacity: Math.max(0.55, 1 - (1 - intensity) * (fire ? 0.46 : 0.24)),
+          easing: "ease-in-out",
+        });
+      }
+      frames.push(frames[0]);
+      animation = element!.animate(frames, {
+        duration: (fire ? 14500 : 23000) + Math.random() * 4000,
+        iterations: Infinity,
+      });
+    }
+
+    updateMotion();
+    motion.addEventListener("change", updateMotion);
+    return () => {
+      motion.removeEventListener("change", updateMotion);
+      animation?.cancel();
+    };
+  }, [id]);
+
+  return <img ref={light} aria-hidden="true" alt="" draggable={false}
+    src={`/sprites/lights/${sprite}.png`}
+    className="pointer-events-none absolute inset-0 h-full w-full object-contain" />;
+}
 
 const LEVEL_BADGE: Record<string, string> = {
   ruined:  "Ruined",
@@ -74,17 +121,19 @@ export default function BuildingSpot({
     if (src && element?.complete && !element.naturalWidth) element.src = src;
   }, [src]);
   const sprite = src?.split("/").pop()?.replace(/\.png$/, "");
-  const lit = nightMode && !isBuildingClosed(building) && sprite && nightLights.includes(sprite);
+  const dayFire = sprite === "smithy-level_1" || sprite === "settlers_camp-level_1";
+  const lit = (nightMode || dayFire) && !isBuildingClosed(building) && sprite && nightLights.includes(sprite);
 
   const spriteH = building.spriteHeight || building.spriteSize;
 
   return (
     <button
       onClick={(e) => onClick(building, e.currentTarget.getBoundingClientRect())}
-      className="absolute group transition-all duration-150"
+      className="pointer-events-auto absolute group transition-all duration-150"
       style={{
         left:   `${(building.mapX / MAP_W) * 100}%`,
         top:    `${(building.mapY / MAP_H) * 100}%`,
+        zIndex: Math.round(building.mapY + spriteH * 0.88),
         width:  building.spriteSize,
         height: spriteH,
       }}
@@ -127,11 +176,10 @@ export default function BuildingSpot({
             className="pointer-events-none absolute inset-0 h-full w-full object-contain" />
         )}
 
-        {lit && (
-          <img aria-hidden="true" alt="" draggable={false}
-            src={`/sprites/lights/${sprite}.png`}
-            className="pointer-events-none absolute inset-0 h-full w-full object-contain" />
+        {sprite === "pinchwit_farm-level_1" && !nightMode && !concealed && (
+          <FarmGoats width={building.spriteSize} height={spriteH} />
         )}
+        {lit && <BuildingLight id={building.id} sprite={nightMode ? sprite : `${sprite}-day`} />}
 
         {/* Selection glow */}
         {isSelected && (

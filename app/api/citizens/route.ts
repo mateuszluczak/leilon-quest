@@ -1,3 +1,4 @@
+import { availableWalkers } from "@/lib/walkers";
 import { workplaces } from "@/lib/gates";
 import { roster } from "@/lib/roster";
 import { foodBudget, wageFactor } from "@/lib/traits";
@@ -30,6 +31,7 @@ export async function GET() {
   const wages = new Map(active.map(b => [b.id, b.wagePerWorker ?? BUILDING_BLUEPRINTS[b.id]?.[b.level as Level]?.wagePerWorker ?? 0]));
   const enriched: CitizenWithDetails[] = allCitizens.map((c) => ({
     ...c,
+    walkingSprite: isDm ? c.walkingSprite : null,
     traits: isDm ? c.traits : c.concealed ? [] : c.traits.filter(t => t.revealed),
     unknownTraits: c.concealed && !isDm ? [] : c.traits.flatMap((t, slot) => t.revealed ? [] : [{ slot, days: t.days }]),
     practiceCredits: {},
@@ -83,7 +85,7 @@ export async function GET() {
       .sort((a, b) => a.name.localeCompare(b.name)),
   };
 
-  return NextResponse.json({ citizens: enriched, stats, assignment, professionsEnabled: cityRow?.professionsEnabled === 1, isDm });
+  return NextResponse.json({ citizens: enriched, walkingSprites: isDm ? availableWalkers() : undefined, stats, assignment, professionsEnabled: cityRow?.professionsEnabled === 1, isDm });
 }
 
 /** Player access is limited to moving regular workers, never editing NPCs. */

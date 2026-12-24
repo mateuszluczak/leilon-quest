@@ -1,3 +1,4 @@
+import { daytimeWalkers } from "@/lib/walkers";
 import { workplaces } from "@/lib/gates";
 import { linkQuests } from "@/lib/quest-mentions";
 import { roster } from "@/lib/roster";
@@ -36,6 +37,7 @@ export default async function PlayerPage() {
   const residents = roster();
   const allBuildings = withWorkforce(workplaces(db.select().from(buildings).all(), cityRow.palisadeLevel), residents, cityRow.professionsEnabled === 1, cityRow.currentDate);
   const hiddenBuildings = JSON.parse(cityRow.hiddenBuildings ?? "[]") as string[];
+  const concealedBuildings = JSON.parse(cityRow.concealedBuildings ?? "[]") as string[];
   const activeBuildings = allBuildings.filter((b) => !hiddenBuildings.includes(b.id));
   const allQuests = linkQuests(db.select().from(quests).all(), residents, await isDmAuthenticated());
   const allLivingCitizens = residents.filter(c => !c.draft && c.status !== "dead");
@@ -99,7 +101,8 @@ export default async function PlayerPage() {
     housing, moraleModifier,
     mapSettings: {
       hiddenBuildings,
-      concealedBuildings: JSON.parse(cityRow.concealedBuildings ?? "[]") as string[],
+      concealedBuildings,
+      walkers: cityRow.showWalkers ? daytimeWalkers(residents, hiddenBuildings, concealedBuildings) : [],
       stormActive,
       stormMessage: cityRow.stormMessage ?? "",
       nightMode: cityRow.nightMode === 1,

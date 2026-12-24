@@ -246,6 +246,34 @@
       "when": 2090000000000,
       "tag": "0034_map_weather",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "6",
+      "when": 2100000000000,
+      "tag": "0035_walking_sprite",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "6",
+      "when": 2110000000000,
+      "tag": "0036_hazz_walking_sprite",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "6",
+      "when": 2120000000000,
+      "tag": "0037_show_walkers",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "6",
+      "when": 2130000000000,
+      "tag": "0038_sundrin_walking_sprite",
+      "breakpoints": true
     }
   ]
 }

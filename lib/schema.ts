@@ -24,6 +24,7 @@ export const city = sqliteTable("city", {
   stormActive: integer("storm_active").notNull().default(0),             // 1 = storm event active
   stormMessage: text("storm_message").notNull().default(""),             // DM-editable message shown to players
   musicTrack: text("music_track"),                                       // filename served at /api/music/<name>; null = no music
+  showWalkers: integer("show_walkers").notNull().default(1),
   nightMode: integer("night_mode").notNull().default(0),                 // 1 = dark veil over the map
   palisadeMapX: integer("palisade_map_x").notNull().default(2048),       // map-canvas pixel coords for the palisade nameplate
   palisadeMapY: integer("palisade_map_y").notNull().default(300),
@@ -126,6 +127,7 @@ export const citizens = sqliteTable("citizens", {
   // Notable citizen fields (populated when role = "notable")
   portrait: text("portrait"),        // filename served at /api/portraits/<name>
   description: text("description"),  // narrative flavour text
+  walkingSprite: text("walking_sprite").unique(),
   npcRole: text("npc_role"),         // character title/role (e.g. "Innkeeper")
   deceasedDate: text("deceased_date"), // in-game date of death
   concealed: integer("concealed").notNull().default(0), // 1 = hide all details except role/location

@@ -154,6 +154,7 @@ export default function CityView({ initial }: CityViewProps) {
               onPalisadeClick={setPalisadeAnchor}
               hiddenBuildings={mapSettings.hiddenBuildings}
               concealedBuildings={mapSettings.concealedBuildings}
+              walkers={mapSettings.walkers}
               weather={snapshot.city.weather}
               stormActive={mapSettings.stormActive}
               stormMessage={mapSettings.stormMessage}

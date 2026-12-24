@@ -17,7 +17,7 @@ import type { BuildingWithNpcs } from "@/lib/types";
 
 // ── Types ──────────────────────────────────────────────────────────
 
-interface CitizenRow extends Experience, Pick<Citizen, "traits" | "racialOverride"> {
+interface CitizenRow extends Experience, Pick<Citizen, "traits" | "racialOverride" | "walkingSprite"> {
   id: number;
   firstName: string;
   lastName: string;
@@ -287,6 +287,7 @@ function AddCitizenForm({ citizens, onAdded }: { citizens: CitizenRow[]; onAdded
 // ── Main component ─────────────────────────────────────────────────
 
 export default function CitizensManager({ buildings, cityDate: _cityDate, onAction }: CitizensManagerProps) {
+  const [walkerNames, setWalkerNames] = useState<string[]>([]);
   const [citizens, setCitizens] = useState<CitizenRow[]>([]);
   const [stats, setStats] = useState<CitizenStats | null>(null);
   const [loading, setLoading] = useState(true);
@@ -303,6 +304,7 @@ export default function CitizensManager({ buildings, cityDate: _cityDate, onActi
       if (res.ok) {
         const data = await res.json();
         setCitizens(data.citizens);
+        setWalkerNames(data.walkingSprites ?? []);
         setStats(data.stats);
       }
     } finally {
@@ -342,6 +344,7 @@ export default function CitizensManager({ buildings, cityDate: _cityDate, onActi
     });
 
   const assignableBuildings = getAssignableBuildings(buildings);
+  const spriteOwners = new Map(citizens.filter(c => c.walkingSprite).map(c => [c.walkingSprite!, c]));
 
   // Buildings that currently have at least one citizen assigned (for location filter)
   const occupiedBuildingIds = new Set(citizens.map((c) => c.buildingId).filter(Boolean) as string[]);
@@ -435,6 +438,8 @@ export default function CitizensManager({ buildings, cityDate: _cityDate, onActi
             <CitizenRowCard
               key={citizen.id}
               citizen={citizen}
+              walkerNames={walkerNames}
+              spriteOwners={spriteOwners}
               assignableBuildings={assignableBuildings}
               allBuildings={buildings}
               onAction={handleAction}
@@ -451,12 +456,16 @@ export default function CitizensManager({ buildings, cityDate: _cityDate, onActi
 
 function CitizenRowCard({
   citizen,
+  spriteOwners,
+  walkerNames,
   assignableBuildings,
   allBuildings,
   onAction,
   onRefresh,
 }: {
   citizen: CitizenRow;
+  walkerNames: string[];
+  spriteOwners: Map<string, CitizenRow>;
   assignableBuildings: BuildingWithNpcs[];
   allBuildings: BuildingWithNpcs[];
   onAction: (url: string, body: object) => Promise<void>;
@@ -478,6 +487,7 @@ function CitizenRowCard({
     npcRole:     citizen.npcRole ?? "",
     description: citizen.description ?? "",
     portrait:    citizen.portrait ?? "",
+    walkingSprite: citizen.walkingSprite ?? "",
   });
   const [editForm, setEditForm] = useState(currentFields);
 
@@ -541,6 +551,7 @@ function CitizenRowCard({
         npcRole:     editForm.npcRole     || null,
         description: editForm.description || null,
         portrait:    editForm.portrait    || null,
+        walkingSprite: editForm.walkingSprite || null,
       } : {}),
     });
     setEditing(false);
@@ -950,6 +961,24 @@ function CitizenRowCard({
                 onChange={(v) => setEditForm((f) => ({ ...f, portrait: v }))}
                 fieldCls={fieldCls}
               />
+              <label className="flex flex-wrap items-center gap-2 text-xs text-stone-300">
+                Walking sprite
+                <select className={fieldCls} value={editForm.walkingSprite}
+                  onChange={e => setEditForm(f => ({ ...f, walkingSprite: e.target.value }))}>
+                  <option value="">None</option>
+                  {walkerNames.map(name => {
+                    const owner = spriteOwners.get(name);
+                    const taken = owner && owner.id !== citizen.id;
+                    return <option key={name} value={name} disabled={taken}>
+                      {name}.png{taken ? ` · ${owner.firstName} ${owner.lastName}` : ""}
+                    </option>;
+                  })}
+                </select>
+                {editForm.walkingSprite && <span aria-hidden="true" className="h-14 w-8 rounded bg-stone-800"
+                  style={{ backgroundImage: `url(/sprites/walking/${editForm.walkingSprite}.png)`,
+                    backgroundSize: "256px 144px", backgroundPosition: "0 -43px", backgroundRepeat: "no-repeat" }} />}
+                {citizen.away === 1 && <span className="text-stone-400">Hidden while away</span>}
+              </label>
               <textarea
                 className={`${fieldCls} w-full resize-none`}
                 placeholder="Description (flavour text)"

@@ -5,6 +5,11 @@ import { POINTS_OF_INTEREST, type PointOfInterest } from "@/lib/points-of-intere
 import CivicModal from "@/components/hud/CivicModal";
 import type { BuildingWithNpcs } from "@/lib/types";
 import BuildingSpot, { BuildingNameplate } from "./BuildingSpot";
+import { builderRoute } from "./builderRoutes";
+import Walkers, { Builders } from "./Walkers";
+import FishingBoat from "./FishingBoat";
+import Woodcutters from "./Woodcutters";
+import type { Walker } from "@/lib/walkers";
 import type { Weather } from "@/lib/weather";
 import WeatherLayer from "./WeatherLayer";
 import PalisadeNameplate from "./PalisadeNameplate";
@@ -54,6 +59,7 @@ interface CityMapProps {
   onPalisadeClick?: (rect: DOMRect) => void;
   hiddenBuildings?: string[];
   concealedBuildings?: string[];
+  walkers?: Walker[];
   weather?: Weather;
   stormActive?: boolean;
   stormMessage?: string;
@@ -73,6 +79,7 @@ export default function CityMap({
   onPalisadeClick,
   hiddenBuildings = [],
   concealedBuildings = [],
+  walkers,
   weather = "clear",
   stormActive = false,
   stormMessage = "",
@@ -80,6 +87,15 @@ export default function CityMap({
 }: CityMapProps) {
   const [stormModalOpen, setStormModalOpen] = useState(false);
   const [bgError, setBgError] = useState(false);
+  const guild = buildings.find(b => b.id === "builders_guild");
+  const project = buildings.find(b => b.upgradeEndDate && !hiddenBuildings.includes(b.id) && !concealedBuildings.includes(b.id));
+  function workerPairs(id: string) {
+    if (nightMode || hiddenBuildings.includes(id) || concealedBuildings.includes(id)) return 0;
+    const site = buildings.find(b => b.id === id);
+    if (!site || site.level === "ruined" || (site.upgradeEndDate && id !== "builders_guild")) return 0;
+    return Math.floor(site.workers / 2);
+  }
+  const boatCount = workerPairs("fishery");
   const [scale, setScale] = useState(0.3);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
 
@@ -315,19 +331,29 @@ export default function CityMap({
         )}
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 transition-opacity duration-1000"
           style={{ background: "rgba(7, 7, 10, .73)", opacity: nightMode ? 1 : 0 }} />
-        {buildings
-          .filter((b) => !hiddenBuildings.includes(b.id))
-          .map((building) => (
-            <BuildingSpot
-              key={building.id}
-              building={building}
-              nightMode={nightMode}
-              snow={weather === "snow"}
-              onClick={onBuildingClick}
-              isSelected={selectedBuildingId === building.id}
-              concealed={concealedBuildings.includes(building.id)}
-            />
+        <div className="absolute inset-0 isolate pointer-events-none">
+          {guild && (project || palisadeBuilding) && (
+            <Builders path={builderRoute(guild, project ?? null, palisadeMapX, palisadeMapY)} count={workerPairs("builders_guild")} />
+          )}
+          <Woodcutters count={workerPairs("lumberyard")} />
+          {Array.from({ length: boatCount }, (_, index) => (
+            <FishingBoat key={index} index={index} count={boatCount} />
           ))}
+          {!nightMode && walkers?.length ? <Walkers names={walkers} /> : null}
+          {buildings
+            .filter((b) => !hiddenBuildings.includes(b.id))
+            .map((building) => (
+              <BuildingSpot
+                key={building.id}
+                building={building}
+                nightMode={nightMode}
+                snow={weather === "snow"}
+                onClick={onBuildingClick}
+                isSelected={selectedBuildingId === building.id}
+                concealed={concealedBuildings.includes(building.id)}
+              />
+            ))}
+        </div>
 
         {stormActive && (
           <StormSprite mapScale={scale} onOpen={() => setStormModalOpen(true)} />

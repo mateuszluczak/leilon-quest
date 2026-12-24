@@ -1,0 +1,61 @@
+import type { Building } from "@/lib/schema";
+
+export type Point = [number, number];
+type Site = Pick<Building, "mapX" | "mapY" | "spriteSize" | "spriteHeight">;
+
+// Road junctions in the 1500px terrain preview. Branches share their parent
+// junction, so the entrance closest to either building can change in the editor.
+const roads: Point[][] = [];
+function branch(parent: Point[], ...points: Point[]) {
+  let path = parent;
+  for (const point of points) {
+    path = [...path, point];
+    roads.push(path);
+  }
+  return path;
+}
+const square = branch([], [1195,410]);
+const north = branch(square,[1160,406],[1115,379],[1073,351],[990,303],[946,284],[897,295],[846,305]);
+const northGate = branch(north,[818,248],[821,203],[876,176],[876,135]);
+branch(northGate,[971,104],[1085,103],[1195,118],[1279,163],[1321,230]);
+branch(north,[852,348],[887,373],[920,396]);
+branch(north,[812,232],[770,215],[705,232],[647,256],[615,290]);
+const forge = branch(north,[797,313],[748,332]);
+branch(forge,[770,361],[805,375]);
+const barracks = branch(forge,[706,355],[665,385],[623,392]);
+const westGate = branch(barracks,[576,376],[510,325],[450,280],[410,241],[368,211]);
+branch(westGate,[340,236],[312,260],[295,312],[240,320]);
+branch(westGate,[362,174],[461,151],[560,127],[590,142]);
+const quay = branch(barracks,[588,424],[559,482],[531,508],[531,539],[563,561],[599,579],[646,608],[674,632],[712,657],[749,686]);
+branch(quay,[779,706]);
+branch(quay,[791,694],[818,665],[852,689],[902,714],[955,727]);
+const supplies = branch(square,[1224,430],[1266,450],[1295,434]);
+branch(square,[1169,432],[1120,440]);
+branch(square,[1203,422],[1257,450],[1280,508],[1289,545],[1250,599],[1210,618],[1145,603]);
+const temple = branch(square,[1150,442],[1090,460],[1040,480],[996,514],[920,556]);
+branch(temple,[882,553]);
+branch(temple,[978,589],[1021,605],[1045,614],[1110,630],[1190,640],[1250,665],[1325,694],[1310,740],[1230,784],[1180,847],[1160,901],[1177,939]);
+
+function nearest(x: number, y: number) {
+  function distance(path: Point[]) {
+    const [px, py] = path[path.length - 1];
+    return Math.hypot(px - x, py - y);
+  }
+  return roads.reduce((best, path) => distance(path) < distance(best) ? path : best);
+}
+
+function entrance(site: Site) {
+  return nearest((site.mapX + site.spriteSize / 2) * 1500 / 4096,
+    (site.mapY + (site.spriteHeight || site.spriteSize) * 0.95) * 1500 / 4096);
+}
+
+export function builderRoute(guild: Site, site: Site | null, wallX: number, wallY: number) {
+  const start = entrance(guild);
+  const end = site ? entrance(site) : nearest(wallX * 1500 / 4096, wallY * 1500 / 4096);
+  // For work on the Guild itself, carry supplies from the adjacent road.
+  if (start === end) return start === square ? supplies : start.slice(-3).reverse();
+  if (start === square) return end;
+  let common = 0;
+  while (start[common] === end[common]) common++;
+  return [...start.slice(common - 1).reverse(), ...end.slice(common)];
+}

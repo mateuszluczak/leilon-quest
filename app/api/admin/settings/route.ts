@@ -17,6 +17,7 @@ export async function GET() {
     stormActive:        city.stormActive,
     stormMessage:       city.stormMessage,
     musicTrack:         city.musicTrack,
+    showWalkers: city.showWalkers,
     nightMode:          city.nightMode,
     locked:             city.locked,
     professionsEnabled: city.professionsEnabled,
@@ -30,6 +31,7 @@ export async function GET() {
     stormActive:        (row?.stormActive ?? 0) === 1,
     stormMessage:       row?.stormMessage ?? "",
     musicTrack:         row?.musicTrack ?? null,
+    showWalkers: row?.showWalkers === 1,
     nightMode:          (row?.nightMode ?? 0) === 1,
     locked:             (row?.locked ?? 0) === 1,
     professionsEnabled: row?.professionsEnabled === 1,
@@ -46,6 +48,7 @@ export async function PATCH(req: NextRequest) {
     stormActive?:        boolean;
     stormMessage?:       string;
     musicTrack?:         string | null;
+    showWalkers?: boolean;
     nightMode?:          boolean;
     locked?:             boolean;
     professionsEnabled?: boolean;
@@ -75,6 +78,10 @@ export async function PATCH(req: NextRequest) {
   }
   if (body.stormMessage !== undefined) {
     update.stormMessage = body.stormMessage;
+  }
+  if (body.showWalkers !== undefined) {
+    if (typeof body.showWalkers !== "boolean") return NextResponse.json({ error: "Invalid walking citizen setting" }, { status: 400 });
+    update.showWalkers = body.showWalkers ? 1 : 0;
   }
   if (body.nightMode !== undefined) {
     update.nightMode = body.nightMode ? 1 : 0;

@@ -9,6 +9,7 @@ import { BUILDING_BLUEPRINTS, type Level } from "@/lib/game-data";
 import { canWork } from "@/lib/names";
 import { syncPopulation } from "@/lib/create-citizen";
 import { emitCityUpdate } from "@/lib/sse";
+import { availableWalkers, type Walker } from "@/lib/walkers";
 
 /**
  * Returns the building currently under construction, if any. Used to lock the
@@ -54,6 +55,7 @@ export async function PATCH(
     npcRole?: string | null;
     description?: string | null;
     portrait?: string | null;
+    walkingSprite?: Walker | null;
     draft?: boolean;
   };
 
@@ -236,6 +238,7 @@ export async function PATCH(
       updates.npcRole = null;
       updates.description = null;
       updates.portrait = null;
+      updates.walkingSprite = null;
     }
     db.update(citizens).set(updates).where(eq(citizens.id, citizenId)).run();
     emitCityUpdate();
@@ -258,8 +261,21 @@ export async function PATCH(
     if (body.npcRole !== undefined)     updates.npcRole     = body.npcRole?.trim() || null;
     if (body.description !== undefined) updates.description = body.description?.trim() || null;
     if (body.portrait !== undefined)    updates.portrait    = body.portrait?.trim() || null;
+    if (body.walkingSprite !== undefined) {
+      if (citizen.role !== "notable" || (body.walkingSprite !== null && !availableWalkers().includes(body.walkingSprite))) {
+        return NextResponse.json({ error: "Select a valid walking sprite for a notable citizen." }, { status: 400 });
+      }
+      updates.walkingSprite = body.walkingSprite;
+    }
     if (Object.keys(updates).length > 0) {
-      db.update(citizens).set(updates).where(eq(citizens.id, citizenId)).run();
+      try {
+        db.update(citizens).set(updates).where(eq(citizens.id, citizenId)).run();
+      } catch (error) {
+        if (error instanceof Error && error.message.includes("UNIQUE constraint failed: citizens.walking_sprite")) {
+          return NextResponse.json({ error: "This sprite is already assigned to another citizen." }, { status: 409 });
+        }
+        throw error;
+      }
     }
     emitCityUpdate();
     return NextResponse.json({ ok: true });

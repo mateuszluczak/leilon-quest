@@ -1,0 +1,22 @@
+import type { Citizen } from "./schema";
+
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
+
+export type Walker = string;
+
+export function availableWalkers() {
+  return readdirSync(join(process.cwd(), "public/sprites/walking"), { withFileTypes: true })
+    .filter(file => file.isFile() && /^[a-zA-Z0-9_-]+\.png$/.test(file.name))
+    .map(file => file.name.slice(0, -4))
+    .sort();
+}
+
+export function daytimeWalkers(residents: Citizen[], hidden: string[], concealed: string[]) {
+  return availableWalkers().filter(name => residents.some(c =>
+    c.role === "notable" && !c.draft && !c.away && !c.concealed &&
+    (c.status === "healthy" || c.status === "exhausted") &&
+    (!c.buildingId || (!hidden.includes(c.buildingId) && !concealed.includes(c.buildingId))) &&
+    c.walkingSprite === name
+  ));
+}

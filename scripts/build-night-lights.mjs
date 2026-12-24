@@ -71,7 +71,13 @@ const maps = {
   ],
 };
 
-for (const [name, shapes] of Object.entries(maps)) {
+// Daylight washes out the broad halos and the light inside tents.
+const daylight = {
+  "smithy-level_1": [glow(62,144,36,29,.7), glow(62,145,14,10), glow(61,146,8,4)],
+  "settlers_camp-level_1": [glow(250,193,65,46,.6), glow(251,184,30,31,.85), glow(250,195,18,11)],
+};
+
+async function render(name, shapes, suffix = "") {
   const {width,height} = await sharp(new URL('../buildings/'+name+'.png', lights).pathname).metadata();
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">
     <defs>
@@ -85,6 +91,8 @@ for (const [name, shapes] of Object.entries(maps)) {
         <stop stop-color="#ffad46"/><stop offset=".72" stop-color="#fff5c3"/><stop offset="1" stop-color="#ffca59"/>
       </linearGradient>
     </defs>${shapes.join("")}</svg>`;
-  await sharp(Buffer.from(svg)).png().toFile(new URL(name+'.png',lights).pathname);
+  await sharp(Buffer.from(svg)).png().toFile(new URL(name+suffix+'.png',lights).pathname);
 }
+for (const [name, shapes] of Object.entries(maps)) await render(name, shapes);
+for (const [name, shapes] of Object.entries(daylight)) await render(name, shapes, "-day");
 await writeFile(new URL("../lib/night-lights.json", import.meta.url), JSON.stringify(Object.keys(maps),null,2)+"\n");

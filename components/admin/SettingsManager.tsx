@@ -21,6 +21,7 @@ interface Settings {
   stormActive:        boolean;
   stormMessage:       string;
   musicTrack:         string | null;
+  showWalkers: boolean;
   nightMode:          boolean;
 }
 
@@ -173,6 +174,15 @@ export default function SettingsManager({ buildings }: SettingsManagerProps) {
             {settings.nightMode ? "Night — click to restore day" : "Day — click to enable night"}
           </button>
         </div>
+      )}
+
+      {!loading && settings && (
+        <label className="flex items-center justify-between gap-4 rounded-xl border border-stone-700/50 bg-stone-900/50 p-5">
+          <span className="text-sm font-semibold text-stone-200">Show citizens walking during the day</span>
+          <input type="checkbox" role="switch" checked={settings.showWalkers} disabled={!!saving}
+            onChange={e => void patch("showWalkers", { showWalkers: e.target.checked })}
+            className="h-6 w-11 shrink-0 cursor-pointer appearance-none rounded-full bg-stone-700 p-1 transition before:block before:size-4 before:rounded-full before:bg-white before:transition-transform checked:bg-amber-700 checked:before:translate-x-5 disabled:opacity-60" />
+        </label>
       )}
 
       {/* Background Music */}

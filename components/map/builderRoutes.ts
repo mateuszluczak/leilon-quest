@@ -20,9 +20,11 @@ const northGate = branch(north,[818,248],[821,203],[876,176],[876,135]);
 branch(northGate,[971,104],[1085,103],[1195,118],[1279,163],[1321,230]);
 branch(north,[852,348],[887,373],[920,396]);
 branch(north,[812,232],[770,215],[705,232],[647,256],[615,290]);
-const forge = branch(north,[797,313],[748,332]);
-branch(forge,[770,361],[805,375]);
-const barracks = branch(forge,[706,355],[665,385],[623,392]);
+// The blue roof chimney occludes this lane at (740,337).
+export const forgeLane: Point[] = [[819,298],[801,296],[781,303],[759,320],
+  [740,337],[725,344],[706,355]];
+branch(north,[837,328],[835,363],[805,375]);
+const barracks = branch(north,...forgeLane,[665,385],[623,392]);
 const westGate = branch(barracks,[576,376],[510,325],[450,280],[410,241],[368,211]);
 branch(westGate,[340,236],[312,260],[295,312],[240,320]);
 branch(westGate,[362,174],[461,151],[560,127],[590,142]);

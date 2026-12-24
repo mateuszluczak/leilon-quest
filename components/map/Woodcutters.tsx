@@ -1,5 +1,6 @@
 "use client";
 
+import { workerTrips } from "./workerTrips";
 import { useEffect, useRef } from "react";
 
 // Paths from the yard to individual trunks, in the 1500px terrain preview.
@@ -31,15 +32,11 @@ function Woodcutter({ trail, index }: { trail: string; index: number }) {
     const length = curve.getTotalLength();
     const travel = length * mapScale / (27 + index % 4);
     const cycle = travel * 2 + 12;
-    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    let request = 0;
-    let last = 0;
     let time = (index * 0.618 % 1) * cycle;
     let previousFrame = -1;
 
-    const tick = (now: number) => {
-      if (last) time = (time + Math.min(now - last, 100) / 1000) % cycle;
-      last = now;
+    return workerTrips(worker, (_now, seconds) => {
+      time += seconds;
       const returning = time >= travel + 10;
       const chopping = time >= travel && !returning;
       const distance = Math.max(0, Math.min(1, returning ? 1 - (time - travel - 10) / travel : time / travel)) * length;
@@ -62,19 +59,10 @@ function Woodcutter({ trail, index }: { trail: string; index: number }) {
         worker.style.setProperty("--cell", `${25 - frame * 100}px`);
         previousFrame = frame;
       }
-      request = requestAnimationFrame(tick);
-    };
-    function syncMotion() {
-      cancelAnimationFrame(request);
-      last = 0;
-      if (!motion.matches) request = requestAnimationFrame(tick);
-    }
-    syncMotion();
-    motion.addEventListener("change", syncMotion);
-    return () => {
-      cancelAnimationFrame(request);
-      motion.removeEventListener("change", syncMotion);
-    };
+      if (time < cycle) return false;
+      time -= cycle;
+      return true;
+    }, 10, 25);
   }, [trail, index]);
 
   const pose = {
@@ -82,7 +70,7 @@ function Woodcutter({ trail, index }: { trail: string; index: number }) {
     background: "url(/sprites/buildings-workers/lumberyard.png) no-repeat var(--cell) -135px",
     clipPath: "var(--clip)", transformOrigin: "75px 167px", transform: "scale(.26)",
   } as const;
-  return <div ref={ref} aria-hidden="true" className="pointer-events-none absolute left-0 top-0 motion-reduce:hidden"
+  return <div ref={ref} aria-hidden="true" className="pointer-events-none absolute left-0 top-0 transition-opacity duration-700 motion-reduce:hidden"
     style={{ transform: "translateX(-200px)" }}>
     <div style={{ ...pose, transform: "matrix(1, 0, var(--shadow-x), -0.4, 0, 0) scale(.26)",
       filter: "brightness(0) blur(4px)", opacity: 0.28 }} />

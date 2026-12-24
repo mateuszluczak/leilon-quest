@@ -1,5 +1,6 @@
 "use client";
 
+import { workerTrips } from "./workerTrips";
 import { useEffect, useRef } from "react";
 
 // Coordinates on the same 1500px terrain preview as the walking routes.
@@ -21,7 +22,6 @@ export default function FishingBoat({ index, count }: { index: number; count: nu
   useEffect(() => {
     const boat = ref.current;
     if (!boat) return;
-    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const route = legs.map((d, i) => {
       const curve = document.createElementNS("http://www.w3.org/2000/svg", "path");
       curve.setAttribute("d", d);
@@ -38,14 +38,11 @@ export default function FishingBoat({ index, count }: { index: number; count: nu
       time -= route[leg].total;
       leg++;
     }
-    let last = 0;
-    let request = 0;
     let previousFrame = -1;
 
-    const tick = (now: number) => {
+    return workerTrips(boat, (now, seconds) => {
       const { curve, length, duration } = route[leg];
-      if (last) time += Math.min(100, now - last) / 1000;
-      last = now;
+      time += seconds;
       const progress = Math.min(time / duration, 1);
       const eased = progress * progress * (3 - 2 * progress);
       const point = curve.getPointAtLength(length * (progress + eased) / 2);
@@ -66,24 +63,12 @@ export default function FishingBoat({ index, count }: { index: number; count: nu
         time -= route[leg].total;
         leg = (leg + 1) % route.length;
       }
-      request = requestAnimationFrame(tick);
-    };
-
-    function syncMotion() {
-      cancelAnimationFrame(request);
-      last = 0;
-      if (!motion.matches) request = requestAnimationFrame(tick);
-    }
-    syncMotion();
-    motion.addEventListener("change", syncMotion);
-    return () => {
-      cancelAnimationFrame(request);
-      motion.removeEventListener("change", syncMotion);
-    };
+      return docked && leg === 0;
+    }, 20, 45);
   }, [index, count]);
 
   return <div ref={ref} aria-hidden="true"
-    className="pointer-events-none absolute left-0 top-0 motion-reduce:hidden"
+    className="pointer-events-none absolute left-0 top-0 transition-opacity duration-700 motion-reduce:hidden"
     style={{
       width: 100, height: 80, transform: "translateX(-100px)",
       background: "url(/sprites/buildings-workers/fishery.png) no-repeat 0 -190px",

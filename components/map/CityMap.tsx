@@ -8,6 +8,7 @@ import BuildingSpot, { BuildingNameplate } from "./BuildingSpot";
 import { builderRoute } from "./builderRoutes";
 import { isBuildingClosed } from "@/lib/game-data";
 import Walkers, { Builders, Patrols, TavernGuests, Neighbors } from "./Walkers";
+import BayWaves from "./BayWaves";
 import FishingBoat from "./FishingBoat";
 import Woodcutters from "./Woodcutters";
 import type { Walker } from "@/lib/walkers";
@@ -339,9 +340,26 @@ export default function CityMap({
             draggable={false}
           />
         )}
+        {!bgError && <BayWaves />}
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 transition-opacity duration-1000"
           style={{ background: "rgba(7, 7, 10, .73)", opacity: nightMode ? 1 : 0 }} />
         <div className="absolute inset-0 isolate pointer-events-none">
+          {/* The blue-roofed house is baked into the terrain. Redraw only its
+              chimney in front of feet north of its base, including snow and dusk. */}
+          {!bgError && (
+            <div aria-hidden="true" className="absolute pointer-events-none" style={{
+              left: 1996, top: 880, width: 48, height: 92, zIndex: 972,
+              clipPath: "polygon(22px 13px,31px 29px,31px 34px,32px 35px,32px 59px,35px 61px,35px 91px,13px 91px,13px 64px,15px 62px,14px 34px,17px 33px,17px 28px)",
+              backgroundImage: weather === "snow"
+                ? "url(/sprites/terrain-snow.webp), url(/sprites/map-background.webp)"
+                : "url(/sprites/map-background.webp)",
+              backgroundPosition: "-1996px -880px",
+              backgroundSize: `${MAP_W}px ${MAP_H}px`,
+            }}>
+              <div className="absolute inset-0 transition-opacity duration-1000"
+                style={{ background: "rgba(7, 7, 10, .73)", opacity: nightMode ? 1 : 0 }} />
+            </div>
+          )}
           {guild && (project || palisadeBuilding) && (
             <Builders path={builderRoute(guild, project ?? null, palisadeMapX, palisadeMapY)} count={workerPairs("builders_guild")} />
           )}

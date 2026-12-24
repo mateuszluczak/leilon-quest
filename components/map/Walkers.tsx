@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { Point } from "./builderRoutes";
+import { forgeLane, type Point } from "./builderRoutes";
 import { useFlicker } from "./useFlicker";
 import type { Walker } from "@/lib/walkers";
 
@@ -12,7 +12,7 @@ const routes: Record<Walker, Point[]> = {
   // Barracks to the western gate.
   hazz: [[604,388],[558,365],[512,338],[464,303],[426,268],[408,242]],
   // Lane behind the tower, turning west toward the barracks.
-  galio: [[990,303],[946,284],[897,295],[846,305],[797,313],[748,332],[706,355],[665,385],[623,392],[576,376]],
+  galio: [[990,303],[946,284],[897,295],[846,305],...forgeLane,[665,385],[623,392],[576,376]],
   // From the market, around the eastern bend and behind the tavern.
   grizzelda: [[1250,599],[1289,545],[1280,508],[1257,450],[1203,422],[1160,406],[1115,379],[1073,351],[1036,330],[994,310]],
   // Main cobbled road below the temple.
@@ -101,7 +101,11 @@ const footOffsets = {
   standard: [0, 5, 1, 2, 5, 0, 5, 1],
 };
 
-function Pedestrian({ name, path, crewPhase, patrolPhase, night, guests, neighbor }: {
+// Platform centres in native map pixels. A watch replaces a walk for the same actor.
+const gateTowers: Point[] = [[1048,636], [1239,536], [3541,1645]];
+const occupiedTowers = new Set<Point>();
+
+function Pedestrian({ name, path: originalPath, crewPhase, patrolPhase, night, guests, neighbor }: {
   name: Walker; path: Point[]; crewPhase?: number; patrolPhase?: number; night?: boolean; guests?: boolean; neighbor?: Neighbor;
 }) {
   const guard = patrolPhase !== undefined;
@@ -109,6 +113,9 @@ function Pedestrian({ name, path, crewPhase, patrolPhase, night, guests, neighbo
   useEffect(() => {
     const person = ref.current;
     if (!person) return;
+    let path = originalPath;
+    const canWatch = guard || name === "hazz" || name === "gustaf";
+    let tower: Point | undefined;
     const builder = crewPhase !== undefined;
     const phase = crewPhase ?? patrolPhase;
     const frames = guests ? stagger : guard || neighbor || name === "brina" ? march : builder ? carrying : poses;
@@ -146,7 +153,7 @@ function Pedestrian({ name, path, crewPhase, patrolPhase, night, guests, neighbo
     };
     // Stagger departures. Each outing ends at the far end of the route.
     let passes = 0;
-    let pauseMs = neighbor || name === "brina" ? 0 : guests ? 15000 + Math.random() * 75000 : phase !== undefined || Math.random() < 0.5 ? 0 : 4000 + Math.random() * 36000;
+    let pauseMs = neighbor || name === "brina" ? 0 : guests ? 2000 + Math.random() * 6000 : phase !== undefined || Math.random() < 0.5 ? 0 : 4000 + Math.random() * 36000;
     let timer = 0;
     person.style.opacity = "0";
     let last: number | undefined;
@@ -185,7 +192,7 @@ function Pedestrian({ name, path, crewPhase, patrolPhase, night, guests, neighbo
             person.style.opacity = "0";
             index = 0;
             stride = 0;
-            pauseMs = 180000 + Math.random() * 240000;
+            pauseMs = 12000 + Math.random() * 13000;
             syncMotion();
             return;
           }
@@ -193,7 +200,7 @@ function Pedestrian({ name, path, crewPhase, patrolPhase, night, guests, neighbo
           if (builder) {
             updateLoad();
             showPose(2);
-                    }
+          }
           if (name === "brina") {
             const rest = ++passes >= 2 && (passes >= 4 || Math.random() < 0.5);
             pauseMs = rest ? 12000 + Math.random() * 20000 : 3500;
@@ -215,11 +222,51 @@ function Pedestrian({ name, path, crewPhase, patrolPhase, night, guests, neighbo
       request = requestAnimationFrame(tick);
     };
 
+    function releaseTower() {
+      if (tower) occupiedTowers.delete(tower);
+      tower = undefined;
+    }
+
+    function startWatch() {
+      const free = gateTowers.filter(point => !occupiedTowers.has(point));
+      if (!free.length) {
+        request = requestAnimationFrame(tick);
+        return;
+      }
+      tower = free[Math.floor(Math.random() * free.length)];
+      occupiedTowers.add(tower);
+      const [x, y] = tower;
+      showPose(0);
+      person!.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+      person!.style.zIndex = String(y);
+      person!.style.setProperty("--facing", (x < 2000) !== guard ? "-1" : "1");
+      person!.style.opacity = "1";
+      timer = window.setTimeout(() => {
+        person!.style.opacity = "0";
+        timer = window.setTimeout(() => {
+          releaseTower();
+          const choices = (guard ? patrols : [routes.hazz, routes.gustaf]).filter(route => route !== path);
+          path = choices[Math.floor(Math.random() * choices.length)];
+          direction = Math.random() < 0.5 ? 1 : -1;
+          index = direction === 1 ? 0 : path.length - 1;
+          distance = stride = 0;
+          request = requestAnimationFrame(tick);
+        }, 2000 + Math.random() * 4000);
+      }, 18000 + Math.random() * 24000);
+    }
+
     function syncMotion() {
       cancelAnimationFrame(request);
       clearTimeout(timer);
+      releaseTower();
       last = undefined;
       if (motion.matches) return;
+      if (canWatch && Math.random() < 0.35) {
+        person!.style.opacity = "0";
+        timer = window.setTimeout(startWatch, pauseMs);
+        pauseMs = 0;
+        return;
+      }
       timer = window.setTimeout(() => {
         pauseMs = 0;
         request = requestAnimationFrame(tick);
@@ -228,11 +275,12 @@ function Pedestrian({ name, path, crewPhase, patrolPhase, night, guests, neighbo
     syncMotion();
     motion.addEventListener("change", syncMotion);
     return () => {
+      releaseTower();
       motion.removeEventListener("change", syncMotion);
       clearTimeout(timer);
       cancelAnimationFrame(request);
     };
-  }, [name, path, crewPhase, patrolPhase, guard, guests, neighbor]);
+  }, [name, originalPath, crewPhase, patrolPhase, guard, guests, neighbor]);
 
   const frame = {
     position: "absolute",
@@ -317,13 +365,13 @@ export function Neighbors({ child, elder, adult, homes, camp }: Record<Neighbor,
         active.delete(i);
         available[kind] = population[kind];
         publish();
-        timers[i] = window.setTimeout(() => visit(i), 5000 + Math.random() * 17000);
+        timers[i] = window.setTimeout(() => visit(i), 1500 + Math.random() * 3500);
       }, 18000 + Math.random() * 24000);
     }
 
     timers[0] = window.setTimeout(() => {
       publish();
-      for (let i = 0; i < count; i++) timers[i] = window.setTimeout(() => visit(i), i * (1000 + Math.random() * 2200));
+      for (let i = 0; i < count; i++) timers[i] = window.setTimeout(() => visit(i), i * (500 + Math.random() * 750));
     }, 0);
     return () => timers.forEach(clearTimeout);
   }, [child, elder, adult, homes, camp]);

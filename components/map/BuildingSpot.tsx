@@ -8,6 +8,8 @@ import type { BuildingWithNpcs } from "@/lib/types";
 
 import { spriteFallbacks } from "@/lib/building-sprites";
 import { MarketWalker } from "./Walkers";
+import ChimneySmoke from "./ChimneySmoke";
+import MarketFountain from "./MarketFountain";
 import FarmGoats from "./FarmGoats";
 
 function SmithAtWork() {
@@ -170,11 +172,17 @@ export default function BuildingSpot({
             className="pointer-events-none absolute inset-0 h-full w-full object-contain" />
         )}
 
+        {sprite && !concealed && !building.upgradeEndDate && !isBuildingClosed(building) && (
+          <ChimneySmoke sprite={sprite} width={building.spriteSize} height={spriteH} night={nightMode} />
+        )}
         {torver && !nightMode && !concealed && !building.upgradeEndDate && !isBuildingClosed(building) && sprite === "smithy-level_1" && (
           <div aria-hidden="true" className="pointer-events-none absolute origin-top-left"
             style={{ left: "50%", top: "50%", transform: `scale(${Math.min(building.spriteSize / 167, spriteH / 207)})` }}>
             <SmithAtWork />
           </div>
+        )}
+        {sprite === "market-level_1" && !concealed && !building.upgradeEndDate && (
+          <MarketFountain night={nightMode} />
         )}
         {brina && !nightMode && !concealed && !building.upgradeEndDate && building.level !== "ruined" && sprite === "market-level_1" && (
           <MarketWalker width={building.spriteSize} height={spriteH} />

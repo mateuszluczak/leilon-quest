@@ -1,0 +1,39 @@
+// Flue centres in original sprite pixels, before object-contain and map zoom.
+const chimneys: Record<string, [number, number, ...[number, number][]]> = {
+  "aubreys_shoppe-level_1": [154, 197, [78, 29]],
+  "fishery-level_1": [292, 294, [186, 23]],
+  "market-level_1": [553, 397, [158, 6], [435, 145]],
+  "residential-level_1": [260, 248, [59, 6]],
+  "smithy-level_1": [167, 207, [75, 7]],
+  "tavern-level_1": [308, 274, [105, 7]],
+};
+
+export default function ChimneySmoke({ sprite, width, height, night }: {
+  sprite: string; width: number; height: number; night: boolean;
+}) {
+  if (!chimneys[sprite]) return null;
+  const [w, h, ...vents] = chimneys[sprite];
+  const scale = Math.min(width / w, height / h);
+  const forge = sprite === "smithy-level_1";
+  if (forge && night) return null;
+  return vents.map(([x, y]) => {
+    const density = forge ? 14 : 8;
+    const duration = 4.8 + (x % 13) / 10;
+    return (
+      <div key={x} aria-hidden="true" className="chimney-smoke" style={{
+        left: width / 2 + (x - w / 2) * scale,
+        top: height / 2 + (y - h / 2) * scale,
+        transform: `scale(${scale * (forge ? 1.48 : 0.9)})`,
+        color: night ? "#a49b92" : forge ? "#605b56" : "#dfd6c6",
+        opacity: forge ? 0.94 : night ? 0.29 : 0.57,
+      }}>
+        {Array.from({ length: density }, (_, i) => (
+          <span key={i} style={{
+            animationDuration: `${duration}s`,
+            animationDelay: `-${duration * (i / density + (x % 17) / 17)}s`,
+          }} />
+        ))}
+      </div>
+    );
+  });
+}

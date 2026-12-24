@@ -22,6 +22,7 @@ export type BuildingWithNpcs = import("./trades").WorkforceBuilding & {
 
 export type MapSettings = {
   residential?: ReturnType<typeof import("./walkers").residentialPool>;
+  walkerNames?: Record<string, string>;
   walkers?: import("./walkers").Walker[];
   hiddenBuildings: string[];
   concealedBuildings: string[];

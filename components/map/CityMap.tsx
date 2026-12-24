@@ -7,6 +7,7 @@ import type { BuildingWithNpcs, MapSettings } from "@/lib/types";
 import BuildingSpot, { BuildingNameplate } from "./BuildingSpot";
 import { builderRoute } from "./builderRoutes";
 import { isBuildingClosed } from "@/lib/game-data";
+import WalkerTooltip from "./WalkerTooltip";
 import Walkers, { Builders, Patrols, TavernGuests, Neighbors } from "./Walkers";
 import BayWaves from "./BayWaves";
 import MarketCart from "./MarketCart";
@@ -74,6 +75,7 @@ interface CityMapProps {
   concealedBuildings?: string[];
   residential?: MapSettings["residential"];
   walkers?: Walker[];
+  walkerNames?: MapSettings["walkerNames"];
   weather?: Weather;
   stormActive?: boolean;
   stormMessage?: string;
@@ -94,6 +96,7 @@ export default function CityMap({
   hiddenBuildings = [],
   concealedBuildings = [],
   walkers,
+  walkerNames,
   residential,
   weather = "clear",
   stormActive = false,
@@ -452,6 +455,8 @@ export default function CityMap({
           onClick={(rect) => onPalisadeClick?.(rect)}
         />
       </div>
+
+      {!nightMode && walkerNames && <WalkerTooltip names={walkerNames} />}
 
       {/* ── Storm modal — outside the scaled world so fixed positioning works correctly ── */}
       {stormActive && stormModalOpen && (

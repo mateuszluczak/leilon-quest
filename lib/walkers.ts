@@ -14,14 +14,19 @@ export function availableWalkers() {
 }
 
 export function daytimeWalkers(residents: Citizen[], hidden: string[], concealed: string[]) {
-  return availableWalkers().filter(name => residents.some(c =>
-    c.role === "notable" && !c.draft && !c.away && !c.concealed &&
-    (c.status === "healthy" || c.status === "exhausted") &&
-    (!c.buildingId || (!hidden.includes(c.buildingId) && !concealed.includes(c.buildingId))) &&
-    (name !== "brina" || c.buildingId === "market") &&
-    (name !== "torver" || c.buildingId === "smithy") &&
-    c.walkingSprite === name
-  ));
+  const sprites = new Set(availableWalkers());
+  const walkerNames: Record<string, string> = {};
+  for (const c of residents) {
+    const name = c.walkingSprite;
+    if (name && sprites.has(name) &&
+      c.role === "notable" && !c.draft && !c.away && !c.concealed &&
+      hasWorkingHealth(c.status) &&
+      (!c.buildingId || (!hidden.includes(c.buildingId) && !concealed.includes(c.buildingId))) &&
+      (name !== "brina" || c.buildingId === "market") &&
+      (name !== "torver" || c.buildingId === "smithy")
+    ) walkerNames[name] = [c.firstName, c.lastName].filter(Boolean).join(" ");
+  }
+  return { walkers: Object.keys(walkerNames), walkerNames };
 }
 
 export function residentialPool(residents: Citizen[]) {

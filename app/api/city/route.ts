@@ -99,7 +99,7 @@ export async function GET() {
     hiddenBuildings,
     concealedBuildings,
     residential: cityRow.showWalkers ? residentialPool(residents) : undefined,
-    walkers: cityRow.showWalkers ? daytimeWalkers(residents, hiddenBuildings, concealedBuildings) : [],
+    ...(cityRow.showWalkers ? daytimeWalkers(residents, hiddenBuildings, concealedBuildings) : { walkers: [] }),
     stormActive,
     stormMessage: cityRow.stormMessage ?? "",
     nightMode: cityRow.nightMode === 1,

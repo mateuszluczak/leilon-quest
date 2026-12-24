@@ -28,7 +28,7 @@ function SmithAtWork() {
   if (resting) return null;
   return (
     <>
-      <div className="torver-smith sprite-outline" onAnimationIteration={() => {
+      <div data-walker="torver" className="torver-smith sprite-outline" onAnimationIteration={() => {
         if (--strikesLeft.current <= 0) setResting(true);
       }} />
       <div className="torver-spark" />

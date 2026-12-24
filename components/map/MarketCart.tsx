@@ -1,0 +1,83 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+
+// Road centre on the 1500px terrain preview. Pass between the palisade
+// and the east tower, then pull up south of the fountain.
+const road = "M1535 960 C1478 913 1440 914 1426 855 S1366 770 1332 737 Q1283 687 1262 660 C1245 638 1225 632 1205 625";
+const scale = 4096 / 1500;
+
+export default function MarketCart() {
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const cart = ref.current;
+    if (!cart) return;
+    const curve = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    curve.setAttribute("d", road);
+    const length = curve.getTotalLength();
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let distance = 0;
+    let inbound = true;
+    let last = 0;
+    let request = 0;
+    let timer = 0;
+
+    function wait(seconds: number) {
+      last = 0;
+      timer = window.setTimeout(() => {
+        request = requestAnimationFrame(tick);
+      }, seconds * 1000);
+    }
+
+    function tick(now: number) {
+      const dt = last ? Math.min(100, now - last) / 1000 : 0;
+      last = now;
+      // The wagon clears the gate about 100 road units from the market.
+      // Use the same speed profile in both directions.
+      const fromMarket = inbound ? length - distance : distance;
+      const outside = Math.max(0, Math.min(1, (fromMarket - 100) / 120));
+      const gallop = outside * outside * (3 - 2 * outside);
+      const speed = 5 + 15 * Math.min(1, fromMarket / 75) + 30 * gallop;
+      distance = Math.min(length, distance + speed * dt);
+      const point = curve.getPointAtLength(inbound ? distance : length - distance);
+      const frame = distance === length ? 0 : Math.floor(distance * scale / 8) % 8;
+      cart!.style.transform = `translate3d(${point.x * scale}px, ${point.y * scale}px, 0) scaleX(${inbound ? -1 : 1}) scale(1.3)`;
+      cart!.style.zIndex = String(Math.round(point.y * scale));
+      cart!.style.backgroundPosition = `${-frame * 84}px -165px`;
+      if (distance < length) {
+        request = requestAnimationFrame(tick);
+        return;
+      }
+      distance = 0;
+      inbound = !inbound;
+      wait(inbound ? 12 + Math.random() * 23 : 5 + Math.random() * 6);
+    }
+
+    function stop() {
+      cancelAnimationFrame(request);
+      clearTimeout(timer);
+    }
+    function sync() {
+      stop();
+      if (!motion.matches) wait(1 + Math.random() * 4);
+    }
+    sync();
+    motion.addEventListener("change", sync);
+    return () => {
+      motion.removeEventListener("change", sync);
+      stop();
+    };
+  }, []);
+
+  return (
+    <div ref={ref} aria-hidden="true" className="absolute pointer-events-none motion-reduce:hidden"
+      style={{
+        transformOrigin: "42px 57px", left: -42, top: -57, width: 84, height: 72, transform: "translateX(-100px)",
+        background: "url(/sprites/buildings-workers/market.png) no-repeat 0 -165px / 672px 378px",
+      }}>
+      <div className="absolute inset-x-0 bottom-0 -z-10 h-8"
+        style={{ background: "radial-gradient(ellipse, #1d130b70, transparent 70%)", transform: "rotate(18deg)" }} />
+    </div>
+  );
+}

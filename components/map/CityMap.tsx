@@ -9,6 +9,7 @@ import { builderRoute } from "./builderRoutes";
 import { isBuildingClosed } from "@/lib/game-data";
 import Walkers, { Builders, Patrols, TavernGuests, Neighbors } from "./Walkers";
 import BayWaves from "./BayWaves";
+import MarketCart from "./MarketCart";
 import FishingBoat from "./FishingBoat";
 import Woodcutters from "./Woodcutters";
 import type { Walker } from "@/lib/walkers";
@@ -364,6 +365,7 @@ export default function CityMap({
             <Builders path={builderRoute(guild, project ?? null, palisadeMapX, palisadeMapY)} count={workerPairs("builders_guild")} />
           )}
           {!nightMode && residential && <Neighbors {...residential} homes={visitable("residential")} camp={visitable("settlers_camp")} />}
+          {!nightMode && visitable("market") && <MarketCart />}
           {guests && <TavernGuests />}
           <Patrols count={workerPairs("barracks")} night={nightMode} />
           <Woodcutters count={workerPairs("lumberyard")} />

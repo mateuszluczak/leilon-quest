@@ -1,3 +1,4 @@
+import { citizenTypeLabel, hasWorkingHealth } from "./names";
 import type { Citizen } from "./schema";
 
 import { readdirSync } from "node:fs";
@@ -17,6 +18,18 @@ export function daytimeWalkers(residents: Citizen[], hidden: string[], concealed
     c.role === "notable" && !c.draft && !c.away && !c.concealed &&
     (c.status === "healthy" || c.status === "exhausted") &&
     (!c.buildingId || (!hidden.includes(c.buildingId) && !concealed.includes(c.buildingId))) &&
+    (name !== "brina" || c.buildingId === "market") &&
+    (name !== "torver" || c.buildingId === "smithy") &&
     c.walkingSprite === name
   ));
+}
+
+export function residentialPool(residents: Citizen[]) {
+  const counts = { child: 0, elder: 0, adult: 0 };
+  for (const c of residents) {
+    if (c.role !== "citizen" || c.draft || c.concealed || c.away || c.buildingId || !hasWorkingHealth(c.status)) continue;
+    const type = citizenTypeLabel(c);
+    counts[type === "Child" ? "child" : type === "Elder" ? "elder" : "adult"]++;
+  }
+  return counts;
 }

@@ -574,3 +574,67 @@ body {
   color: #462509;
   text-decoration-color: currentColor;
 }
+
+/* Offsets from the centre of the 167 × 207 smithy. Mirrored frame 5
+   puts the hammer face (67, 256) on the anvil at (82, 158). */
+.torver-smith {
+  position: absolute;
+  left: -10px;
+  top: -12px;
+  width: 26px;
+  height: 117px;
+  transform: scaleX(-1);
+  background: url("/sprites/walking/torver.png") no-repeat 0 0 / 208px 117px;
+  animation: torver-hammer 1.65s steps(1, end) infinite;
+}
+
+.torver-smith::after {
+  content: "";
+  position: absolute;
+  inset: 72px -3px auto;
+  height: 7px;
+  background: radial-gradient(ellipse, #20180d77, transparent 70%);
+}
+
+.torver-spark {
+  position: absolute;
+  left: -2.5px;
+  top: 53.5px;
+  width: 2px;
+  height: 2px;
+  border-radius: 50%;
+  background: #ffe4a0;
+  box-shadow: 0 0 4px 1px #ff8e27;
+  opacity: 0;
+  animation: torver-strike 1.65s linear infinite;
+}
+
+@keyframes torver-hammer {
+  0%, 85% { background-position-x: 0; }
+  13% { background-position-x: -182px; }
+  22% { background-position-x: -26px; }
+  31% { background-position-x: -52px; }
+  41% { background-position-x: -78px; }
+  54% { background-position-x: -104px; }
+  58% { background-position-x: -130px; }
+  68% { background-position-x: -156px; }
+}
+
+@keyframes torver-strike {
+  0%, 57.9%, 68%, 100% { opacity: 0; }
+  58% { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .torver-smith, .torver-spark { animation: none; }
+}
+
+/* Keep the near face of the anvil in front of the smith's boots. */
+.torver-smith::before {
+  content: "";
+  position: absolute;
+  transform: scaleX(-1);
+  inset: 0;
+  background: url("/sprites/buildings/smithy-level_1.png") -73.5px -91.5px no-repeat;
+  clip-path: polygon(5px 68px, 13px 68px, 16px 70px, 13px 79px, 4px 80px);
+}

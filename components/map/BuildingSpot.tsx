@@ -1,53 +1,43 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { useFlicker } from "./useFlicker";
 import nightLights from "@/lib/night-lights.json";
 import { buildingStatusLabel, isBuildingClosed } from "@/lib/game-data";
 import type { BuildingWithNpcs } from "@/lib/types";
 
 import { spriteFallbacks } from "@/lib/building-sprites";
+import { MarketWalker } from "./Walkers";
 import FarmGoats from "./FarmGoats";
+
+function SmithAtWork() {
+  const [resting, setResting] = useState(false);
+  const strikesLeft = useRef(0);
+
+  useEffect(() => {
+    if (!resting) {
+      strikesLeft.current = 8 + Math.floor(Math.random() * 9);
+      return;
+    }
+    const timer = window.setTimeout(() => setResting(false), 8000 + Math.random() * 14000);
+    return () => window.clearTimeout(timer);
+  }, [resting]);
+
+  if (resting) return null;
+  return (
+    <>
+      <div className="torver-smith" onAnimationIteration={() => {
+        if (--strikesLeft.current <= 0) setResting(true);
+      }} />
+      <div className="torver-spark" />
+    </>
+  );
+}
 
 function BuildingLight({ id, sprite }: { id: string; sprite: string }) {
   const light = useRef<HTMLImageElement>(null);
 
-  useEffect(() => {
-    const element = light.current;
-    if (!element) return;
-    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const fire = id === "settlers_camp" || id === "smithy";
-    let animation: Animation | undefined;
-
-    function updateMotion() {
-      animation?.cancel();
-      if (motion.matches) return;
-
-      // Slow changes in the flame with shorter, occasional dips in brightness.
-      const frames = [];
-      let strength = 0.7;
-      for (let i = 0; i < 160; i++) {
-        strength = strength * 0.8 + Math.random() * 0.2;
-        const dip = Math.random() < 0.1 ? 0.28 : 0;
-        const intensity = strength * 0.7 + Math.random() * 0.3 - dip;
-        frames.push({
-          opacity: Math.max(0.55, 1 - (1 - intensity) * (fire ? 0.46 : 0.24)),
-          easing: "ease-in-out",
-        });
-      }
-      frames.push(frames[0]);
-      animation = element!.animate(frames, {
-        duration: (fire ? 14500 : 23000) + Math.random() * 4000,
-        iterations: Infinity,
-      });
-    }
-
-    updateMotion();
-    motion.addEventListener("change", updateMotion);
-    return () => {
-      motion.removeEventListener("change", updateMotion);
-      animation?.cancel();
-    };
-  }, [id]);
+  useFlicker(light, id === "settlers_camp" || id === "smithy");
 
   return <img ref={light} aria-hidden="true" alt="" draggable={false}
     src={`/sprites/lights/${sprite}.png`}
@@ -94,6 +84,8 @@ const MAP_W = 4096;
 const MAP_H = 2806;
 
 interface BuildingSpotProps {
+  torver?: boolean;
+  brina?: boolean;
   building: BuildingWithNpcs;
   onClick: (building: BuildingWithNpcs, rect: DOMRect) => void;
   isSelected: boolean;
@@ -103,6 +95,8 @@ interface BuildingSpotProps {
 }
 
 export default function BuildingSpot({
+  torver,
+  brina,
   building,
   onClick,
   isSelected,
@@ -176,6 +170,15 @@ export default function BuildingSpot({
             className="pointer-events-none absolute inset-0 h-full w-full object-contain" />
         )}
 
+        {torver && !nightMode && !concealed && !building.upgradeEndDate && !isBuildingClosed(building) && sprite === "smithy-level_1" && (
+          <div aria-hidden="true" className="pointer-events-none absolute origin-top-left"
+            style={{ left: "50%", top: "50%", transform: `scale(${Math.min(building.spriteSize / 167, spriteH / 207)})` }}>
+            <SmithAtWork />
+          </div>
+        )}
+        {brina && !nightMode && !concealed && !building.upgradeEndDate && building.level !== "ruined" && sprite === "market-level_1" && (
+          <MarketWalker width={building.spriteSize} height={spriteH} />
+        )}
         {sprite === "pinchwit_farm-level_1" && !nightMode && !concealed && (
           <FarmGoats width={building.spriteSize} height={spriteH} />
         )}

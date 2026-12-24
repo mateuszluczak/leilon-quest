@@ -3,10 +3,11 @@
 import { useRef, useState, useCallback, useEffect, useLayoutEffect } from "react";
 import { POINTS_OF_INTEREST, type PointOfInterest } from "@/lib/points-of-interest";
 import CivicModal from "@/components/hud/CivicModal";
-import type { BuildingWithNpcs } from "@/lib/types";
+import type { BuildingWithNpcs, MapSettings } from "@/lib/types";
 import BuildingSpot, { BuildingNameplate } from "./BuildingSpot";
 import { builderRoute } from "./builderRoutes";
-import Walkers, { Builders } from "./Walkers";
+import { isBuildingClosed } from "@/lib/game-data";
+import Walkers, { Builders, Patrols, TavernGuests, Neighbors } from "./Walkers";
 import FishingBoat from "./FishingBoat";
 import Woodcutters from "./Woodcutters";
 import type { Walker } from "@/lib/walkers";
@@ -59,6 +60,7 @@ interface CityMapProps {
   onPalisadeClick?: (rect: DOMRect) => void;
   hiddenBuildings?: string[];
   concealedBuildings?: string[];
+  residential?: MapSettings["residential"];
   walkers?: Walker[];
   weather?: Weather;
   stormActive?: boolean;
@@ -80,6 +82,7 @@ export default function CityMap({
   hiddenBuildings = [],
   concealedBuildings = [],
   walkers,
+  residential,
   weather = "clear",
   stormActive = false,
   stormMessage = "",
@@ -90,11 +93,18 @@ export default function CityMap({
   const guild = buildings.find(b => b.id === "builders_guild");
   const project = buildings.find(b => b.upgradeEndDate && !hiddenBuildings.includes(b.id) && !concealedBuildings.includes(b.id));
   function workerPairs(id: string) {
-    if (nightMode || hiddenBuildings.includes(id) || concealedBuildings.includes(id)) return 0;
+    if ((nightMode && id !== "barracks") || hiddenBuildings.includes(id) || concealedBuildings.includes(id)) return 0;
     const site = buildings.find(b => b.id === id);
-    if (!site || site.level === "ruined" || (site.upgradeEndDate && id !== "builders_guild")) return 0;
+    if (!site || site.level === "ruined" || (site.upgradeEndDate && id !== "builders_guild" && id !== "barracks")) return 0;
     return Math.floor(site.workers / 2);
   }
+  const visitable = (id: string) => buildings.some(b => b.id === id && b.level !== "ruined" && !b.upgradeEndDate)
+    && !hiddenBuildings.includes(id) && !concealedBuildings.includes(id);
+  const guests = nightMode && ["tavern", "residential"].every(id => {
+    const site = buildings.find(b => b.id === id);
+    return site && !hiddenBuildings.includes(id) && !concealedBuildings.includes(id)
+      && site.level !== "ruined" && !site.upgradeEndDate && !isBuildingClosed(site);
+  });
   const boatCount = workerPairs("fishery");
   const [scale, setScale] = useState(0.3);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
@@ -335,15 +345,20 @@ export default function CityMap({
           {guild && (project || palisadeBuilding) && (
             <Builders path={builderRoute(guild, project ?? null, palisadeMapX, palisadeMapY)} count={workerPairs("builders_guild")} />
           )}
+          {!nightMode && residential && <Neighbors {...residential} homes={visitable("residential")} camp={visitable("settlers_camp")} />}
+          {guests && <TavernGuests />}
+          <Patrols count={workerPairs("barracks")} night={nightMode} />
           <Woodcutters count={workerPairs("lumberyard")} />
           {Array.from({ length: boatCount }, (_, index) => (
             <FishingBoat key={index} index={index} count={boatCount} />
           ))}
-          {!nightMode && walkers?.length ? <Walkers names={walkers} /> : null}
+          {!nightMode && walkers?.length ? <Walkers names={walkers.filter(name => name !== "brina" && name !== "torver")} /> : null}
           {buildings
             .filter((b) => !hiddenBuildings.includes(b.id))
             .map((building) => (
               <BuildingSpot
+                torver={building.id === "smithy" && walkers?.includes("torver")}
+                brina={building.id === "market" && walkers?.includes("brina")}
                 key={building.id}
                 building={building}
                 nightMode={nightMode}

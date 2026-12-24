@@ -1,4 +1,4 @@
-import { daytimeWalkers } from "@/lib/walkers";
+import { daytimeWalkers, residentialPool } from "@/lib/walkers";
 import { workplaces } from "@/lib/gates";
 import { linkQuests } from "@/lib/quest-mentions";
 import { roster } from "@/lib/roster";
@@ -102,6 +102,7 @@ export default async function PlayerPage() {
     mapSettings: {
       hiddenBuildings,
       concealedBuildings,
+      residential: cityRow.showWalkers ? residentialPool(residents) : undefined,
       walkers: cityRow.showWalkers ? daytimeWalkers(residents, hiddenBuildings, concealedBuildings) : [],
       stormActive,
       stormMessage: cityRow.stormMessage ?? "",

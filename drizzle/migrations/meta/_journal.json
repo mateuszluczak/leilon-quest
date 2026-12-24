@@ -274,6 +274,20 @@
       "when": 2130000000000,
       "tag": "0038_sundrin_walking_sprite",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "6",
+      "when": 2140000000000,
+      "tag": "0039_brina_walking_sprite",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "6",
+      "when": 2150000000000,
+      "tag": "0040_torver_walking_sprite",
+      "breakpoints": true
     }
   ]
 }

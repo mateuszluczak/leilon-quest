@@ -155,6 +155,7 @@ export default function CityView({ initial }: CityViewProps) {
               hiddenBuildings={mapSettings.hiddenBuildings}
               concealedBuildings={mapSettings.concealedBuildings}
               walkers={mapSettings.walkers}
+              residential={mapSettings.residential}
               weather={snapshot.city.weather}
               stormActive={mapSettings.stormActive}
               stormMessage={mapSettings.stormMessage}

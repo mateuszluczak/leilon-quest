@@ -697,3 +697,39 @@ body {
   21% { opacity: .8; }
   100% { opacity: 0; transform: scale(1); }
 }
+
+/* The storm sprite ends at the south and east map edges. Anchor the
+   distant bank there and let the lower clouds roll across its face. */
+.storm-bank {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transform-origin: bottom right;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .storm-bank {
+    animation: storm-bank-drift 12s ease-in-out -3s infinite alternate;
+  }
+
+  .storm-scud {
+    position: absolute;
+    inset: 16% -38% -22% 0;
+    background-size: 100% 100%;
+    animation: storm-scud-drift 7.4s ease-in-out -1.5s infinite alternate;
+  }
+}
+
+@keyframes storm-bank-drift {
+  from { transform: scale(1, 1.09); }
+  38% { transform: scale(1.09, 1.01); }
+  70% { transform: scale(1.13, 1.12); }
+  to { transform: scale(1.18, 1.05); }
+}
+
+@keyframes storm-scud-drift {
+  from { transform: translate(3%, 5%); opacity: .46; }
+  32% { transform: translate(-7%, -10%); opacity: .92; }
+  62% { transform: translate(-14%, -3%); opacity: .63; }
+  to { transform: translate(-25%, -12%); opacity: .88; }
+}

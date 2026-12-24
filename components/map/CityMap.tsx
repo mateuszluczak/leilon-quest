@@ -484,13 +484,17 @@ function StormSprite({ mapScale, onOpen }: { mapScale: number; onOpen: () => voi
   return (
     <div className="pointer-events-none absolute z-10 select-none" style={{ bottom: 0, right: 0, width: STORM_W, height: STORM_H }}>
       {!spriteErr ? (
-        <img
-          src={STORM_SPRITE}
-          alt="Storm"
-          draggable={false}
-          onError={() => setSpriteErr(true)}
-          style={{ width: STORM_W, height: STORM_H, objectFit: "contain", pointerEvents: "none" }}
-        />
+        <div className="absolute inset-0 overflow-hidden">
+          <img
+            className="storm-bank"
+            src={STORM_SPRITE}
+            alt="Storm"
+            draggable={false}
+            onError={() => setSpriteErr(true)}
+          />
+          <div className="storm-scud" aria-hidden="true"
+            style={{ backgroundImage: `url(${STORM_SPRITE})` }} />
+        </div>
       ) : (
         <div style={{
           width: STORM_W, height: STORM_H,

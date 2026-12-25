@@ -1,27 +1,34 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { useIsMobile } from "@/lib/useMediaQuery";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Volume2, VolumeX } from "lucide-react";
+
+import CivicModal from "./CivicModal";
 
 const MUTE_KEY = "leilon_music_muted";
 
 interface MusicPlayerProps {
+  mobile?: boolean;
+  settingsOpen?: boolean;
+  onClose?: () => void;
+  children?: ReactNode;
   track: string | null;
 }
 
-export default function MusicPlayer({ track }: MusicPlayerProps) {
+export default function MusicPlayer({ track, mobile, settingsOpen, onClose, children }: MusicPlayerProps) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
-  const isMobile = useIsMobile();
+
   // Start muted so the browser allows autoplay; the first user gesture below
   // unmutes automatically (unless the user previously chose mute).
   const [muted, setMuted] = useState(true);
-  const [hydrated, setHydrated] = useState(false);
+  const [enabled, setEnabled] = useState(true);
 
   useEffect(() => {
     // Only an explicit prior mute survives; otherwise we start muted and the
     // first gesture flips it on, matching the "default to on" intent.
-    setHydrated(true);
+    const frame = requestAnimationFrame(() => setEnabled(localStorage.getItem(MUTE_KEY) !== "1"));
+    return () => cancelAnimationFrame(frame);
   }, []);
 
   // Keep DOM <audio> in sync and (re)start playback when allowed.
@@ -60,7 +67,8 @@ export default function MusicPlayer({ track }: MusicPlayerProps) {
   }, [track]);
 
   function toggle() {
-    const next = !muted;
+    const next = enabled;
+    setEnabled(!next);
     setMuted(next);
     localStorage.setItem(MUTE_KEY, next ? "1" : "0");
     if (!next) {
@@ -68,42 +76,72 @@ export default function MusicPlayer({ track }: MusicPlayerProps) {
     }
   }
 
-  if (!track) return null;
+  if (!track && mobile) return null;
 
   return (
     <>
-      <audio
+      {track && <audio
         ref={audioRef}
         src={`/api/music/${track}`}
         loop
         autoPlay
         muted={muted}
         preload="auto"
-      />
+      />}
+      {mobile ? (
       <button
         ref={buttonRef}
         type="button"
         onClick={toggle}
         onMouseDown={(e) => e.stopPropagation()}
-        aria-label={muted ? "Unmute music" : "Mute music"}
-        title={muted ? "Unmute music" : "Mute music"}
-        className="fixed bottom-[5.5rem] left-4 z-20 flex size-8 items-center justify-center rounded border border-stone-700/60 bg-stone-950/85 text-stone-300 transition hover:bg-stone-800 hover:text-white"
-        style={{ opacity: hydrated ? 1 : 0, ...(isMobile ? { top: "calc(12px + env(safe-area-inset-top))", right: 68, bottom: "auto", left: "auto", width: 40, height: 40 } : {}) }}
+        role="switch"
+        aria-label="Music"
+        aria-checked={enabled}
+        title={enabled ? "Mute music" : "Unmute music"}
+        className={mobile
+          ? "fixed right-[68px] top-[calc(12px+env(safe-area-inset-top))] z-20 grid size-10 place-items-center rounded border border-stone-700/60 bg-stone-950/85 text-stone-300"
+          : "flex w-full items-center justify-between hover:text-[#8c6928]"}
       >
-        {muted ? (
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M11 5 6 9H2v6h4l5 4z" />
-            <line x1="23" y1="9" x2="17" y2="15" />
-            <line x1="17" y1="9" x2="23" y2="15" />
-          </svg>
-        ) : (
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M11 5 6 9H2v6h4l5 4z" />
-            <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-            <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
-          </svg>
+        {mobile ? (enabled ? <Volume2 size={16} /> : <VolumeX size={16} />) : (
+          <>
+            Music
+            <span className={`flex h-5 w-9 items-center rounded-full p-0.5 ${enabled ? "justify-end bg-[#ead299]" : "bg-stone-600"}`}>
+              <span className="size-4 rounded-full bg-[#211910]" />
+            </span>
+          </>
         )}
       </button>
+      ) : settingsOpen && onClose ? (
+        <CivicModal title="Settings" subtitle="Make yourself at home in Leilon." register="City preferences" onClose={onClose} className="!max-w-lg">
+          <div className="p-6 text-[#382715]">
+      <button
+        ref={buttonRef}
+        type="button"
+        onClick={toggle}
+        onMouseDown={(e) => e.stopPropagation()}
+        role="switch"
+        aria-label="Music"
+        aria-checked={enabled}
+        title={enabled ? "Mute music" : "Unmute music"}
+        className={mobile
+          ? "fixed right-[68px] top-[calc(12px+env(safe-area-inset-top))] z-20 grid size-10 place-items-center rounded border border-stone-700/60 bg-stone-950/85 text-stone-300"
+          : "flex w-full items-center justify-between hover:text-[#8c6928]"}
+      >
+        {mobile ? (enabled ? <Volume2 size={16} /> : <VolumeX size={16} />) : (
+          <>
+            Music
+            <span className={`flex h-5 w-9 items-center rounded-full p-0.5 ${enabled ? "justify-end bg-[#ead299]" : "bg-stone-600"}`}>
+              <span className="size-4 rounded-full bg-[#211910]" />
+            </span>
+          </>
+        )}
+      </button>
+            <p className="mt-2 text-sm text-[#705639]">Play background music while you explore the city.</p>
+            {children}
+          </div>
+        </CivicModal>
+      ) : null}
+
     </>
   );
 }

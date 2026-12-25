@@ -16,6 +16,7 @@ import CitizensOverlay from "@/components/hud/CitizensOverlay";
 import QuestBoardOverlay from "@/components/hud/QuestBoardOverlay";
 import MobileNavigation, { MobileNavigationProvider, type MobileSection } from "@/components/hud/MobileNavigation";
 import MobileTopBar from "@/components/hud/MobileTopBar";
+import { Settings } from "lucide-react";
 import MusicPlayer from "@/components/hud/MusicPlayer";
 import type { PointOfInterest } from "@/lib/points-of-interest";
 import LocationModal from "./LocationModal";
@@ -47,6 +48,13 @@ export default function CityView({ initial }: CityViewProps) {
   const [palisadeAnchor, setPalisadeAnchor] = useState<DOMRect | null>(null);
   const [palisadeOpen, setPalisadeOpen] = useState(false);
   const isMobile = useIsMobile();
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [immersive, setImmersive] = useState(false);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setImmersive(localStorage.getItem("leilon_map_mode") === "immersive"));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  const track = process.env.NEXT_PUBLIC_DISABLE_MUSIC === "true" ? null : snapshot.city.musicTrack;
   const nightMode = snapshot.mapSettings.nightMode ?? false;
 
   const refresh = useCallback(async () => {
@@ -146,6 +154,7 @@ export default function CityView({ initial }: CityViewProps) {
 
           <div className="relative flex flex-col flex-1 overflow-hidden">
             <CityMap
+              immersive={immersive}
               buildings={snapshot.buildings.filter(b => b.id !== PALISADE_PROJECT)}
               palisadeBuilding={!!palisadeDue}
               palisadeLevel={snapshot.city.palisadeLevel}
@@ -206,7 +215,37 @@ export default function CityView({ initial }: CityViewProps) {
         />
       )}
 
-      {process.env.NEXT_PUBLIC_DISABLE_MUSIC !== "true" && <MusicPlayer track={snapshot.city.musicTrack ?? null} />}
+      {isMobile ? <MusicPlayer mobile track={track ?? null} /> : (
+        <>
+          <button type="button" aria-label="Settings" title="Settings" onClick={() => setSettingsOpen(true)}
+            className="fixed bottom-[5.5rem] left-4 z-20 grid size-8 place-items-center rounded border border-stone-700/60 bg-stone-950/85 text-stone-300 hover:bg-stone-800 hover:text-white">
+            <Settings size={17} />
+          </button>
+          <MusicPlayer track={track ?? null} settingsOpen={settingsOpen} onClose={() => setSettingsOpen(false)}>
+            <fieldset className="mt-3">
+              <legend className="mb-1.5">Map mode</legend>
+              <div className="flex rounded border border-[#c8a84b]/40 p-0.5">
+                {["Classic", "Immersive"].map(mode => (
+                  <button type="button" key={mode} aria-pressed={immersive === (mode === "Immersive")}
+                    onClick={() => {
+                      setImmersive(mode === "Immersive");
+                      localStorage.setItem("leilon_map_mode", mode.toLowerCase());
+                    }}
+                    className="flex-1 rounded-sm py-1 text-sm hover:bg-white/10 aria-pressed:bg-[#ead299] aria-pressed:text-[#24180e]">
+                    {mode}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-3 text-sm text-[#705639]">
+                {immersive
+                  ? "Explore the city with a clear view. Buildings stay at their original size, and their names and levels appear when you hover over them."
+                  : "Keep building names and levels visible at all times. Buildings grow slightly when you hover over them."}
+              </p>
+            </fieldset>
+            <p className="mt-5 border-t border-[#bca477]/40 pt-3 text-sm text-[#705639]">Your preferences are saved in this browser.</p>
+          </MusicPlayer>
+        </>
+      )}
 
       {selectedBuilding && (isMobile || anchorRect) && (
         <BuildingModal

@@ -30,6 +30,7 @@ const LEVEL_BADGE_COLOR: Record<number, string> = {
 };
 
 interface PalisadeNameplateProps {
+  immersive: boolean;
   underConstruction?: boolean;
   level: number;
   mapX: number;
@@ -38,7 +39,7 @@ interface PalisadeNameplateProps {
   onClick: (rect: DOMRect) => void;
 }
 
-export default function PalisadeNameplate({ underConstruction, level, mapX, mapY, mapScale, onClick }: PalisadeNameplateProps) {
+export default function PalisadeNameplate({ immersive, underConstruction, level, mapX, mapY, mapScale, onClick }: PalisadeNameplateProps) {
   return (
     <div
       className="absolute"
@@ -52,7 +53,7 @@ export default function PalisadeNameplate({ underConstruction, level, mapX, mapY
         type="button"
         onClick={(e) => { e.stopPropagation(); onClick(e.currentTarget.getBoundingClientRect()); }}
         onMouseDown={(e) => e.stopPropagation()}
-        className="absolute flex flex-col items-center px-1.5 py-0.5 cursor-pointer"
+        className={`absolute flex flex-col items-center px-1.5 py-0.5 cursor-pointer ${immersive ? "opacity-0 hover:opacity-100 focus-visible:opacity-100" : ""}`}
         style={{
           top: 0,
           left: "50%",
@@ -63,7 +64,7 @@ export default function PalisadeNameplate({ underConstruction, level, mapX, mapY
           borderRadius: 2,
           whiteSpace: "nowrap",
         }}
-        title="Palisade"
+        title={immersive ? undefined : "Palisade"}
       >
         <span
           className="block text-[10px] font-semibold tracking-wide truncate text-center leading-tight"

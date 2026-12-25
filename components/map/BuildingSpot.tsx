@@ -86,6 +86,7 @@ const MAP_W = 4096;
 const MAP_H = 2806;
 
 interface BuildingSpotProps {
+  onHighlight?: (id: string | null) => void;
   torver?: boolean;
   brina?: boolean;
   building: BuildingWithNpcs;
@@ -97,6 +98,7 @@ interface BuildingSpotProps {
 }
 
 export default function BuildingSpot({
+  onHighlight,
   torver,
   brina,
   building,
@@ -136,13 +138,18 @@ export default function BuildingSpot({
         width:  building.spriteSize,
         height: spriteH,
       }}
-      title={concealed ? "???" : building.name}
+      aria-label={concealed ? "???" : building.name}
+      title={onHighlight ? undefined : concealed ? "???" : building.name}
+      onMouseEnter={() => onHighlight?.(building.id)}
+      onMouseLeave={() => onHighlight?.(null)}
+      onFocus={e => { if (e.currentTarget.matches(":focus-visible")) onHighlight?.(building.id); }}
+      onBlur={() => onHighlight?.(null)}
     >
       {/* Sprite — scales naturally with the world div CSS transform */}
       <div
         className={`
           relative w-full h-full flex items-center justify-center transition-transform duration-150
-          ${isSelected ? "scale-110" : "group-hover:scale-105"}
+          ${onHighlight ? "" : isSelected ? "scale-110" : "group-hover:scale-105"}
         `}
       >
         {src ? (

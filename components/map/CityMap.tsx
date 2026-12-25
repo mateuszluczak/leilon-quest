@@ -61,6 +61,7 @@ function clampOffset(
 }
 
 interface CityMapProps {
+  immersive: boolean;
   buildings: BuildingWithNpcs[];
   palisadeBuilding?: boolean;
   palisadeLevel: number;
@@ -83,6 +84,7 @@ interface CityMapProps {
 }
 
 export default function CityMap({
+  immersive,
   buildings,
   palisadeBuilding,
   palisadeLevel,
@@ -105,6 +107,7 @@ export default function CityMap({
 }: CityMapProps) {
   const [stormModalOpen, setStormModalOpen] = useState(false);
   const [bgError, setBgError] = useState(false);
+  const [highlight, setHighlight] = useState<string | null>(null);
   const guild = buildings.find(b => b.id === "builders_guild");
   const project = buildings.find(b => b.upgradeEndDate && !hiddenBuildings.includes(b.id) && !concealedBuildings.includes(b.id));
   function workerPairs(id: string) {
@@ -386,6 +389,7 @@ export default function CityMap({
             .filter((b) => !hiddenBuildings.includes(b.id))
             .map((building) => (
               <BuildingSpot
+                onHighlight={immersive ? setHighlight : undefined}
                 torver={building.id === "smithy" && walkers?.includes("torver")}
                 brina={building.id === "market" && walkers?.includes("brina")}
                 key={building.id}
@@ -411,6 +415,7 @@ export default function CityMap({
         {/* Building name plates — above the veil so they stay readable at night */}
         {buildings
           .filter((b) => !hiddenBuildings.includes(b.id))
+          .filter(b => !immersive || b.id === highlight)
           .map((building) => (
             <BuildingNameplate
               key={building.id}
@@ -431,14 +436,14 @@ export default function CityMap({
               event.stopPropagation();
               onPoiClick(point, event.currentTarget.getBoundingClientRect());
             }}
-            className="map-poi absolute cursor-pointer rounded-full focus-visible:outline-amber-200"
+            className="map-poi group absolute cursor-pointer rounded-full focus-visible:outline-amber-200"
             style={{
               left: point.x - point.width / 2, top: point.y - point.height / 2,
               width: point.width, height: point.height,
               boxShadow: selectedPoiId === point.id ? "0 0 0 2px #d4b460, 0 0 14px rgba(212,180,96,0.55)" : undefined,
             }}
           >
-            <span className="absolute left-1/2 top-[80%] whitespace-nowrap rounded-sm border border-[#c8a84b]/45 bg-[#0c0700]/85 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-[#d0bc88]"
+            <span className={`${immersive ? "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" : ""} absolute left-1/2 top-[80%] whitespace-nowrap rounded-sm border border-[#c8a84b]/45 bg-[#0c0700]/85 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-[#d0bc88]`}
               style={{ transform: `translateX(-50%) scale(${1 / scale})`, transformOrigin: "top center", fontFamily: "var(--font-cinzel), Georgia, serif" }}>
               {point.name}
             </span>
@@ -447,6 +452,7 @@ export default function CityMap({
 
         {/* Palisade nameplate — same scaled-world layer as other building labels */}
         <PalisadeNameplate
+          immersive={immersive}
           underConstruction={palisadeBuilding}
           level={palisadeLevel}
           mapX={palisadeMapX}

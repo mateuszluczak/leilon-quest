@@ -66,7 +66,7 @@ export default function CitizenMemoriesEditor({ citizenId }: { citizenId: number
     {entries?.map(entry => <div key={entry.id} className="border-t border-stone-700 pt-2">
       <button type="button" disabled={busy} className="float-right text-amber-400" onClick={() => select(entry)}>{tr("Edit")}</button>
       <span className="text-xs text-stone-400">{formatHarptosDate(entry.gameDate)}</span>
-      <p className="whitespace-pre-wrap break-words">{entry.content}</p>
+      <p className="whitespace-pre-wrap break-words">{tr.language === "pl" && entry.contentPl || entry.content}</p>
     </div>)}
   </div>;
 }

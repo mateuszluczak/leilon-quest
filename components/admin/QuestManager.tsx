@@ -266,7 +266,7 @@ export default function QuestManager({ cityDate }: QuestManagerProps) {
                         )}
                       </div>
                       {q.description && (
-                        <p className="mt-1 text-xs text-stone-400">{tr.quest(q.description)}</p>
+                        <p className="mt-1 text-xs text-stone-400">{tr.questDescription(q)}</p>
                       )}
                       <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5">
                         <span className="text-[10px] text-stone-600">{tr("Posted")} {formatHarptosDate(q.dateAdded)}</span>

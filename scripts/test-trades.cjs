@@ -803,6 +803,20 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
   });
   reset();
   for (const statement of fs.readFileSync(path.join(root, 'drizzle/migrations/0029_citizen_memories.sql'), 'utf8').split('--> statement-breakpoint')) sql.exec(statement);
+  // The other two tables already have their current columns from getTableConfig above.
+  for (const statement of fs.readFileSync(path.join(root, 'drizzle/migrations/0045_campaign_translations.sql'), 'utf8').split('--> statement-breakpoint')) {
+    if (statement.includes("citizen_memories") || statement.includes("CREATE TRIGGER")) sql.exec(statement);
+  }
+  test("source edits clear stale Polish text, status changes keep it", () => {
+    sql.exec("SAVEPOINT translation_check");
+    sql.exec("INSERT INTO quests(id,description,description_pl) VALUES(999,'Ask Torver','Zapytaj kowala')");
+    sql.exec("UPDATE quests SET status='completed' WHERE id=999");
+    const translation = () => sql.prepare("SELECT description_pl FROM quests WHERE id=999").pluck().get();
+    assert.equal(translation(),"Zapytaj kowala");
+    sql.exec("UPDATE quests SET description='Ask Brina' WHERE id=999");
+    assert.equal(translation(),null);
+    sql.exec("ROLLBACK TO translation_check; RELEASE translation_check");
+  });
   const mcp = require('../app/api/mcp/route.ts');
   const publicMemories = require('../app/api/citizens/[id]/memories/route.ts');
   const adminMemories = require('../app/api/admin/citizens/[id]/memories/route.ts');
@@ -1452,6 +1466,19 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
     for (const buildingName of ["Graveyard", null, "Fishery"]) {
       assert.equal(citizenLocationLabel({status:"dead",buildingName,away:1}),"Buried at Graveyard");
     }
+  });
+  test("Polish campaign text keeps original English and resolves links at translated offsets", () => {
+    const { linkQuests } = require("../lib/quest-mentions.ts");
+    const q = {title:"Missing Patrol", description:"Ask Torver.", descriptionPl:"Torver wie, co się stało."};
+    const [linked] = linkQuests([q],[{id:1,firstName:"Torver",lastName:"Emberforge"}],false);
+    assert.equal(linked.mentions.descriptionPl[0].start,0);
+    assert.equal(linked.mentions.description[0].start,4);
+    assert.equal(en.questDescription(q),q.description);
+    assert.equal(pl.questDescription(q),q.descriptionPl);
+    assert.equal(pl.record("quest",'Quest added: "Missing Patrol".'),"Dodano zadanie „Zaginiony patrol”.");
+    assert.equal(pl("Chief Fisherman"), "Szef rybaków");
+    assert.equal(pl("+17.5/day"), "+17,5/dzień");
+    assert.equal(en("+17.5/day"), "+17.5/day");
   });
   test("quest references prefer full names, skip ambiguity and preserve punctuation", () => {
     const { linkQuests } = require("../lib/quest-mentions.ts");

@@ -3,7 +3,7 @@ import type { Citizen, Quest, TownRecord } from "./schema";
 
 type Identity = Pick<Citizen, "id" | "firstName" | "lastName" | "draft" | "concealed">;
 export type Mention = { start: number; end: number; id: number; kind?: "quest" };
-export type QuestLinks = { mentions?: { title: Mention[]; description: Mention[] } };
+export type QuestLinks = { mentions?: { title: Mention[]; description: Mention[]; descriptionPl?: Mention[] } };
 export type LinkedQuest = Quest & QuestLinks;
 
 const normalize = (name: string) => name.trim().replace(/\s+/g, " ").replace(/’/g, "'").toLowerCase();
@@ -51,7 +51,7 @@ function matcher(residents: Identity[], isDm: boolean, quests: Quest[] = []) {
 
 export function linkQuests(quests: Quest[], residents: Identity[], isDm: boolean): LinkedQuest[] {
   const mentions = matcher(residents, isDm);
-  return quests.map(q => ({ ...q, mentions: { title: mentions(q.title), description: mentions(q.description) } }));
+  return quests.map(q => ({ ...q, mentions: { title: mentions(q.title), description: mentions(q.description), ...(q.descriptionPl && {descriptionPl: mentions(q.descriptionPl)}) } }));
 }
 
 export type LinkedRecord = TownRecord & { mentions: Mention[] };

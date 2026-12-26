@@ -248,7 +248,7 @@ function TooltipRow({ label, value, signed, color }: { label: string; value: num
   return (
     <div style={{ display: "flex", justifyContent: "space-between", gap: 16, alignItems: "center" }}>
       <span className={styles.description}>{tr(label)}</span>
-      <span className={styles.amount} style={{ color }}>{text}</span>
+      <span className={styles.amount} style={{ color }}>{tr(text)}</span>
     </div>
   );
 }

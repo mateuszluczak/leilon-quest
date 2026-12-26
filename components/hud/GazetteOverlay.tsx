@@ -75,11 +75,12 @@ export default function GazetteOverlay({ cityDate, onClose }: GazetteOverlayProp
   // link after formatting so it still points at the same name or quest.
   function localizedRecord(record: LinkedRecord) {
     const source = displayRecord(record);
-    const text = tr.record(record.type, source);
+    const text = tr.record(record.type, source, record.descriptionPl);
     if (source === text) return { text, mentions: record.mentions };
     let cursor = 0;
     const mentions = record.mentions.flatMap(mention => {
-      const label = source.slice(mention.start, mention.end);
+      const original = source.slice(mention.start, mention.end);
+      const label = mention.kind === "quest" && record.type === "quest" ? tr.quest(original) : original;
       const start = text.indexOf(label, cursor);
       if (start < 0) return [];
       cursor = start + label.length;

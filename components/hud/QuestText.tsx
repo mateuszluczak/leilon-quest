@@ -3,8 +3,14 @@
 import { useTranslation } from "@/lib/i18n";
 import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import type { Mention } from "@/lib/quest-mentions";
+import type { Mention, QuestLinks } from "@/lib/quest-mentions";
 import CitizenProfileViewer from "./CitizenProfileViewer";
+
+export function QuestDescription({ quest }: { quest: QuestLinks & { description: string; descriptionPl?: string | null } }) {
+  const tr = useTranslation();
+  const translated = tr.language === "pl" && quest.descriptionPl;
+  return <QuestText text={translated || quest.description} mentions={translated ? quest.mentions?.descriptionPl : quest.mentions?.description} />;
+}
 
 export default function QuestText({ text, mentions, onQuest }: { text: string; mentions?: Mention[]; onQuest?: (id: number) => void }) {
   const tr = useTranslation();

@@ -3,7 +3,7 @@
 import { useTranslation } from "@/lib/i18n";
 import { displayRecord } from "@/lib/resource-display";
 
-import QuestText from "@/components/hud/QuestText";
+import { QuestDescription } from "@/components/hud/QuestText";
 import { recoveryPercent } from "@/lib/traits";
 import { burialPenalty, dailyCrewTotals } from "@/lib/resources";
 
@@ -393,7 +393,7 @@ function DefaultContent({ building, buildersCount = 0, freeWorkers = 0, cityDate
                   {tr.quest(quest.title)}
                 </p>
                 <p style={{ fontSize: "11px", color: P.inkFaded, margin: 0, fontStyle: "italic", lineHeight: 1.5 }}>
-                  <QuestText text={quest.description} mentions={quest.mentions?.description} />
+                  <QuestDescription quest={quest} />
                 </p>
               </div>
             )}

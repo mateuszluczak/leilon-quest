@@ -74,6 +74,7 @@ export const quests = sqliteTable("quests", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   title: text("title").notNull(),
   description: text("description").notNull(),
+  descriptionPl: text("description_pl"),
   status: text("status").notNull().default("active"), // active | completed | failed
   dateAdded: text("date_added").notNull(), // in-game date
   expiresAfterDays: integer("expires_after_days"), // optional: days from dateAdded until quest expires
@@ -86,6 +87,7 @@ export const townRecords = sqliteTable("town_records", {
   realTs: text("real_ts").notNull(), // ISO timestamp
   type: text("type").notNull(), // upgrade | resource | morale | time_advance | npc | population | quest | stash
   description: text("description").notNull(),
+  descriptionPl: text("description_pl"),
 });
 
 // Temple population tracker — single row, always id = 1
@@ -141,6 +143,7 @@ export const citizenMemories = sqliteTable("citizen_memories", {
   citizenId: integer("citizen_id").notNull().references(() => citizens.id, { onDelete: "cascade" }),
   gameDate: text("game_date").notNull(),
   content: text("content").notNull(),
+  contentPl: text("content_pl"),
   revision: integer("revision").notNull().default(1),
 }, (t) => [index("citizen_memories_by_date").on(t.citizenId, t.gameDate, t.id)]);
 export type CitizenMemory = typeof citizenMemories.$inferSelect;

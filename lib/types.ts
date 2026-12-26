@@ -3,7 +3,7 @@ import type { DailyRates } from "./resources";
 
 export type { DailyRates };
 
-export type UpgradeQuest = import("./quest-mentions").QuestLinks & { id: number; title: string; description: string; status: string };
+export type UpgradeQuest = import("./quest-mentions").QuestLinks & { id: number; title: string; description: string; descriptionPl?: string | null; status: string };
 
 /** Minimal notable-citizen shape used in building modals and map display */
 export type NotableCitizen = {

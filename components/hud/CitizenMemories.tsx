@@ -56,7 +56,7 @@ export default function CitizenMemories({ citizenId }: { citizenId: number }) {
       {(expanded ? entries : entries.slice(0, 3)).map(memory =>
         <li key={memory.id}>
           <time dateTime={memory.gameDate}>{formatHarptosDate(memory.gameDate)}</time>
-          <p>{memory.content}</p>
+          <p>{tr.language === "pl" && memory.contentPl || memory.content}</p>
         </li>)}
     </ol>}
   </section>;

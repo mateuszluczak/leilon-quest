@@ -35,7 +35,7 @@ function format(template: string, args: unknown[]) {
 function localizedMessage(text: string): string {
   const direct = lookup(text);
   if (direct !== undefined) return direct;
-  if (/^[+−-]?[0-9.]+\/day$/.test(text)) return text.replace("/day", "/dzień");
+  if (/^[+−-]?\d+(?:\.\d+)?(?:\/day)?$/.test(text)) return text.replace(".", ",").replace("/day", "/dzień");
   if (!text.includes(" ")) return text;
   const count = /^(\d+) (worker|guard|helper|builder)s?$/.exec(text);
   if (count) return count[1] + " " + nouns[count[2] as keyof typeof nouns][form(+count[1])];
@@ -47,8 +47,13 @@ function localizedMessage(text: string): string {
   return text;
 }
 
-// Only translate the original built-in quests. DM-authored strings are opaque.
+// Exact title matches keep historical links readable. Edited descriptions fall back to their source.
 const quests: Record<string, string> = {
+  "Transportation": "Transport",
+  "Blacksmith Supply": "Zaopatrzenie kuźni",
+  "Missing Patrol": "Zaginiony patrol",
+  "Whose Land Is It?": "Czyja to ziemia?",
+  "Hatching Festival": "Święto Wyklucia",
   "Torver's Anvil": "Kowadło Torvera",
   "Beer for the Tavern": "Piwo dla karczmy",
   "Holy Water for the Temple": "Woda święcona dla Świątyni Lathandera",
@@ -91,6 +96,10 @@ function translator(language: Language) {
     quest(value: string) {
       return language === "pl" && Object.hasOwn(quests, value) ? quests[value] : value;
     },
+    questDescription(q: { description: string; descriptionPl?: string | null }) {
+      if (language === "en") return q.description;
+      return q.descriptionPl || (Object.hasOwn(quests, q.description) ? quests[q.description] : q.description);
+    },
     nav(value: string) {
       if (language === "pl" && value === "Citizens") return "Ludność";
       if (language === "pl" && value === "Economy") return "Zasoby";
@@ -112,9 +121,14 @@ function translator(language: Language) {
     age(n: number) {
       return n + " " + (language === "pl" ? nouns.year[form(n)] : "yrs");
     },
-    record(type: string, text: string) {
-      if (language === "en" || type === "dm_note") return text;
-      const result = localizedMessage(text);
+    record(type: string, text: string, translated?: string | null) {
+      if (language === "en") return text;
+      if (translated) return translated;
+      if (type === "dm_note") return text;
+      const result = localizedMessage(text).replace(/(\d)\.(\d+)(?= (?:złota|materiałów|żywności)\b)/gu, "$1,$2");
+      if (type === "quest") return result.replace(/„([^”]+)”/u, (match, title) =>
+        Object.hasOwn(quests, title) ? "„" + quests[title] + "”" : match);
+      if (type === "stash") return result.replace(/ od (Anonymous|Anonimowo)(?= — |\.$)/, " od anonimowego darczyńcy");
       if (type === "time_advance") return result.replace("(production on ", "(produkcja ");
       if (type === "resource" && text.startsWith("Resources adjusted: ")) {
         const [change, ...reason] = result.split(". Powód: ");

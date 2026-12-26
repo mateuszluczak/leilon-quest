@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslation } from "@/lib/i18n";
-import QuestText from "@/components/hud/QuestText";
+import { QuestDescription } from "@/components/hud/QuestText";
 import type { LinkedQuest as Quest } from "@/lib/quest-mentions";
 import { useCallback, useEffect, useState } from "react";
 import { ScrollText, CircleCheck, CircleX, Clock, Hourglass, AlarmClock } from "lucide-react";
@@ -63,7 +63,7 @@ export default function QuestBoardOverlay({ cityDate, onClose }: QuestBoardOverl
   const groups: Record<Tab, Quest[]> = { active: [], completed: [], expired: [] };
   for (const quest of quests) groups[questTab(quest, cityDate)].push(quest);
   const visible = groups[tab].filter((q) =>
-    tr.quest(q.title).toLowerCase().includes(query) || tr.quest(q.description ?? "").toLowerCase().includes(query)
+    tr.quest(q.title).toLowerCase().includes(query) || tr.questDescription(q).toLowerCase().includes(query)
   );
   const empty = {
     active: "No active quests posted.",
@@ -118,7 +118,7 @@ function QuestEntry({ quest, cityDate, tab }: { quest: Quest; cityDate: string; 
         <span className={styles.icon}><StatusIcon size={17} aria-hidden /></span>
         <div>
           <h3>{tr.quest(quest.title)}</h3>
-          {quest.description && <p className={styles.description}><QuestText text={quest.description} mentions={quest.mentions?.description} /></p>}
+          {quest.description && <p className={styles.description}><QuestDescription quest={quest} /></p>}
         </div>
       </div>
       <span className={styles.category}>{tr(label)}</span>
@@ -151,7 +151,7 @@ export function QuestDetails({ quest, cityDate, onClose }: QuestBoardOverlayProp
     subtitle={<>{tr("Posted")} {formatHarptosDate(quest.dateAdded)}{remaining !== null && tr.format(" · {0} day{1} left", remaining, remaining === 1 ? "" : "s")}</>}>
     <div className="civic-notice-body break-words">
       <h3 className="font-bold">{tr.quest(quest.title)}</h3>
-      {quest.description && <p className="mt-2"><QuestText text={quest.description} mentions={quest.mentions?.description} /></p>}
+      {quest.description && <p className="mt-2"><QuestDescription quest={quest} /></p>}
     </div>
   </CivicModal>;
 }

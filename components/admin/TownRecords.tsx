@@ -323,7 +323,7 @@ export default function TownRecords({ cityDate }: TownRecordsProps) {
                         </div>
                       ) : (
                         <div className="min-w-0 flex-1">
-                          <p className="text-sm leading-snug text-stone-300">{tr.record(record.type, displayRecord(record))}</p>
+                          <p className="text-sm leading-snug text-stone-300">{tr.record(record.type, displayRecord(record), record.descriptionPl)}</p>
                           <div className="mt-1 flex gap-3 text-xs text-stone-600">
                             <span>{new Date(record.realTs).toLocaleString()}</span>
                           </div>

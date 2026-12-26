@@ -13,7 +13,7 @@ export function workerTrips(
   function tick(now: number) {
     const finished = advance(now, last ? Math.min(now - last, 100) / 1000 : 0);
     last = now;
-    if (finished && Math.random() < 0.5) {
+    if (finished && !actor.querySelector("[data-followed]") && Math.random() < 0.5) {
       actor.style.opacity = "0";
       timer = window.setTimeout(start, 1000 * (minRest + Math.random() * (maxRest - minRest)));
       return;

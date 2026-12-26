@@ -1,3 +1,4 @@
+import { useTranslation } from "@/lib/i18n";
 import { Search } from "lucide-react";
 import CivicFilter from "./CivicFilter";
 import styles from "./CivicFilters.module.css";
@@ -15,19 +16,20 @@ interface Props<K extends string> {
 export default function CivicFilters<K extends string>({
   subject, options, active, onSelect, search, onSearch, placeholder,
 }: Props<K>) {
+  const tr = useTranslation();
   return (
     <div className={styles.toolbar}>
-      <div className={styles.filters} role="group" aria-label={`Filter ${subject}`}>
+      <div className={styles.filters} role="group" aria-label={tr.format("Filter {0}", subject)}>
         {options.map(({ key, label, count }) => (
           <CivicFilter key={key} active={active === key} onClick={() => onSelect(key)}>
-            {label}
-            <span className={styles.count}>{count ?? "–"}</span>
+            {tr(label)}
+            <span className={styles.count}>{tr(count ?? "–")}</span>
           </CivicFilter>
         ))}
       </div>
       <label className={styles.search}>
         <Search size={14} aria-hidden />
-        <input type="search" aria-label={`Search ${subject}`} placeholder={placeholder}
+        <input type="search" aria-label={tr.format("Search {0}", subject)} placeholder={tr(placeholder)}
           value={search} onChange={(event) => onSearch(event.target.value)} />
       </label>
     </div>

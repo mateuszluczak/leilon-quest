@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslation } from "@/lib/i18n";
 import { MobileBackProvider } from "./MobileBack";
 import { createContext, useContext, type ReactNode } from "react";
 import { DraftingCompass, Building2, ChartColumn, ScrollText, Swords, Users } from "lucide-react";
@@ -20,8 +21,9 @@ const sections = [
   { id: "gazette", label: "Gazette", Icon: ScrollText },
 ] as const;
 export default function MobileNavigation() {
+  const tr = useTranslation();
   const navigation = useMobileNavigation();
   if (!navigation?.mobile) return null;
-  return <nav className="mobile-navigation" aria-label="City navigation">{sections.map(({ id, label, Icon }) => <button type="button" key={id}
-    aria-current={navigation.active === id ? "page" : undefined} onClick={() => navigation.onNavigate(id)}><Icon size={20} /><span>{label}</span></button>)}</nav>;
+  return <nav className="mobile-navigation" aria-label={tr("City navigation")}>{sections.map(({ id, label, Icon }) => <button type="button" key={id}
+    aria-current={navigation.active === id ? "page" : undefined} onClick={() => navigation.onNavigate(id)}><Icon size={20} /><span>{tr.nav(label)}</span></button>)}</nav>;
 }

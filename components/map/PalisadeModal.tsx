@@ -1,4 +1,5 @@
 "use client";
+import { useTranslation } from "@/lib/i18n";
 import { daysBetween } from "@/lib/resources";
 import { formatHarptosDate } from "@/lib/harptos";
 
@@ -37,28 +38,29 @@ interface PalisadeModalProps {
 }
 
 export default function PalisadeModal({ builders = 0, due, cityDate, gates, locked, freeWorkers, guildTier, level, anchorRect, onClose }: PalisadeModalProps) {
+  const tr = useTranslation();
   const next = palisadeUpgrade(level, builders);
   const remaining = due ? daysBetween(cityDate, due) : 0;
   const cost = next?.cost;
   const requirement = cost && guildRequirement("palisade", level + 1, guildTier);
   return (
-    <LocationModal title="Palisade" register="City defences" subtitle={level ? `Level ${numerals[level]} · ${PALISADE_UPGRADES[level - 1].name}` : "Ruined"}
-      description={LEVEL_DESCRIPTION[level]} anchorRect={anchorRect} onClose={onClose}>
+    <LocationModal title={tr("Palisade")} subtitle={level ? tr.format("Level {0} · {1}", numerals[level], tr(PALISADE_UPGRADES[level - 1].name)) : tr("Ruined")}
+      description={tr(LEVEL_DESCRIPTION[level])} anchorRect={anchorRect} onClose={onClose}>
       <p style={{ marginBottom: "12px", color: P.inkFaded }}>
-        Town safety +{palisadeBonus(level, gates?.workers)} points{next && ` · ${next.name} +${next.safety} points maximum`}
+        {tr("Town safety +")}{palisadeBonus(level, gates?.workers)} {tr("points")}{next && tr.format(" · {0} +{1} points maximum", tr(next.name), next.safety)}
       </p>
       {level >= 1 && <p style={{ marginBottom: "10px", fontSize: "13px" }}>
-        Each gate needs 2 guards. Fill all 4 posts for +5 safety. Guards earn Guard XP and a base wage of 1 gold per day.
+        {tr("Each gate needs 2 guards. Fill all 4 posts for +5 safety. Guards earn Guard XP and a base wage of 1 gold per day.")}
       </p>}
       {gates && <WorkerSection key={gates.workers} building={gates} stats={BUILDING_BLUEPRINTS.palisade[level === 2 ? "level_2" : "level_3"]}
         freeWorkers={freeWorkers} lockReason={locked ? "Assignments locked" : null} />}
       {due && <p style={{ marginTop: "10px" }}>
-        <strong>{next?.name} under construction</strong><br />
-        {remaining} day{remaining === 1 ? "" : "s"} remaining · Due {formatHarptosDate(due)}
+        <strong>{tr(next?.name)} {tr("under construction")}</strong><br />
+        {remaining} {tr.noun(remaining, "day")} {tr("remaining · Due")} {formatHarptosDate(due)}
       </p>}
       {!due && cost && (
         <div>
-          {requirement && <p style={{ marginBottom: "6px" }}>{requirement}</p>}
+          {requirement && <p style={{ marginBottom: "6px" }}>{tr(requirement)}</p>}
           <div style={{
             display: "flex", alignItems: "center", gap: "6px",
             marginBottom: "6px",
@@ -71,7 +73,7 @@ export default function PalisadeModal({ builders = 0, due, cityDate, gates, lock
               textTransform: "uppercase",
               color: P.goldDark,
             }}>
-              Upgrade Cost · {next.days} days
+              {tr("Upgrade Cost ·")} {next.days} {tr("days")}
             </span>
           </div>
           <div style={{
@@ -87,12 +89,12 @@ export default function PalisadeModal({ builders = 0, due, cityDate, gates, lock
             <div style={{ display: "flex", alignItems: "center", gap: "5px" }}>
               <Coins size={13} color="#8b6a20" />
               <span style={{ fontSize: "13px", fontWeight: 700, color: "#8b6a20" }}>{cost.gold}</span>
-              <span style={{ fontSize: "10px", color: P.inkFaded }}>gold</span>
+              <span style={{ fontSize: "10px", color: P.inkFaded }}>{tr("gold")}</span>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: "5px" }}>
               <Hammer size={13} color="#3a6a7a" />
               <span style={{ fontSize: "13px", fontWeight: 700, color: "#3a6a7a" }}>{cost.materials}</span>
-              <span style={{ fontSize: "10px", color: P.inkFaded }}>materials</span>
+              <span style={{ fontSize: "10px", color: P.inkFaded }}>{tr("materials")}</span>
             </div>
           </div>
         </div>

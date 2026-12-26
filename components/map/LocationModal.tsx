@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslation } from "@/lib/i18n";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import CivicHeader from "@/components/hud/CivicHeader";
 import { useIsMobile } from "@/lib/useMediaQuery";
@@ -35,7 +36,6 @@ function calcPosition(anchor: DOMRect, modalH: number): { top: number; left: num
 
 interface LocationModalProps {
   title: string;
-  register: string;
   subtitle?: string;
   description: string;
   anchorRect?: DOMRect | null;
@@ -43,7 +43,8 @@ interface LocationModalProps {
   children?: ReactNode;
 }
 
-export default function LocationModal({ title, register, subtitle, description, anchorRect, onClose, children }: LocationModalProps) {
+export default function LocationModal({ title, subtitle, description, anchorRect, onClose, children }: LocationModalProps) {
+  const tr = useTranslation();
   const isMobile = useIsMobile();
   const panelRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
@@ -81,7 +82,7 @@ export default function LocationModal({ title, register, subtitle, description, 
         ref={panelRef}
         className="civic-building-popup"
         role="dialog"
-        aria-label={title}
+        aria-label={tr(title)}
         aria-modal="true"
         style={{
           ...style,
@@ -97,12 +98,12 @@ export default function LocationModal({ title, register, subtitle, description, 
           color: P.ink,
         }}
       >
-        <CivicHeader compact title={title} register={register} subtitle={subtitle} onClose={onClose} />
+        <CivicHeader compact title={tr(title)} subtitle={tr(subtitle)} onClose={onClose} />
 
         {/* Body */}
         <div style={{ flex: 1, overflowY: "auto", padding: "14px", background: P.bg, color: P.ink }}>
           <p style={{ fontSize: "13px", lineHeight: 1.6, fontStyle: "italic", color: P.inkFaded, margin: children ? "0 0 12px" : 0 }}>
-            {description}
+            {tr(description)}
           </p>
 
           {children}

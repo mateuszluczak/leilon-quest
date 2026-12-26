@@ -1,5 +1,6 @@
 "use client";
 
+import type { AudioScene } from "@/lib/city-audio";
 import { useEffect, useRef } from "react";
 
 // Safe water on a 900px preview. Leave room for the wharf, boats' berths
@@ -15,13 +16,25 @@ const bay = `M0 148 L37 119 L37 104 L73 104 L87 122 L78 156 L25 194
   M277 496 L327 496 L361 520 L350 579 L282 615 L226 597 L229 544 L277 529 Z
   M391 553 L439 526 L490 532 L509 576 L461 602 L388 598 Z`;
 
-export default function BayWaves() {
+// The canvas is a crop of the map, starting at y=90 in the same 900×617
+// coordinates used by the shore mask. Keep offset, CSS height and drawing in sync.
+const cropTop = 90;
+const cropHeight = 617 - cropTop;
+
+export default function BayWaves({scene}:{scene:AudioScene}) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current;
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx) return;
+    ctx.save();
+    ctx.resetTransform();
     const water = new Path2D(bay);
+    const waterPoints = [];
+    for(let y=105;y<617;y+=24) for(let x=10;x<800;x+=24) {
+      if(ctx.isPointInPath(water,x,y,"evenodd")) waterPoints.push({x:x*4096/900,y:y*2806/617});
+    }
+    scene.setWater(waterPoints);
     const waves: { x: number; y: number; size: number; phase: number; speed: number }[] = [];
     for (let y = 100; y < 617; y += 14) {
       for (let x = 0; x < 800; x += 30) {
@@ -35,6 +48,8 @@ export default function BayWaves() {
       }
     }
 
+    ctx.setTransform(2, 0, 0, 2, 0, -2*cropTop);
+    ctx.clip(water, "evenodd");
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let request = 0;
     let last = -Infinity;
@@ -42,10 +57,33 @@ export default function BayWaves() {
       request = requestAnimationFrame(draw);
       if (!ctx || now - last < 60) return;
       last = now;
-      ctx.setTransform(2, 0, 0, 2, 0, -180);
-      ctx.clearRect(0, 90, 800, 527);
+      const weather = scene.weather;
+      const wet = weather === "rain" || weather === "storm";
+      ctx.clearRect(0, cropTop, 800, cropHeight);
       for (const w of waves) {
         const t = now * 0.001 * w.speed + w.phase;
+        if (wet) {
+          // A drop expands and dies away before another strikes nearby.
+          const cycle = t * (weather === "storm" ? .79 : .52);
+          const age = cycle % 1;
+          if (age > .69) continue;
+          const progress = age / .69;
+          const cx = w.x + 1.4 * Math.sin(Math.floor(cycle) + w.phase);
+          const cy = w.y + 1.5 * Math.cos(Math.floor(cycle) + w.phase);
+          const radius = .28 + progress * w.size * .58;
+          ctx.globalAlpha = .58 * (1 - progress);
+          ctx.lineWidth = .48;
+          ctx.strokeStyle = "#b8d5d6";
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, radius, radius * .44, 0, 0, Math.PI * 2);
+          if (progress > .43) {
+            const inner = radius * .55;
+            ctx.moveTo(cx + inner, cy);
+            ctx.ellipse(cx, cy, inner, inner * .44, 0, 0, Math.PI * 2);
+          }
+          ctx.stroke();
+          continue;
+        }
         const fade = (1 + Math.cos(t)) / 2;
         if (fade < 0.25) continue;
         const x = w.x + 1.5 * Math.sin(t);
@@ -62,6 +100,17 @@ export default function BayWaves() {
         ctx.quadraticCurveTo(x, y - 1.6, x + r, y - 0.5);
         ctx.quadraticCurveTo(x, y + 0.2, x - r, y + 0.7);
         ctx.fill();
+        // Broken glints travel across a crest as the wave peaks.
+        if (fade > .76) {
+          const shine = (fade - .76) / .24;
+          const glint = x + r * .38 * Math.sin(t * 2 + w.phase);
+          ctx.fillStyle = "#e3e1bf";
+          ctx.globalAlpha = .32 * shine * shine;
+          ctx.fillRect(glint - r*.25, y - .53, r*.52, .45);
+          ctx.fillRect(glint + r*.32, y - .65, r*.14, .32);
+          ctx.globalAlpha *= .48;
+          ctx.fillRect(glint - r*.4, y + 1.65, r*.46, .38);
+        }
       }
     }
 
@@ -73,13 +122,15 @@ export default function BayWaves() {
     motion.addEventListener("change", sync);
     document.addEventListener("visibilitychange", sync);
     return () => {
+      ctx.restore();
+      scene.setWater([]);
       cancelAnimationFrame(request);
       motion.removeEventListener("change", sync);
       document.removeEventListener("visibilitychange", sync);
     };
-  }, []);
+  }, [scene]);
 
-  return <canvas ref={ref} aria-hidden="true" width={1600} height={1054}
+  return <canvas ref={ref} aria-hidden="true" width={1600} height={2 * cropHeight}
     className="pointer-events-none absolute left-0 motion-reduce:hidden"
-    style={{ top: "10%", width: "88.889%" }} />;
+    style={{ top: cropTop / 617 * 100 + "%", height: cropHeight / 617 * 100 + "%", width: 800 / 900 * 100 + "%" }} />;
 }

@@ -1,0 +1,40 @@
+@keyframes leilon-wind {
+  0%, 100% { transform: skewX(0deg); }
+  26% { transform: skewX(calc(-1 * var(--gust))); }
+  43% { transform: skewX(calc(-.42 * var(--gust))); }
+  57% { transform: skewX(calc(-.8 * var(--gust))); }
+  85% { transform: skewX(calc(.36 * var(--gust))); }
+}
+.puddle-ring { opacity: 0; transform-box: fill-box; transform-origin: center; }
+@media (prefers-reduced-motion: no-preference) {
+  .road-puddles { animation: puddle-fill 3s ease-out; }
+  .puddle-ring { animation: puddle-drop 2.1s linear infinite; }
+}
+@keyframes puddle-fill { from { opacity: 0; } }
+@keyframes puddle-drop {
+  0% { opacity: .8; transform: scale(.1); }
+  40%, 100% { opacity: 0; transform: scale(1); }
+}
+
+.work-dust span {
+  position: absolute;
+  width: var(--size);
+  height: var(--size);
+  left: calc(var(--size) * -.5);
+  top: calc(var(--size) * -.5);
+  background:
+    radial-gradient(ellipse at 38% 58%, #b89970, transparent 48%),
+    radial-gradient(ellipse at 61% 45%, #e1c798, transparent 46%),
+    radial-gradient(ellipse at 56% 61%, #bda37f, transparent 50%);
+  animation: construction-dust ease-out infinite;
+  opacity: 0;
+}
+@keyframes construction-dust {
+  0% { opacity: 0; transform: scale(.1); }
+  5% { opacity: .76; transform: translate(calc(var(--dx) * .32), -5px) scale(.67,.46); }
+  15% { opacity: .51; transform: translate(calc(var(--dx) * .68), calc(var(--rise) * .48)) scale(1.05,.86); }
+  38%, 100% { opacity: 0; transform: translate(var(--dx),var(--rise)) rotate(23deg) scale(1.65,1.22); }
+}
+[data-storm-wind] .chimney-smoke { rotate: -68deg; }
+[data-storm-wind] .chimney-smoke > span { animation-duration: 2.2s !important; }
+[data-storm-wind] .work-dust span { animation-duration: 1.95s !important; }

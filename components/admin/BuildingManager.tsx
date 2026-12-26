@@ -1,4 +1,5 @@
 "use client";
+import { useTranslation } from "@/lib/i18n";
 import { missingSpriteWarning } from "@/lib/building-sprites";
 import { PALISADE_PROJECT } from "@/lib/gates";
 
@@ -44,9 +45,10 @@ export default function BuildingManager({
   city,
   onAction,
 }: BuildingManagerProps) {
+  const tr = useTranslation();
   const [search, setSearch] = useState("");
   const query = search.trim().toLowerCase();
-  const filtered = buildings.filter(b => b.id !== PALISADE_PROJECT && b.name.toLowerCase().includes(query));
+  const filtered = buildings.filter(b => b.id !== PALISADE_PROJECT && tr(b.name).toLowerCase().includes(query));
   const guild = buildings.find(b => b.id === "builders_guild");
   const builders = guild && guild.level !== "ruined" && !guild.upgradeEndDate && !JSON.parse(city.hiddenBuildings).includes(guild.id)
     ? guild.effectiveWorkers ?? guild.workers : 0;
@@ -56,13 +58,13 @@ export default function BuildingManager({
       {/* Search */}
       <input
         type="text"
-        placeholder="Search buildings…"
+        placeholder={tr("Search buildings…")}
         value={search}
         onChange={(e) => setSearch(e.target.value)}
         className="w-full max-w-xs rounded-lg border border-stone-700/60 bg-stone-800/60 px-3 py-2 text-sm text-stone-100 placeholder-stone-600 focus:border-amber-600/60 focus:outline-none"
       />
 
-      {"palisade".includes(query) && <PalisadeCard gateGuards={gateGuards} guildTier={tierOf(guild?.level)}
+      {tr("Palisade").toLowerCase().includes(query) && <PalisadeCard gateGuards={gateGuards} guildTier={tierOf(guild?.level)}
         builders={builders} construction={buildings.find(b => b.upgradeEndDate)} city={city} onAction={onAction} />}
 
       {/* Buildings */}
@@ -77,9 +79,9 @@ export default function BuildingManager({
             onAction={onAction}
           />
         ))}
-        {filtered.length === 0 && !"palisade".includes(query) && (
+        {filtered.length === 0 && !tr("Palisade").toLowerCase().includes(query) && (
           <p className="col-span-full py-8 text-center text-sm italic text-stone-600">
-            No buildings match &ldquo;{search}&rdquo;.
+            {tr("No buildings match “")}{search}&rdquo;.
           </p>
         )}
       </div>
@@ -101,6 +103,7 @@ function PalisadeCard({
   city: City;
   onAction: (url: string, body: object) => Promise<void>;
 }) {
+  const tr = useTranslation();
   const level = city.palisadeLevel;
   const upgradeLabel = level ? `Level ${level} · ${PALISADE_UPGRADES[level - 1].name}` : "Ruined";
   const next = palisadeUpgrade(level, builders);
@@ -115,17 +118,17 @@ function PalisadeCard({
     <div className="rounded-xl border border-stone-700/60 bg-stone-900/60 p-4">
       <div className="mb-3 flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <span className="font-bold text-stone-200">Palisade</span>
+          <span className="font-bold text-stone-200">{tr("Palisade")}</span>
           <span className={`rounded px-2 py-0.5 text-xs font-semibold ${LEVEL_BADGE[levels[level]]}`}>
-            {upgradeLabel}
+            {tr(upgradeLabel)}
           </span>
         </div>
-        <span className="text-xs text-stone-500">{level >= 2 && `${gateGuards}/4 guards · `}Town safety +{palisadeBonus(level, gateGuards)} points</span>
+        <span className="text-xs text-stone-500">{level >= 2 && tr.format("{0}/4 guards · ", gateGuards)}{tr("Town safety +")}{palisadeBonus(level, gateGuards)} {tr("points")}</span>
       </div>
 
-      {due && <p className="mb-2 text-sm text-amber-300">{next?.name} · {remaining} days remaining · Due {formatHarptosDate(due)}</p>}
-      {!due && requirement && <p className="mb-2 text-xs text-amber-300">{requirement}</p>}
-      {!due && construction && next && <p className="mb-2 text-xs text-amber-300">{construction.name} is already under construction.</p>}
+      {due && <p className="mb-2 text-sm text-amber-300">{tr(next?.name)} · {remaining} {tr("days remaining · Due")} {formatHarptosDate(due)}</p>}
+      {!due && requirement && <p className="mb-2 text-xs text-amber-300">{tr(requirement)}</p>}
+      {!due && construction && next && <p className="mb-2 text-xs text-amber-300">{tr(construction.name)} {tr("is already under construction.")}</p>}
       <LevelActions key={level} id="palisade" name="Palisade" level={levels[level]} started={!!due}
         canStart={!construction && !requirement} cost={cost} days={next?.days} stepName={next?.name}
         cantAfford={cantAfford} onAction={onAction} />
@@ -147,6 +150,7 @@ function PalisadePositionEditor({
   mapY: number;
   onAction: (url: string, body: object) => Promise<void>;
 }) {
+  const tr = useTranslation();
   const [open, setOpen] = useState(false);
   const [x, setX] = useState(mapX);
   const [y, setY] = useState(mapY);
@@ -169,20 +173,20 @@ function PalisadePositionEditor({
         onClick={() => setOpen((o) => !o)}
         className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-widest text-stone-600 hover:text-stone-400 transition"
       >
-        <span>{open ? "▾" : "▸"}</span> Map Position
+        <span>{open ? "▾" : "▸"}</span> {tr("Map Position")}
       </button>
 
       {open && (
         <div className="mt-2 space-y-2">
           <div className="flex gap-2 items-end flex-wrap">
-            <NumInput label="X px" value={x} min={0} max={99999} onChange={setX} />
-            <NumInput label="Y px" value={y} min={0} max={99999} onChange={setY} />
+            <NumInput label={"X px"} value={x} min={0} max={99999} onChange={setX} />
+            <NumInput label={"Y px"} value={y} min={0} max={99999} onChange={setY} />
             <button
               onClick={save}
               disabled={saving}
               className="rounded bg-amber-700 px-3 py-1.5 text-xs font-semibold text-amber-100 hover:bg-amber-600 transition disabled:opacity-40"
             >
-              {saving ? "…" : "Save"}
+              {saving ? "…" : tr("Save")}
             </button>
           </div>
         </div>
@@ -204,6 +208,7 @@ function BuildingCard({
   buildings: BuildingWithNpcs[];
   onAction: (url: string, body: object) => Promise<void>;
 }) {
+  const tr = useTranslation();
   const bp = BUILDING_BLUEPRINTS[building.id];
   const currentLevel = building.level as Level;
   const nextLevel = NEXT_LEVEL[currentLevel];
@@ -246,10 +251,10 @@ function BuildingCard({
       {/* Header */}
       <div className="mb-3 flex items-start justify-between">
         <div>
-          <span className="font-bold text-stone-200">{building.name}</span>
+          <span className="font-bold text-stone-200">{tr(building.name)}</span>
           <div className="mt-0.5">
             <span className={`rounded px-2 py-0.5 text-xs font-semibold ${LEVEL_BADGE[currentLevel]}`}>
-              {LEVEL_LABEL[currentLevel]}
+              {tr(LEVEL_LABEL[currentLevel])}
             </span>
           </div>
         </div>
@@ -257,32 +262,32 @@ function BuildingCard({
         {(() => {
           if (isBuildingClosed(building)) return (
             <div className="text-right text-xs text-stone-400">
-              Closed · No staff on duty
-              {building.id === "pinchwit_farm" && building.foodPerDay < 0 && <div>{building.foodPerDay} food/day (feed)</div>}
+              {tr("Closed · No staff on duty")}
+              {building.id === "pinchwit_farm" && building.foodPerDay < 0 && <div>{building.foodPerDay} {tr("food/day (feed)")}</div>}
             </div>
           );
           const { output, gold, food, materials, wages, materialsUsed } = crew;
           const hasWorkerProd = bp[currentLevel].workersMax > 0;
           return (
             <div className="text-right text-xs text-stone-500 space-y-0.5">
-              {building.goldPerDay !== 0 && <div className={building.goldPerDay > 0 ? "text-amber-400" : "text-red-400"}>{building.goldPerDay > 0 ? "+" : ""}{building.goldPerDay} gold/day</div>}
-              {building.matsPerDay !== 0 && <div className={building.matsPerDay > 0 ? "text-sky-400" : "text-red-400"}>{building.matsPerDay > 0 ? "+" : ""}{building.matsPerDay} mats/day</div>}
-              {building.foodPerDay !== 0 && <div className={building.foodPerDay > 0 ? "text-orange-400" : "text-red-400"}>{building.foodPerDay > 0 ? "+" : ""}{building.foodPerDay} food/day</div>}
+              {building.goldPerDay !== 0 && <div className={building.goldPerDay > 0 ? "text-amber-400" : "text-red-400"}>{building.goldPerDay > 0 ? "+" : ""}{building.goldPerDay} {tr("gold/day")}</div>}
+              {building.matsPerDay !== 0 && <div className={building.matsPerDay > 0 ? "text-sky-400" : "text-red-400"}>{building.matsPerDay > 0 ? "+" : ""}{building.matsPerDay} {tr("mats/day")}</div>}
+              {building.foodPerDay !== 0 && <div className={building.foodPerDay > 0 ? "text-orange-400" : "text-red-400"}>{building.foodPerDay > 0 ? "+" : ""}{building.foodPerDay} {tr("food/day")}</div>}
               {hasWorkerProd && output > 0 && (
                 <>
-                  {gold > 0 && <div className="text-amber-400">+{gold.toFixed(1)} gold/day (crew)</div>}
-                  {materialsUsed > 0 && <div className="text-red-400">−{materialsUsed.toFixed(1)} mats/day</div>}
-                  {crew.supplied < 1 && <div className="text-amber-400">Insufficient materials</div>}
-                  {food > 0 && <div className="text-orange-400">+{food.toFixed(1)} food/day ({building.workers}w)</div>}
-                  {materials > 0 && <div className="text-sky-400">+{materials.toFixed(1)} mats/day ({building.workers}w)</div>}
-                  <div className="text-red-400/70">−{wages.toFixed(1)} gold wages</div>
+                  {gold > 0 && <div className="text-amber-400">+{gold.toFixed(1)} {tr("gold/day (crew)")}</div>}
+                  {materialsUsed > 0 && <div className="text-red-400">−{materialsUsed.toFixed(1)} {tr("mats/day")}</div>}
+                  {crew.supplied < 1 && <div className="text-amber-400">{tr("Insufficient materials")}</div>}
+                  {food > 0 && <div className="text-orange-400">+{food.toFixed(1)} {tr("food/day (")}{building.workers}{tr("w)")}</div>}
+                  {materials > 0 && <div className="text-sky-400">+{materials.toFixed(1)} {tr("mats/day (")}{building.workers}{tr("w)")}</div>}
+                  <div className="text-red-400/70">−{wages.toFixed(1)} {tr("gold wages")}</div>
                 </>
               )}
               {hasWorkerProd && output === 0 && (
-                <div className="text-stone-600 italic">No workers assigned</div>
+                <div className="text-stone-600 italic">{tr("No workers assigned")}</div>
               )}
-              {building.id === "settlers_camp" ? <div>{campEffect(currentLevel)}</div> : building.goldPerDay === 0 && building.matsPerDay === 0 && building.foodPerDay === 0 && !hasWorkerProd && (
-                <div className="italic">No production</div>
+              {building.id === "settlers_camp" ? <div>{tr(campEffect(currentLevel))}</div> : building.goldPerDay === 0 && building.matsPerDay === 0 && building.foodPerDay === 0 && !hasWorkerProd && (
+                <div className="italic">{tr("No production")}</div>
               )}
             </div>
           );
@@ -292,13 +297,13 @@ function BuildingCard({
       {/* Next level preview */}
       {nextLevel && nextStats && (
         <div className="mb-3 rounded-lg bg-stone-800/50 p-2 text-xs text-stone-400">
-          <span className="font-semibold text-stone-300">{LEVEL_LABEL[nextLevel]}:</span>{" "}
-          {nextStats.goldPerDay > 0 && <span className="text-amber-400/80">+{nextStats.goldPerDay}g/day </span>}
-          {nextStats.matsPerDay > 0 && <span className="text-sky-400/80">+{nextStats.matsPerDay}m/day </span>}
-          {nextStats.foodPerDay > 0 && <span className="text-orange-400/80">+{nextStats.foodPerDay} food/day </span>}
-          {nextStats.materialCostPerWorker && <span>−{nextStats.materialCostPerWorker} mats/worker · Crafting · </span>}
-          {nextStats.workersMax > 0 && <span className="text-stone-400">up to {nextStats.workersMax} workers ({nextStats.goldPerWorker ? `+${nextStats.goldPerWorker} gold` : nextStats.foodPerWorker > 0 ? `+${nextStats.foodPerWorker} food` : `+${nextStats.matsPerWorker} mats`}/worker, −{nextStats.wagePerWorker}g wage)</span>}
-          {building.id === "settlers_camp" ? <span>{campEffect(nextLevel)}</span> : nextStats.workersMax === 0 && nextStats.goldPerDay === 0 && nextStats.matsPerDay === 0 && nextStats.foodPerDay === 0 && <span className="italic text-stone-500">No production</span>}
+          <span className="font-semibold text-stone-300">{tr(LEVEL_LABEL[nextLevel])}:</span>{" "}
+          {nextStats.goldPerDay > 0 && <span className="text-amber-400/80">+{nextStats.goldPerDay}{tr("g/day")} </span>}
+          {nextStats.matsPerDay > 0 && <span className="text-sky-400/80">+{nextStats.matsPerDay}{tr("m/day")} </span>}
+          {nextStats.foodPerDay > 0 && <span className="text-orange-400/80">+{nextStats.foodPerDay} {tr("food/day")} </span>}
+          {nextStats.materialCostPerWorker && <span>−{nextStats.materialCostPerWorker} {tr("mats/worker · Crafting ·")} </span>}
+          {nextStats.workersMax > 0 && <span className="text-stone-400">{tr("up to")} {nextStats.workersMax} {tr("workers (")}{nextStats.goldPerWorker ? tr.format("+{0} gold", nextStats.goldPerWorker) : nextStats.foodPerWorker > 0 ? tr.format("+{0} food", nextStats.foodPerWorker) : tr.format("+{0} mats", nextStats.matsPerWorker)}{tr("/worker, −")}{nextStats.wagePerWorker}{tr("g wage)")}</span>}
+          {building.id === "settlers_camp" ? <span>{tr(campEffect(nextLevel))}</span> : nextStats.workersMax === 0 && nextStats.goldPerDay === 0 && nextStats.matsPerDay === 0 && nextStats.foodPerDay === 0 && <span className="italic text-stone-500">{tr("No production")}</span>}
         </div>
       )}
 
@@ -317,10 +322,10 @@ function BuildingCard({
           </span>
           <div>
             <span className={`font-semibold ${quest.status === "completed" ? "text-green-400" : "text-amber-500"}`}>
-              {quest.status === "completed" ? "Quest fulfilled — " : "Quest required — "}
+              {quest.status === "completed" ? tr("Quest fulfilled — ") : tr("Quest required — ")}
             </span>
             <span className={quest.status === "completed" ? "text-green-600" : "text-amber-700"}>
-              {quest.title}
+              {tr.quest(quest.title)}
             </span>
           </div>
         </div>
@@ -331,15 +336,15 @@ function BuildingCard({
         <div className="mb-3 rounded-lg px-3 py-2 text-xs bg-amber-950/30 border border-amber-900/50 flex items-start gap-2">
           <Wrench size={12} className="mt-0.5 shrink-0 text-amber-500" />
           <div className="flex-1 min-w-0">
-            <span className="font-semibold text-amber-400">Under Construction — </span>
+            <span className="font-semibold text-amber-400">{tr("Under Construction —")} </span>
             <span className="text-amber-700">
               {daysRemaining !== null && daysRemaining > 0
-                ? `${daysRemaining} day${daysRemaining !== 1 ? "s" : ""} remaining (due ${formatHarptosDate(building.upgradeEndDate!)})`
-                : `Due ${formatHarptosDate(building.upgradeEndDate!)} — advance time to complete`
+                ? tr.format("{0} day{1} remaining (due {2})", daysRemaining, daysRemaining !== 1 ? "s" : "", formatHarptosDate(building.upgradeEndDate!))
+                : tr.format("Due {0} — advance time to complete", formatHarptosDate(building.upgradeEndDate!))
               }
             </span>
             {building.upgradeBuildersCount != null && building.upgradeBuildersCount > 0 && (
-              <span className="text-stone-500 ml-1">· {building.upgradeBuildersCount} builder{building.upgradeBuildersCount !== 1 ? "s" : ""}</span>
+              <span className="text-stone-500 ml-1">· {building.upgradeBuildersCount} {tr.noun(building.upgradeBuildersCount, "builder")}</span>
             )}
           </div>
         </div>
@@ -348,8 +353,8 @@ function BuildingCard({
       <QuestLinkEditor key={building.upgradeQuestId} building={building} onAction={onAction} />
 
       {/* Actions */}
-      {requirement && <p className="mb-2 text-xs text-amber-300">{requirement}</p>}
-      {downgradeBlocked && <p className="mb-2 text-xs text-stone-400">Downgrade blocked by other buildings.</p>}
+      {requirement && <p className="mb-2 text-xs text-amber-300">{tr(requirement)}</p>}
+      {downgradeBlocked && <p className="mb-2 text-xs text-stone-400">{tr("Downgrade blocked by other buildings.")}</p>}
       <LevelActions key={currentLevel} id={building.id} name={building.name} level={currentLevel}
         started={underConstruction} canStart={canUpgrade} cost={cost} days={daysIfStarted}
         cantAfford={cantAfford} downgradeBlocked={!!downgradeBlocked}
@@ -380,6 +385,7 @@ function QuestLinkEditor({
   building: BuildingWithNpcs;
   onAction: (url: string, body: object) => Promise<void>;
 }) {
+  const tr = useTranslation();
   const [open, setOpen] = useState(false);
   const [quests, setQuests] = useState<QuestOption[]>([]);
   const [selected, setSelected] = useState<string>(String(building.upgradeQuestId ?? ""));
@@ -415,12 +421,12 @@ function QuestLinkEditor({
         className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-widest text-stone-600 hover:text-stone-400 transition"
       >
         <span>{open ? "▾" : "▸"}</span>
-        Upgrade Requirement
+        {tr("Upgrade Requirement")}
         {currentQuest && (
           <span className={`ml-2 rounded px-1.5 py-0.5 text-[9px] font-semibold ${
             currentQuest.status === "completed" ? "bg-green-900/50 text-green-400" : "bg-amber-900/50 text-amber-500"
           }`}>
-            {currentQuest.title}
+            {tr.quest(currentQuest.title)}
           </span>
         )}
       </button>
@@ -432,10 +438,10 @@ function QuestLinkEditor({
             onChange={(e) => setSelected(e.target.value)}
             className="w-full rounded border border-stone-700/60 bg-stone-800/60 px-2 py-1.5 text-xs text-stone-100 focus:border-amber-600/60 focus:outline-none"
           >
-            <option value="">— No requirement —</option>
+            <option value="">{tr("— No requirement —")}</option>
             {quests.map((q) => (
               <option key={q.id} value={String(q.id)}>
-                [{q.status}] {q.title}
+                [{tr(q.status)}] {tr.quest(q.title)}
               </option>
             ))}
           </select>
@@ -445,13 +451,13 @@ function QuestLinkEditor({
               disabled={saving}
               className="rounded bg-amber-700 px-3 py-1.5 text-xs font-semibold text-amber-100 hover:bg-amber-600 transition disabled:opacity-40"
             >
-              {saving ? "…" : "Save"}
+              {saving ? "…" : tr("Save")}
             </button>
             <button
               onClick={() => setOpen(false)}
               className="rounded border border-stone-700 px-3 py-1.5 text-xs text-stone-400 hover:text-stone-200 transition"
             >
-              Cancel
+              {tr("Cancel")}
             </button>
           </div>
         </div>
@@ -471,6 +477,7 @@ function WorkerEditor({
   crew: ReturnType<typeof dailyCrewTotals>;
   onAction: (url: string, body: object) => Promise<void>;
 }) {
+  const tr = useTranslation();
   const [workers, setWorkers] = useState(building.workers);
   const [saving, setSaving] = useState(false);
 
@@ -490,12 +497,12 @@ function WorkerEditor({
         materials > 0 && `+${materials.toFixed(1)} mats/day`,
         materialsUsed > 0 && `−${materialsUsed.toFixed(1)} mats/day`,
         wages > 0 && `-${wages.toFixed(1)} gold/day wages`,
-      ].filter(Boolean).join(", ")
+      ].filter(Boolean).map(tr).join(", ")
     : "No production";
 
   return (
     <div className="mt-3 border-t border-stone-800/60 pt-3">
-      <p className="mb-2 text-[10px] font-bold uppercase tracking-widest text-stone-500">Workers</p>
+      <p className="mb-2 text-[10px] font-bold uppercase tracking-widest text-stone-500">{tr("Workers")}</p>
       <div className="flex items-center gap-3">
         <div className="flex items-center gap-1.5">
           <button
@@ -514,7 +521,7 @@ function WorkerEditor({
             className="rounded border border-stone-700 px-1.5 py-0.5 text-xs text-stone-400 hover:text-stone-200 hover:border-stone-500 transition disabled:opacity-30"
           >+</button>
         </div>
-        <span className="text-xs text-stone-500">{saving ? "Saving…" : dailyProd}</span>
+        <span className="text-xs text-stone-500">{saving ? tr("Saving…") : tr(dailyProd)}</span>
       </div>
     </div>
   );
@@ -527,6 +534,7 @@ function ResourceEditor({
   building: BuildingWithNpcs;
   onAction: (url: string, body: object) => Promise<void>;
 }) {
+  const tr = useTranslation();
   const bp = BUILDING_BLUEPRINTS[building.id];
   const currentLevel = building.level as Level;
   const bpStats = bp?.[currentLevel];
@@ -573,33 +581,33 @@ function ResourceEditor({
         onClick={handleOpen}
         className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-widest text-stone-600 hover:text-stone-400 transition"
       >
-        <span>{open ? "▾" : "▸"}</span> Resource Production
+        <span>{open ? "▾" : "▸"}</span> {tr("Resource Production")}
       </button>
 
       {open && (
         <div className="mt-2 space-y-3">
           <div>
-            <p className="mb-1.5 text-[9px] font-bold uppercase tracking-widest text-stone-600">Flat rates (per day)</p>
-            <p className="mb-1.5 text-[10px] text-stone-500">Positive = produces, negative = consumes. Decimals allowed.</p>
+            <p className="mb-1.5 text-[9px] font-bold uppercase tracking-widest text-stone-600">{tr("Flat rates (per day)")}</p>
+            <p className="mb-1.5 text-[10px] text-stone-500">{tr("Positive = produces, negative = consumes. Decimals allowed.")}</p>
             <div className="flex gap-2 items-end flex-wrap">
-              <RealInput label="Gold/day" value={gold} onChange={setGold} />
-              <RealInput label="Mats/day" value={mats} onChange={setMats} />
-              <RealInput label="Food/day" value={food} onChange={setFood} />
+              <RealInput label={tr("Gold/day")} value={gold} onChange={setGold} />
+              <RealInput label={tr("Mats/day")} value={mats} onChange={setMats} />
+              <RealInput label={tr("Food/day")} value={food} onChange={setFood} />
             </div>
           </div>
 
           {hasWorkers && (
             <div>
-              <p className="mb-1.5 text-[9px] font-bold uppercase tracking-widest text-stone-600">Per-worker rates (per worker per day)</p>
+              <p className="mb-1.5 text-[9px] font-bold uppercase tracking-widest text-stone-600">{tr("Per-worker rates (per worker per day)")}</p>
               {bpStats && (
                 <p className="mb-1.5 text-[10px] text-stone-500">
-                  Blueprint defaults: wage {bpStats.wagePerWorker}, food {bpStats.foodPerWorker}, mats {bpStats.matsPerWorker}
+                  {tr("Blueprint defaults: wage")} {bpStats.wagePerWorker}{tr(", food")} {bpStats.foodPerWorker}{tr(", mats")} {bpStats.matsPerWorker}
                 </p>
               )}
               <div className="flex gap-2 items-end flex-wrap">
-                <RealInput label="Base wage (gold)" value={wage} onChange={setWage} />
-                <RealInput label="Food/worker" value={foodW} onChange={setFoodW} />
-                <RealInput label="Mats/worker" value={matsW} onChange={setMatsW} />
+                <RealInput label={tr("Base wage (gold)")} value={wage} onChange={setWage} />
+                <RealInput label={tr("Food/worker")} value={foodW} onChange={setFoodW} />
+                <RealInput label={tr("Mats/worker")} value={matsW} onChange={setMatsW} />
               </div>
             </div>
           )}
@@ -610,13 +618,13 @@ function ResourceEditor({
               disabled={saving}
               className="rounded bg-amber-700 px-3 py-1.5 text-xs font-semibold text-amber-100 hover:bg-amber-600 transition disabled:opacity-40"
             >
-              {saving ? "…" : "Save"}
+              {saving ? "…" : tr("Save")}
             </button>
             <button
               onClick={() => setOpen(false)}
               className="rounded border border-stone-700 px-3 py-1.5 text-xs text-stone-400 hover:text-stone-200 transition"
             >
-              Cancel
+              {tr("Cancel")}
             </button>
           </div>
         </div>
@@ -632,6 +640,7 @@ function DescriptionEditor({
   building: BuildingWithNpcs;
   onAction: (url: string, body: object) => Promise<void>;
 }) {
+  const tr = useTranslation();
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState(building.description ?? "");
   const [saving, setSaving] = useState(false);
@@ -653,7 +662,7 @@ function DescriptionEditor({
         onClick={() => { setOpen((o) => !o); if (!open) setValue(building.description ?? ""); }}
         className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-widest text-stone-600 hover:text-stone-400 transition"
       >
-        <span>{open ? "▾" : "▸"}</span> Description
+        <span>{open ? "▾" : "▸"}</span> {tr("Description")}
       </button>
 
       {open && (
@@ -662,7 +671,7 @@ function DescriptionEditor({
             value={value}
             onChange={(e) => setValue(e.target.value)}
             rows={3}
-            placeholder="Building description…"
+            placeholder={tr("Building description…")}
             className="w-full rounded border border-stone-700/60 bg-stone-800/60 px-2 py-1.5 text-xs text-stone-100 placeholder-stone-600 focus:outline-none focus:border-amber-600/60 resize-none"
           />
           <div className="flex gap-2">
@@ -671,13 +680,13 @@ function DescriptionEditor({
               disabled={saving}
               className="rounded bg-amber-700 px-3 py-1.5 text-xs font-semibold text-amber-100 hover:bg-amber-600 transition disabled:opacity-40"
             >
-              {saving ? "…" : "Save"}
+              {saving ? "…" : tr("Save")}
             </button>
             <button
               onClick={() => setOpen(false)}
               className="rounded border border-stone-700 px-3 py-1.5 text-xs text-stone-400 hover:text-stone-200 transition"
             >
-              Cancel
+              {tr("Cancel")}
             </button>
           </div>
         </div>
@@ -693,6 +702,7 @@ function MapPositionEditor({
   building: BuildingWithNpcs;
   onAction: (url: string, body: object) => Promise<void>;
 }) {
+  const tr = useTranslation();
   const [open, setOpen] = useState(false);
   const [x, setX] = useState(building.mapX);
   const [y, setY] = useState(building.mapY);
@@ -719,22 +729,22 @@ function MapPositionEditor({
         onClick={() => setOpen((o) => !o)}
         className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-widest text-stone-600 hover:text-stone-400 transition"
       >
-        <span>{open ? "▾" : "▸"}</span> Map Position
+        <span>{open ? "▾" : "▸"}</span> {tr("Map Position")}
       </button>
 
       {open && (
         <div className="mt-2 space-y-2">
           <div className="flex gap-2 items-end flex-wrap">
-            <NumInput label="X px" value={x} min={0} max={99999} onChange={setX} />
-            <NumInput label="Y px" value={y} min={0} max={99999} onChange={setY} />
-            <NumInput label="W px" value={w} min={1} max={9999} onChange={setW} />
-            <NumInput label="H px (0=sq)" value={h} min={0} max={9999} onChange={setH} />
+            <NumInput label={"X px"} value={x} min={0} max={99999} onChange={setX} />
+            <NumInput label={"Y px"} value={y} min={0} max={99999} onChange={setY} />
+            <NumInput label={tr("W px")} value={w} min={1} max={9999} onChange={setW} />
+            <NumInput label={tr("H px (0=sq)")} value={h} min={0} max={9999} onChange={setH} />
             <button
               onClick={save}
               disabled={saving}
               className="rounded bg-amber-700 px-3 py-1.5 text-xs font-semibold text-amber-100 hover:bg-amber-600 transition disabled:opacity-40"
             >
-              {saving ? "…" : "Save"}
+              {saving ? "…" : tr("Save")}
             </button>
           </div>
         </div>
@@ -756,9 +766,10 @@ function NumInput({
   max: number;
   onChange: (v: number) => void;
 }) {
+  const tr = useTranslation();
   return (
     <div className="flex flex-col gap-0.5">
-      <span className="text-[9px] font-bold uppercase tracking-widest text-stone-600">{label}</span>
+      <span className="text-[9px] font-bold uppercase tracking-widest text-stone-600">{tr(label)}</span>
       <input
         type="number"
         min={min}
@@ -780,9 +791,10 @@ function RealInput({
   value: number;
   onChange: (v: number) => void;
 }) {
+  const tr = useTranslation();
   return (
     <div className="flex flex-col gap-0.5">
-      <span className="text-[9px] font-bold uppercase tracking-widest text-stone-600">{label}</span>
+      <span className="text-[9px] font-bold uppercase tracking-widest text-stone-600">{tr(label)}</span>
       <input
         type="number"
         step="0.5"
@@ -812,6 +824,7 @@ function LevelActions({
   downWarning?: string;
   onAction: BuildingManagerProps["onAction"];
 }) {
+  const tr = useTranslation();
   const dialog = useRef<HTMLDialogElement>(null);
   const next = NEXT_LEVEL[level];
   const prev = PREV_LEVEL[level];
@@ -829,46 +842,46 @@ function LevelActions({
         <button type="button" disabled={!canStart || cantAfford}
           className="flex w-full flex-wrap items-center justify-center gap-x-2 rounded-lg bg-amber-700 px-2 py-2 font-semibold text-amber-50 hover:bg-amber-600 disabled:cursor-not-allowed disabled:bg-stone-800 disabled:text-stone-400"
           onClick={() => {
-            if (!upWarning || confirm(`${upWarning}\n\nStart construction anyway?`)) act("upgrade");
+            if (!upWarning || confirm(tr(upWarning) + "\n\n" + tr("Start construction anyway?"))) act("upgrade");
           }}>
-          <span>Start upgrade{stepName && ` · ${stepName}`}</span>
-          <span className="font-normal tabular-nums">{cost.gold}g · {cost.materials}m · {days}d</span>
+          <span>{tr("Start upgrade")}{stepName && ` · ${tr(stepName)}`}</span>
+          <span className="font-normal tabular-nums">{cost.gold}{tr("g ·")} {cost.materials}{tr("m ·")} {days}{tr("d")}</span>
         </button>
       )}
       <div className="flex gap-2">
         {next && <button type="button" className={button + " border-amber-700/60 text-amber-300 hover:bg-amber-900/30"}
           onClick={() => dialog.current?.showModal()}>
-          {started ? "Finish now" : "Instant upgrade"}
+          {started ? tr("Finish now") : tr("Instant upgrade")}
         </button>}
         {started ? (
           <button type="button" className={danger} onClick={() => {
-            if (confirm(`Cancel construction of ${name}? Spent resources will be lost.`)) act("cancel_upgrade");
-          }}>Cancel construction</button>
+            if (confirm(tr.format("Cancel construction of {0}? Spent resources will be lost.", name))) act("cancel_upgrade");
+          }}>{tr("Cancel construction")}</button>
         ) : prev && (
           <button type="button" className={danger} disabled={downgradeBlocked} onClick={() => {
-            if (confirm([`Downgrade ${name} to ${LEVEL_LABEL[prev]}?`, downWarning].filter(Boolean).join("\n\n"))) act("downgrade");
-          }}>Downgrade</button>
+            if (confirm([tr.format("Downgrade {0} to {1}?", tr(name), tr(LEVEL_LABEL[prev])), tr(downWarning)].filter(Boolean).join("\n\n"))) act("downgrade");
+          }}>{tr("Downgrade")}</button>
         )}
       </div>
       {next && (
-        <dialog ref={dialog} aria-label="Instant upgrade"
+        <dialog ref={dialog} aria-label={tr("Instant upgrade")}
           className="m-auto w-96 max-w-[calc(100vw-2rem)] space-y-4 rounded-xl border border-stone-700 bg-stone-900 p-5 text-sm text-stone-200 shadow-xl backdrop:bg-black/70">
-          <h3 className="text-base font-semibold">{name} → {LEVEL_LABEL[next]}</h3>
+          <h3 className="text-base font-semibold">{tr(name)} → {tr(LEVEL_LABEL[next])}</h3>
           <p className="text-stone-300">{started
-            ? "Finish construction now? The city has already paid for this project."
-            : "Upgrade immediately, bypassing Guild and quest requirements. Should the city pay for this upgrade?"}</p>
-          {upWarning && <p className="rounded-lg border border-amber-800/60 bg-amber-950/40 p-3 text-xs text-amber-200">{upWarning}</p>}
+            ? tr("Finish construction now? The city has already paid for this project.")
+            : tr("Upgrade immediately, bypassing Guild and quest requirements. Should the city pay for this upgrade?")}</p>
+          {upWarning && <p className="rounded-lg border border-amber-800/60 bg-amber-950/40 p-3 text-xs text-amber-200">{tr(upWarning)}</p>}
           {!started && cost && (
-            <p className="font-medium">{cost.gold} gold · {cost.materials} materials
-              {cantAfford && <span className="block text-xs text-red-300">Insufficient resources</span>}
+            <p className="font-medium">{cost.gold} {tr("gold ·")} {cost.materials} {tr("materials")}
+              {cantAfford && <span className="block text-xs text-red-300">{tr("Insufficient resources")}</span>}
             </p>
           )}
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" className="px-2 py-2 text-xs text-stone-300 hover:text-white" onClick={() => dialog.current?.close()}>Cancel</button>
-            {!started && <button type="button" className={button + " border-stone-600 hover:bg-stone-800"} onClick={() => upgrade("skip")}>Skip costs</button>}
+            <button type="button" className="px-2 py-2 text-xs text-stone-300 hover:text-white" onClick={() => dialog.current?.close()}>{tr("Cancel")}</button>
+            {!started && <button type="button" className={button + " border-stone-600 hover:bg-stone-800"} onClick={() => upgrade("skip")}>{tr("Skip costs")}</button>}
             <button type="button" className={button + " border-amber-700 bg-amber-700 text-white hover:bg-amber-600"}
               disabled={!started && (cantAfford || !cost)} onClick={() => upgrade(started ? "paid" : "pay")}>
-              {started ? "Finish now" : "Pay costs"}
+              {started ? tr("Finish now") : tr("Pay costs")}
             </button>
           </div>
         </dialog>

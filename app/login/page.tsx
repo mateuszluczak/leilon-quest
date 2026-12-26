@@ -1,5 +1,8 @@
 "use client";
 
+import { useTranslation } from "@/lib/i18n";
+import { LanguagePicker } from "@/lib/i18n";
+
 import { useRef, useState } from "react";
 import { coverCityEntrance } from "@/components/auth/cityEntrance";
 import PasswordInput from "@/components/auth/PasswordInput";
@@ -10,6 +13,7 @@ const INK_MUTED = "#6b5035";
 const GOLD      = "#8b6a20";
 
 export default function PlayerLoginPage() {
+  const tr = useTranslation();
   const [password, setPassword] = useState("");
   const [error, setError]       = useState("");
   const [loading, setLoading]   = useState(false);
@@ -88,7 +92,7 @@ export default function PlayerLoginPage() {
             lineHeight: 1.1,
             margin: "0 0 6px",
           }}>
-            City of Leilon
+            {tr("City of Leilon")}
           </h1>
 
           <p style={{
@@ -99,7 +103,7 @@ export default function PlayerLoginPage() {
             letterSpacing: "0.14em",
             margin: "0 0 12px",
           }}>
-            Adventurers&apos; Register
+            {tr("Adventurers' Register")}
           </p>
 
           <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
@@ -118,16 +122,16 @@ export default function PlayerLoginPage() {
           textAlign: "center",
           margin: "0 0 20px",
         }}>
-          Entry is restricted to those bearing the city seal.
-          <br />Present your passphrase to proceed.
+          {tr("Entry is restricted to those bearing the city seal.")}
+          <br />{tr("Present your passphrase to proceed.")}
         </p>
 
         {/* Form */}
         <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
           <PasswordInput
-            aria-label="Passphrase"
+            aria-label={tr("Passphrase")}
             theme="parchment"
-            placeholder="Passphrase"
+            placeholder={tr("Passphrase")}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             autoFocus
@@ -155,7 +159,7 @@ export default function PlayerLoginPage() {
               margin: 0,
               textAlign: "center",
             }}>
-              {error}
+              {tr(error)}
             </p>
           )}
 
@@ -185,9 +189,10 @@ export default function PlayerLoginPage() {
               if (!loading && password) e.currentTarget.style.background = "rgba(139,106,32,0.20)";
             }}
           >
-            {loading ? "Verifying…" : "Enter the City"}
+            {loading ? tr("Verifying…") : tr("Enter the City")}
           </button>
         </form>
+        <div className="mt-4 text-sm"><LanguagePicker /></div>
 
         {/* Bottom ornament */}
         <div style={{ display: "flex", alignItems: "center", gap: "8px", marginTop: "20px" }}>

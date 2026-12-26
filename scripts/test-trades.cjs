@@ -134,6 +134,34 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
       {fishing_days:27,guard_idle_days:3,farming_days:0,crafting_days:0,farming_idle_days:0,crafting_idle_days:0});
     legacy.close();
   });
+  const {pl, en} = require('../lib/translate.ts').translate;
+  test('Polish labels distinguish groups, individuals, counts and proper names', () => {
+    assert.equal(pl('Healthy'), 'Zdrowi');
+    assert.equal(pl.individual('Healthy', 'female'), 'Zdrowa');
+    assert.equal(pl.individual('Exhausted', 'male'), 'Wyczerpany');
+    assert.equal(pl.individual('Rodric Amber', 'male'), 'Rodric Amber');
+    assert.equal(pl.noun(6, 'builder'), 'budowniczych');
+    assert.equal(pl.age(22), '22 lata');
+    assert.equal(pl.age(12), '12 lat');
+    assert.equal(pl.race('half-elf'), 'Półelf');
+    assert.equal(pl('Temple'), 'Świątynia Lathandera');
+    assert.equal(pl('Tower of Talivar'), 'Wieża Talivara');
+    assert.equal(pl('+15.8 food/day'), '+15.8 żywności/dzień');
+    assert.equal(pl.record('dm_note','At Market'), 'At Market');
+    assert.equal(en.noun(6, 'builder'), 'builders');
+  });
+  reset();
+  for (const change of [{description:'A smith.'}, {descriptionPl:'Kowal.'}]) {
+    await expectStatus(await citizenRoute.PATCH(request('/api/admin/citizens/4', {
+      action:'edit', ...change
+    }), {params:Promise.resolve({id:'4'})}), 200);
+  }
+  test('Saving a Polish description preserves the English version', () => {
+    const citizen = snapshot().citizens.find(c => c.id === 4);
+    assert.equal(pl.description(citizen), 'Kowal.');
+    assert.equal(en.description(citizen), 'A smith.');
+    assert.equal(pl.description({description:'Original'}), 'Original');
+  });
   // The admin race selector and PATCH endpoint must support the same choices.
   reset();
   const editRace = race => citizenRoute.PATCH(request('/api/admin/citizens/1', {
@@ -380,16 +408,32 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
   await expectStatus(await familyRoute.PATCH(request('/api/admin/citizens/2/relationships',{family:{spouseId:null,parentIds:[],childIds:[]},revision:''}),{params:Promise.resolve({id:'2'})}),401);
   const records=await(await recordsRoute.GET()).json();assert(!records.records.some(r=>r.type==='relationships'));checks++;
   const React=require('react');const {renderToStaticMarkup}=require('react-dom/server');
-  test('only the selected building or POI has a gold ring', () => {
+  test('buildings and landmarks share the classic ring and immersive arrow', () => {
     const CityMap = require('../components/map/CityMap.tsx').default;
     const building = snapshot().buildings[0];
-    const render = (selectedBuildingId, selectedPoiId) => renderToStaticMarkup(React.createElement(CityMap, {
-      buildings: [building], selectedBuildingId, selectedPoiId, palisadeLevel: 0, palisadeMapX: 0, palisadeMapY: 0,
+    const render = (selectedBuildingId, selectedPoiId, immersive = false) => renderToStaticMarkup(React.createElement(CityMap, {
+      buildings: [building], selectedBuildingId, selectedPoiId, immersive, palisadeLevel: 0, palisadeMapX: 0, palisadeMapY: 0,
     }));
     const rings = html => (html.match(/box-shadow:0 0 0 2px #d4b460/g) ?? []).length;
     assert.equal(rings(render(null, null)), 0);
     assert.equal(rings(render(building.id, null)), 1);
     assert.equal(rings(render(null, 'idol_island')), 1);
+    for (const html of [render(building.id, null, true), render(null, 'idol_island', true)]) {
+      assert.equal(rings(html), 0);
+      assert.equal((html.match(/lucide-chevron-down/g) ?? []).length, 1);
+    }
+  });
+  test('construction dust follows daylight at building sites and the palisade', () => {
+    const CityMap = require('../components/map/CityMap.tsx').default;
+    const building = { ...snapshot().buildings[0], upgradeEndDate: '1491-05-01' };
+    const dustCount = nightMode => {
+      const html = renderToStaticMarkup(React.createElement(CityMap, {
+        buildings: [building], nightMode, palisadeBuilding: true, palisadeLevel: 0, palisadeMapX: 0, palisadeMapY: 0,
+      }));
+      return (html.match(/class="work-dust /g) ?? []).length;
+    };
+    assert.equal(dustCount(false), 2);
+    assert.equal(dustCount(true), 0);
   });
   test('Idol Island is a map landmark with a description only', () => {
     const { POINTS_OF_INTEREST } = require('../lib/points-of-interest.ts');
@@ -1468,3 +1512,70 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
   console.log(`Passed ${checks} trait, trade, skill decay, guard duty, family, admin permission, profile, economy, resource history and MCP checks.`);
   sql.close();
 })().catch(error=>{console.error(error);process.exitCode=1;});
+
+// Sound sources follow production state and camera focus.
+{
+  const {citySources, spatialMix, bayMix, musicUrl} = require('../lib/city-audio');
+  const sites = ['tavern','market','lumberyard','builders_guild','fishery','residential','pinchwit_farm','settlers_camp','temple']
+    .map(id=>({id,level:'level_1',workers:2,notableWorkers:0,mapX:100,mapY:100,spriteSize:200}));
+  const sounds = (night,hidden=[]) => citySources(sites,hidden,night).map(s=>s.sound).sort();
+  assert.deepEqual(sounds(false),['camp','fountain','goats','homes','tavern','temple']);
+  assert.deepEqual(sounds(true),['camp','fountain','revelry','temple']);
+  sites[0].workers=0;
+  sites[1].upgradeEndDate='tomorrow';
+  assert.deepEqual(sounds(true,['temple']),['camp']);
+  assert.ok(sounds(false).includes('builders'));
+  sites[3].workers=0;
+  assert.ok(!sounds(false).includes('builders'));
+  const focus={x:500,y:300,volume:.5};
+  const far={x:0,y:0,width:1000,height:600,scale:1,fit:1};
+  const near={...far,x:-1500,y:-900,scale:4};
+  assert.ok(spatialMix(near,focus).gain>spatialMix(far,focus).gain);
+  assert.equal(spatialMix(far,{...focus,x:850}).gain,0);
+  assert.ok(spatialMix(far,{...focus,x:850},1.55).gain>0);
+  assert.ok(spatialMix(near,{...focus,x:450},.73).gain < spatialMix(near,{...focus,x:450}).gain);
+  assert.ok(spatialMix(near,{...focus,x:450}).pan<0);
+  assert.ok(bayMix(near,[focus]).gain > bayMix(far,[focus]).gain);
+  assert.equal(bayMix(near,[{x:100,y:100}]).gain,0);
+  assert.equal(bayMix(near,[focus,focus]).gain,bayMix(near,[focus]).gain);
+  assert.equal(musicUrl("automatic"),"/audio/theme.mp3");
+  assert.equal(musicUrl("custom.mp3"),"/api/music/custom.mp3");
+  console.log("City audio checks passed");
+}
+
+{
+  const {drawLine} = require('../lib/city-audio');
+  const {walkerCandidates, daytimeWalkers} = require('../lib/walkers');
+  for (const lines of [['only'], ['one', 'two'], ['a','b','c','d','e']]) {
+    let history = [];
+    for (let cycle = 0; cycle < 10; cycle++) {
+      const previous = history.at(-1);
+      for (let i=0; i<lines.length; i++) {
+        const next = drawLine(lines, history);
+        if (!i && lines.length > 1) assert.notEqual(next.line, previous);
+        history = next.history;
+      }
+      assert.deepEqual([...history].sort(), lines);
+    }
+  }
+  assert.equal(drawLine(['a','b','c'], ['a','b','deleted']).line, 'c');
+  const base = {role:'citizen',firstName:'Ann',lastName:'Grey',status:'healthy',age:26,race:'human',gender:'female'};
+  const residents = [{}, {firstName:'Kid',age:8}, {firstName:'Old',age:90}, {gender:'male'},
+    {firstName:'Guard',buildingId:'barracks'}, {away:1}, {draft:1}, {concealed:1}, {status:'dead'},
+    {buildingId:'fishery'}, {buildingId:'market'}, {role:'notable',walkingSprite:'galio'}].map(c=>({...base,...c}));
+  const candidates = walkerCandidates(residents,['fishery'],['market']);
+  assert.deepEqual(candidates.adult.map(c=>c.name),['Ann Grey']);
+  assert.deepEqual(candidates.child.map(c=>c.name),['Kid Grey']);
+  assert.deepEqual(candidates.elder.map(c=>c.name),['Old Grey']);
+  assert.deepEqual(candidates.barracks.map(c=>c.name),['Guard Grey']);
+  assert.ok(!candidates.market && !candidates.fishery);
+  assert.equal(daytimeWalkers(residents,[],[]).walkerProfiles.galio.name,'Ann Grey');
+  const owner = {...base, role:'notable', firstName:'Ailon', lastName:'Malwyn', walkingSprite:'ailon', buildingId:'tavern'};
+  assert.deepEqual(daytimeWalkers([owner],[],[]).walkers,['ailon']);
+  for (const change of [{away:1}, {buildingId:null}, {buildingId:'market'}, {status:'dead'}]) {
+    assert.deepEqual(daytimeWalkers([{...owner,...change}],[],[]).walkers,[]);
+  }
+  assert.deepEqual(daytimeWalkers([owner],[],['tavern']).walkers,[]);
+  assert.deepEqual(daytimeWalkers(residents.map(c=>({...c,away:1})),[],[]).walkerLines,{});
+  console.log("Walker voice and tooltip checks passed");
+}

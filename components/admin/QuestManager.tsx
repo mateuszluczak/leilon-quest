@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslation } from "@/lib/i18n";
 import { useCallback, useEffect, useState } from "react";
 import type { Quest } from "@/lib/schema";
 import { formatHarptosDate } from "@/lib/harptos";
@@ -24,6 +25,7 @@ interface QuestManagerProps {
 }
 
 export default function QuestManager({ cityDate }: QuestManagerProps) {
+  const tr = useTranslation();
   const [quests, setQuests] = useState<Quest[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -42,17 +44,18 @@ export default function QuestManager({ cityDate }: QuestManagerProps) {
   const [editDate, setEditDate] = useState("");
   const [editExpiry, setEditExpiry] = useState("");
 
-  const fetchQuests = useCallback(async () => {
-    setLoading(true);
-    const res = await fetch("/api/quests");
-    if (res.ok) {
-      const data = await res.json();
-      setQuests(data.quests);
-    }
-    setLoading(false);
-  }, []);
+  const fetchQuests = useCallback((signal?: AbortSignal) =>
+    fetch("/api/quests", { signal })
+      .then(res => res.ok ? res.json() : null)
+      .then(data => { if (data && !signal?.aborted) setQuests(data.quests); })
+      .catch(error => { if (!signal?.aborted) console.error(error); })
+      .finally(() => { if (!signal?.aborted) setLoading(false); }), []);
 
-  useEffect(() => { fetchQuests(); }, [fetchQuests]);
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetchQuests(controller.signal);
+    return () => controller.abort();
+  }, [fetchQuests]);
 
   async function addQuest(e: React.FormEvent) {
     e.preventDefault();
@@ -121,7 +124,7 @@ export default function QuestManager({ cityDate }: QuestManagerProps) {
   }
 
   async function deleteQuest(id: number, title: string) {
-    if (!confirm(`Delete quest "${title}"?`)) return;
+    if (!confirm(tr.format("Delete quest \"{0}\"?", title))) return;
     await fetch(`/api/admin/quests/${id}`, { method: "DELETE" });
     await fetchQuests();
   }
@@ -130,18 +133,18 @@ export default function QuestManager({ cityDate }: QuestManagerProps) {
     <div className="space-y-6">
       {/* Add quest form */}
       <div className="rounded-xl border border-stone-700/50 bg-stone-900/50 p-4">
-        <h3 className="mb-3 text-xs font-bold uppercase tracking-widest text-stone-500">New Quest</h3>
+        <h3 className="mb-3 text-xs font-bold uppercase tracking-widest text-stone-500">{tr("New Quest")}</h3>
         <form onSubmit={addQuest} className="space-y-3">
           <input
             type="text"
-            placeholder="Quest title"
+            placeholder={tr("Quest title")}
             value={newTitle}
             onChange={(e) => setNewTitle(e.target.value)}
             required
             className={`w-full ${field}`}
           />
           <textarea
-            placeholder="Description (optional)"
+            placeholder={tr("Description (optional)")}
             value={newDescription}
             onChange={(e) => setNewDescription(e.target.value)}
             rows={2}
@@ -149,17 +152,17 @@ export default function QuestManager({ cityDate }: QuestManagerProps) {
           />
           <div className="flex flex-wrap gap-3">
             <div className="flex flex-col gap-1 flex-1 min-w-[250px]">
-              <label className="text-[10px] font-semibold uppercase tracking-widest text-stone-500">Date posted</label>
+              <label className="text-[10px] font-semibold uppercase tracking-widest text-stone-500">{tr("Date posted")}</label>
               <HarptosDatePicker value={newDate} onChange={setNewDate} />
             </div>
             <div className="flex flex-col gap-1">
-              <label className="text-[10px] font-semibold uppercase tracking-widest text-stone-500">Expires after (days)</label>
+              <label className="text-[10px] font-semibold uppercase tracking-widest text-stone-500">{tr("Expires after (days)")}</label>
               <input
                 type="number"
                 min={1}
                 value={newExpiry}
                 onChange={(e) => setNewExpiry(e.target.value)}
-                placeholder="None"
+                placeholder={tr("None")}
                 className={`${field} w-28`}
               />
             </div>
@@ -170,7 +173,7 @@ export default function QuestManager({ cityDate }: QuestManagerProps) {
               disabled={adding || !newTitle.trim()}
               className="rounded-lg bg-amber-700 px-4 py-2 text-sm font-semibold text-amber-100 transition hover:bg-amber-600 disabled:opacity-40"
             >
-              {adding ? "Adding…" : newDraft ? "Save Draft" : "Add Quest"}
+              {adding ? tr("Adding…") : newDraft ? tr("Save Draft") : tr("Add Quest")}
             </button>
             <label className="flex items-center gap-1.5 cursor-pointer text-xs text-stone-400 hover:text-stone-200 select-none">
               <input
@@ -179,7 +182,7 @@ export default function QuestManager({ cityDate }: QuestManagerProps) {
                 onChange={(e) => setNewDraft(e.target.checked)}
                 className="accent-amber-600"
               />
-              Save as draft
+              {tr("Save as draft")}
             </label>
           </div>
         </form>
@@ -187,9 +190,9 @@ export default function QuestManager({ cityDate }: QuestManagerProps) {
 
       {/* Quest list */}
       {loading ? (
-        <p className="text-sm text-stone-500 italic">Loading…</p>
+        <p className="text-sm text-stone-500 italic">{tr("Loading…")}</p>
       ) : quests.length === 0 ? (
-        <p className="text-sm text-stone-500 italic">No quests yet.</p>
+        <p className="text-sm text-stone-500 italic">{tr("No quests yet.")}</p>
       ) : (
         <div className="space-y-3">
           {quests.map((q) => (
@@ -213,17 +216,17 @@ export default function QuestManager({ cityDate }: QuestManagerProps) {
                   />
                   <div className="flex flex-wrap gap-3">
                     <div className="flex flex-col gap-1 flex-1 min-w-[250px]">
-                      <label className="text-[10px] font-semibold uppercase tracking-widest text-stone-500">Date posted</label>
+                      <label className="text-[10px] font-semibold uppercase tracking-widest text-stone-500">{tr("Date posted")}</label>
                       <HarptosDatePicker value={editDate} onChange={setEditDate} />
                     </div>
                     <div className="flex flex-col gap-1">
-                      <label className="text-[10px] font-semibold uppercase tracking-widest text-stone-500">Expires after (days)</label>
+                      <label className="text-[10px] font-semibold uppercase tracking-widest text-stone-500">{tr("Expires after (days)")}</label>
                       <input
                         type="number"
                         min={1}
                         value={editExpiry}
                         onChange={(e) => setEditExpiry(e.target.value)}
-                        placeholder="None"
+                        placeholder={tr("None")}
                         className={`${field} w-28`}
                       />
                     </div>
@@ -234,13 +237,13 @@ export default function QuestManager({ cityDate }: QuestManagerProps) {
                       disabled={!editTitle.trim()}
                       className="rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-semibold text-amber-100 transition hover:bg-amber-600 disabled:opacity-40"
                     >
-                      Save
+                      {tr("Save")}
                     </button>
                     <button
                       onClick={() => setEditId(null)}
                       className="rounded-lg border border-stone-700 px-3 py-1.5 text-xs text-stone-400 transition hover:border-stone-500 hover:text-stone-200"
                     >
-                      Cancel
+                      {tr("Cancel")}
                     </button>
                   </div>
                 </div>
@@ -249,27 +252,27 @@ export default function QuestManager({ cityDate }: QuestManagerProps) {
                   <div className="mb-2 flex items-start justify-between gap-2">
                     <div className="flex-1">
                       <div className="flex items-center gap-2">
-                        <span className="font-bold text-stone-200">{q.title}</span>
+                        <span className="font-bold text-stone-200">{tr.quest(q.title)}</span>
                         <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${STATUS_STYLE[q.status]}`}>
-                          {STATUS_LABEL[q.status]}
+                          {tr(STATUS_LABEL[q.status])}
                         </span>
                         {q.draft === 1 && (
                           <span
                             className="rounded border border-dashed border-stone-500 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-stone-400"
-                            title="Hidden from players until published"
+                            title={tr("Hidden from players until published")}
                           >
-                            Draft
+                            {tr("Draft")}
                           </span>
                         )}
                       </div>
                       {q.description && (
-                        <p className="mt-1 text-xs text-stone-400">{q.description}</p>
+                        <p className="mt-1 text-xs text-stone-400">{tr.quest(q.description)}</p>
                       )}
                       <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5">
-                        <span className="text-[10px] text-stone-600">Posted {formatHarptosDate(q.dateAdded)}</span>
+                        <span className="text-[10px] text-stone-600">{tr("Posted")} {formatHarptosDate(q.dateAdded)}</span>
                         {q.expiresAfterDays != null && (
                           <span className="text-[10px] text-amber-700/70">
-                            Expires after {q.expiresAfterDays} day{q.expiresAfterDays !== 1 ? "s" : ""}
+                            {tr("Expires after")} {q.expiresAfterDays} {tr.noun(q.expiresAfterDays, "day")}
                           </span>
                         )}
                       </div>
@@ -278,14 +281,14 @@ export default function QuestManager({ cityDate }: QuestManagerProps) {
                       <button
                         onClick={() => startEdit(q)}
                         className="rounded p-1 text-stone-600 hover:text-amber-400 transition text-xs"
-                        title="Edit quest"
+                        title={tr("Edit quest")}
                       >
                         ✎
                       </button>
                       <button
                         onClick={() => deleteQuest(q.id, q.title)}
                         className="rounded p-1 text-stone-600 hover:text-red-400 transition"
-                        title="Delete quest"
+                        title={tr("Delete quest")}
                       >
                         ✕
                       </button>
@@ -295,16 +298,16 @@ export default function QuestManager({ cityDate }: QuestManagerProps) {
                   {/* Status buttons */}
                   <div className="flex flex-wrap gap-2">
                     {q.status !== "active" && (
-                      <StatusBtn label="Mark Active" onClick={() => updateStatus(q.id, "active")} />
+                      <StatusBtn label={tr("Mark Active")} onClick={() => updateStatus(q.id, "active")} />
                     )}
                     {q.status !== "completed" && (
-                      <StatusBtn label="Complete" onClick={() => updateStatus(q.id, "completed")} green />
+                      <StatusBtn label={tr("Complete")} onClick={() => updateStatus(q.id, "completed")} green />
                     )}
                     {q.status !== "failed" && (
-                      <StatusBtn label="Fail" onClick={() => updateStatus(q.id, "failed")} danger />
+                      <StatusBtn label={tr("Fail")} onClick={() => updateStatus(q.id, "failed")} danger />
                     )}
                     <StatusBtn
-                      label={q.draft ? "Publish" : "Move to Drafts"}
+                      label={q.draft ? tr("Publish") : tr("Move to Drafts")}
                       onClick={() => setQuestDraft(q.id, !q.draft)}
                       green={!!q.draft}
                     />
@@ -330,6 +333,7 @@ function StatusBtn({
   green?: boolean;
   danger?: boolean;
 }) {
+  const tr = useTranslation();
   const style = danger
     ? "border-red-900/50 text-red-400 hover:border-red-700"
     : green
@@ -341,7 +345,7 @@ function StatusBtn({
       onClick={onClick}
       className={`rounded-lg border px-3 py-1 text-xs font-semibold transition ${style}`}
     >
-      {label}
+      {tr(label)}
     </button>
   );
 }

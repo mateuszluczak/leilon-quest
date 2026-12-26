@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslation } from "@/lib/i18n";
 import { displayRecord } from "@/lib/resource-display";
 
 import { useCallback, useEffect, useState } from "react";
@@ -52,6 +53,7 @@ interface TownRecordsProps {
 }
 
 export default function TownRecords({ cityDate }: TownRecordsProps) {
+  const tr = useTranslation();
   const [records, setRecords] = useState<TownRecord[]>([]);
   const [filter, setFilter] = useState<string>("all");
   const [loading, setLoading] = useState(true);
@@ -131,7 +133,7 @@ export default function TownRecords({ cityDate }: TownRecordsProps) {
   }
 
   async function deleteRecord(id: number) {
-    if (!confirm("Delete this record?")) return;
+    if (!confirm(tr("Delete this record?"))) return;
     await fetch(`/api/admin/records/${id}`, { method: "DELETE" });
     await fetchRecords();
   }
@@ -180,7 +182,7 @@ export default function TownRecords({ cityDate }: TownRecordsProps) {
                 : "border border-stone-700 text-stone-400 hover:border-stone-500 hover:text-stone-200"
             }`}
           >
-            {t === "all" ? "All" : TYPE_LABEL[t] ?? t}
+            {t === "all" ? tr("All") : tr(TYPE_LABEL[t] ?? t)}
           </button>
         ))}
         <div className="ml-auto flex gap-2">
@@ -188,13 +190,13 @@ export default function TownRecords({ cityDate }: TownRecordsProps) {
             onClick={() => setCreateOpen((o) => !o)}
             className="rounded-full border border-amber-700/50 px-3 py-1 text-xs font-semibold text-amber-400 hover:bg-amber-900/30 transition"
           >
-            {createOpen ? "− Cancel" : "+ Add Note"}
+            {createOpen ? tr("− Cancel") : tr("+ Add Note")}
           </button>
           <button
             onClick={fetchRecords}
             className="rounded-full border border-stone-700 px-3 py-1 text-xs text-stone-400 hover:border-stone-500 hover:text-stone-200 transition"
           >
-            Refresh
+            {tr("Refresh")}
           </button>
         </div>
       </div>
@@ -202,28 +204,28 @@ export default function TownRecords({ cityDate }: TownRecordsProps) {
       {/* Create form */}
       {createOpen && (
         <form onSubmit={createRecord} className="rounded-xl border border-stone-700/50 bg-stone-900/40 p-4 space-y-3">
-          <p className="text-xs font-bold uppercase tracking-widest text-stone-500">New Record</p>
+          <p className="text-xs font-bold uppercase tracking-widest text-stone-500">{tr("New Record")}</p>
           <div className="flex flex-wrap gap-3">
             <div className="flex flex-col gap-1">
-              <label className="text-[10px] font-semibold uppercase tracking-widest text-stone-500">Category</label>
+              <label className="text-[10px] font-semibold uppercase tracking-widest text-stone-500">{tr("Category")}</label>
               <select
                 value={newType}
                 onChange={(e) => setNewType(e.target.value)}
                 className={inputCls}
               >
                 {MANUAL_TYPES.map((t) => (
-                  <option key={t} value={t}>{TYPE_LABEL[t] ?? t}</option>
+                  <option key={t} value={t}>{tr(TYPE_LABEL[t] ?? t)}</option>
                 ))}
               </select>
             </div>
             <div className="flex flex-col gap-1">
-              <label className="text-[10px] font-semibold uppercase tracking-widest text-stone-500">Date</label>
+              <label className="text-[10px] font-semibold uppercase tracking-widest text-stone-500">{tr("Date")}</label>
               <HarptosDatePicker value={newDate} onChange={setNewDate} />
             </div>
           </div>
           <textarea
             required
-            placeholder="Record description…"
+            placeholder={tr("Record description…")}
             value={newDesc}
             onChange={(e) => setNewDesc(e.target.value)}
             rows={2}
@@ -234,15 +236,15 @@ export default function TownRecords({ cityDate }: TownRecordsProps) {
             disabled={creating || !newDate || !newDesc.trim()}
             className="rounded-lg bg-amber-700 px-4 py-2 text-xs font-semibold text-amber-100 transition hover:bg-amber-600 disabled:opacity-40"
           >
-            {creating ? "Adding…" : "Add Record"}
+            {creating ? tr("Adding…") : tr("Add Record")}
           </button>
         </form>
       )}
 
       {loading ? (
-        <p className="text-sm text-stone-500 italic">Loading records…</p>
+        <p className="text-sm text-stone-500 italic">{tr("Loading records…")}</p>
       ) : visible.length === 0 ? (
-        <p className="text-sm text-stone-500 italic">No records yet.</p>
+        <p className="text-sm text-stone-500 italic">{tr("No records yet.")}</p>
       ) : (
         <div className="space-y-4 max-h-[60vh] overflow-y-auto pr-1">
           {groups.map(({ date, records: dayRecords }) => {
@@ -273,7 +275,7 @@ export default function TownRecords({ cityDate }: TownRecordsProps) {
                       <span
                         className={`mt-0.5 h-fit shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${TYPE_STYLES[record.type] ?? "bg-stone-800 text-stone-400"}`}
                       >
-                        {TYPE_LABEL[record.type] ?? record.type}
+                        {tr(TYPE_LABEL[record.type] ?? record.type)}
                       </span>
 
                       {/* Content */}
@@ -281,19 +283,19 @@ export default function TownRecords({ cityDate }: TownRecordsProps) {
                         <div className="flex-1 space-y-2">
                           <div className="flex flex-wrap gap-3">
                             <div className="flex flex-col gap-1">
-                              <label className="text-[10px] font-semibold uppercase tracking-widest text-stone-500">Category</label>
+                              <label className="text-[10px] font-semibold uppercase tracking-widest text-stone-500">{tr("Category")}</label>
                               <select
                                 value={editType}
                                 onChange={(e) => setEditType(e.target.value)}
                                 className="rounded border border-stone-700/60 bg-stone-800/60 px-2 py-1 text-xs text-stone-100 focus:outline-none focus:border-amber-600/60"
                               >
                                 {MANUAL_TYPES.map((t) => (
-                                  <option key={t} value={t}>{TYPE_LABEL[t] ?? t}</option>
+                                  <option key={t} value={t}>{tr(TYPE_LABEL[t] ?? t)}</option>
                                 ))}
                               </select>
                             </div>
                             <div className="flex flex-col gap-1">
-                              <label className="text-[10px] font-semibold uppercase tracking-widest text-stone-500">Date</label>
+                              <label className="text-[10px] font-semibold uppercase tracking-widest text-stone-500">{tr("Date")}</label>
                               <HarptosDatePicker value={editDate} onChange={setEditDate} />
                             </div>
                           </div>
@@ -309,19 +311,19 @@ export default function TownRecords({ cityDate }: TownRecordsProps) {
                               disabled={saving || !editDesc.trim()}
                               className="rounded bg-amber-700 px-2 py-1 text-xs font-semibold text-amber-100 hover:bg-amber-600 transition disabled:opacity-40"
                             >
-                              {saving ? "…" : "Save"}
+                              {saving ? "…" : tr("Save")}
                             </button>
                             <button
                               onClick={() => setEditId(null)}
                               className="rounded border border-stone-700 px-2 py-1 text-xs text-stone-400 hover:text-stone-200 transition"
                             >
-                              Cancel
+                              {tr("Cancel")}
                             </button>
                           </div>
                         </div>
                       ) : (
                         <div className="min-w-0 flex-1">
-                          <p className="text-sm leading-snug text-stone-300">{displayRecord(record)}</p>
+                          <p className="text-sm leading-snug text-stone-300">{tr.record(record.type, displayRecord(record))}</p>
                           <div className="mt-1 flex gap-3 text-xs text-stone-600">
                             <span>{new Date(record.realTs).toLocaleString()}</span>
                           </div>
@@ -334,14 +336,14 @@ export default function TownRecords({ cityDate }: TownRecordsProps) {
                           <button
                             onClick={() => startEdit(record)}
                             className="rounded p-1 text-stone-600 hover:text-amber-400 transition text-xs"
-                            title="Edit"
+                            title={tr("Edit")}
                           >
                             ✎
                           </button>
                           <button
                             onClick={() => deleteRecord(record.id)}
                             className="rounded p-1 text-stone-600 hover:text-red-400 transition text-xs"
-                            title="Delete"
+                            title={tr("Delete")}
                           >
                             ✕
                           </button>
@@ -356,7 +358,7 @@ export default function TownRecords({ cityDate }: TownRecordsProps) {
                       onClick={() => toggleDate(date)}
                       className="w-full rounded-lg border border-stone-800/60 bg-stone-900/20 py-1.5 text-xs text-stone-500 hover:text-stone-300 hover:border-stone-700 transition"
                     >
-                      {isExpanded ? "▴ Show less" : `▾ Show ${hidden} more`}
+                      {isExpanded ? tr("▴ Show less") : tr.format("▾ Show {0} more", hidden)}
                     </button>
                   )}
                 </div>

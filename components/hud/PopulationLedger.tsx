@@ -1,3 +1,4 @@
+import { useTranslation } from "@/lib/i18n";
 import styles from "./PopulationLedger.module.css";
 import type { EconomySnapshot } from "@/lib/economy";
 
@@ -11,20 +12,21 @@ const groups = [
 ] as const;
 
 export default function PopulationLedger({ population }: { population: EconomySnapshot["population"] }) {
+  const tr = useTranslation();
   const { total, present, genders, jobs, races, workingNotables, children, adults, elders } = population;
   const segments = groups.filter(([key]) => jobs[key] || key === "working" || key === "available");
   return (
     <section className="population-ledger">
       <div className="economy-section-heading">
-        <h3>Population</h3>
+        <h3>{tr("Population")}</h3>
         <span>
-          {total} residents{races.length > 0 && ` · ${jobs.working} working · ${present} in town`}
+          {total} {tr("residents")}{races.length > 0 && tr.format(" · {0} working · {1} in town", jobs.working, present)}
         </span>
       </div>
-      {!races.length ? <p className="economy-note">No individual residents recorded yet.</p> :
+      {!races.length ? <p className="economy-note">{tr("No individual residents recorded yet.")}</p> :
         <div className="population-columns">
           <section>
-            <h4>Workforce</h4>
+            <h4>{tr("Workforce")}</h4>
             <div className="population-work">
               <div className="population-ring" aria-hidden>
                 <svg viewBox="0 0 100 100">
@@ -35,29 +37,29 @@ export default function PopulationLedger({ population }: { population: EconomySn
                       strokeDashoffset={-offset} transform="rotate(-90 50 50)" />;
                   })}
                 </svg>
-                <span>{Math.round(jobs.working * 100 / total)}%<small>working</small></span>
+                <span>{Math.round(jobs.working * 100 / total)}%<small>{tr("working")}</small></span>
               </div>
               <ul>{segments.map(([key, name, color]) => (
-                <li key={key}><i style={{ background: color }} />{name}<b>{jobs[key]}</b></li>
+                <li key={key}><i style={{ background: color }} />{tr(name)}<b>{jobs[key]}</b></li>
               ))}</ul>
             </div>
-            <p className="economy-note">Working includes {workingNotables} notable {workingNotables === 1 ? "citizen" : "citizens"} on duty.</p>
+            <p className="economy-note">{tr.format("Working includes {0} notable citizen{1} on duty.", workingNotables, workingNotables === 1 ? "" : "s")}</p>
             {jobs.paused > 0 && <p className="economy-note">
-              These residents are assigned to buildings in ruins or under construction.
+              {tr("These residents are assigned to buildings in ruins or under construction.")}
               {population.pausedSites.map(site => (
-                <span key={site.name} style={{ display: "block" }}>{site.name} · {site.reason} ({site.count})</span>
+                <span key={site.name} style={{ display: "block" }}>{tr(site.name)} · {tr(site.reason)} ({site.count})</span>
               ))}
             </p>}
-            <h4 className={styles.ageTitle}>Residents by age</h4>
+            <h4 className={styles.ageTitle}>{tr("Residents by age")}</h4>
             <div className="population-ages">
-              <span>Children <b>{children}</b></span><span>Adults <b>{adults}</b></span><span>Elders <b>{elders}</b></span>
+              <span>{tr("Children")} <b>{children}</b></span><span>{tr("Adults")} <b>{adults}</b></span><span>{tr("Elders")} <b>{elders}</b></span>
             </div>
             <AgeHistogram bands={population.ageBands} total={total} />
           </section>
           <section>
-            <h4>Residents by race</h4>
+            <h4>{tr("Residents by race")}</h4>
             <Distribution entries={races.map(({ race, count }) => [race, count])} total={total} />
-            <h4>Residents by gender</h4>
+            <h4>{tr("Residents by gender")}</h4>
             <Distribution entries={Object.entries(genders).filter(([key, n]) => n || key === "female" || key === "male")} total={total} />
           </section>
         </div>}
@@ -66,37 +68,39 @@ export default function PopulationLedger({ population }: { population: EconomySn
 }
 
 function Distribution({ entries, total }: { entries: [string, number][]; total: number }) {
+  const tr = useTranslation();
   return (
     <ul className={styles.distribution}>{entries.map(([label, count]) => (
       <li key={label}>
-        <span>{label}</span>
+        <span>{tr(label)}</span>
         <svg aria-hidden="true" width="100%" height="7">
           <rect width="100%" height="7" rx="2" fill="#8b6a3024" />
           <rect width={`${100 * count / total}%`} height="7" rx="2" fill="#94702e" />
         </svg>
-        <b>{count}</b><small>{(100 * count / total).toLocaleString("en", { maximumFractionDigits: 1 })}%</small>
+        <b>{count}</b><small>{tr((100 * count / total).toLocaleString("en", { maximumFractionDigits: 1 }))}%</small>
       </li>
     ))}</ul>
   );
 }
 
 function AgeHistogram({ bands, total }: { bands: EconomySnapshot["population"]["ageBands"]; total: number }) {
+  const tr = useTranslation();
   const peak = Math.max(...bands.map(band => band.count));
   const unknown = total - bands.reduce((sum, band) => sum + band.count, 0);
   return (
     <>
-      {peak > 0 && <ul className={styles.histogram} aria-label="Residents by age in years">
+      {peak > 0 && <ul className={styles.histogram} aria-label={tr("Residents by age in years")}>
         {bands.map(({ label, count }) => (
           <li key={label}>
             <span className={styles.column}>
               <b>{count}</b>
               <i aria-hidden style={{ height: `${100 * count / peak}%` }} />
             </span>
-            <span>{label}</span>
+            <span>{tr(label)}</span>
           </li>
         ))}
       </ul>}
-      {unknown > 0 && <p className="economy-note">Age unrevealed · {unknown}</p>}
+      {unknown > 0 && <p className="economy-note">{tr("Age unrevealed ·")} {unknown}</p>}
     </>
   );
 }

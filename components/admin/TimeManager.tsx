@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslation } from "@/lib/i18n";
 import { useState, useMemo, useEffect } from "react";
 import { useCityUpdate } from "@/lib/sseClient";
 import type { CitySnapshot, DailyRates, BuildingWithNpcs } from "@/lib/types";
@@ -24,6 +25,7 @@ interface TimeManagerProps {
 }
 
 export default function TimeManager({ city, buildings, hiddenBuildings = [], effectiveMorale, stormActive = false, housing, onAction }: TimeManagerProps) {
+  const tr = useTranslation();
   const activeBuildings = buildings.filter((b) => !hiddenBuildings.includes(b.id));
   const parsed = parseHarptosDate(city.currentDate);
 
@@ -80,15 +82,15 @@ export default function TimeManager({ city, buildings, hiddenBuildings = [], eff
       {/* Top row: current date + current resources */}
       <div className="flex flex-wrap gap-3">
         <div className="rounded-xl border border-stone-700/50 bg-stone-900/50 p-4 flex-1 min-w-48">
-          <p className="text-xs font-bold uppercase tracking-widest text-stone-500">Current In-Game Date</p>
+          <p className="text-xs font-bold uppercase tracking-widest text-stone-500">{tr("Current In-Game Date")}</p>
           <p className="mt-1 text-2xl font-bold text-amber-400">{formatHarptosDate(city.currentDate)}</p>
         </div>
         <div className="rounded-xl border border-stone-700/50 bg-stone-900/50 p-4 flex-1 min-w-48">
-          <p className="text-xs font-bold uppercase tracking-widest text-stone-500 mb-2">Current Resources</p>
+          <p className="text-xs font-bold uppercase tracking-widest text-stone-500 mb-2">{tr("Current Resources")}</p>
           <div className="flex gap-5 flex-wrap">
-            <ResourceDisplay label="Gold" value={city.gold} color="text-amber-400" />
-            <ResourceDisplay label="Materials" value={city.materials} color="text-sky-400" />
-            <ResourceDisplay label="Food" value={city.food} color="text-orange-400" />
+            <ResourceDisplay label={tr("Gold")} value={city.gold} color="text-amber-400" />
+            <ResourceDisplay label={tr("Materials")} value={city.materials} color="text-sky-400" />
+            <ResourceDisplay label={tr("Food")} value={city.food} color="text-orange-400" />
           </div>
         </div>
       </div>
@@ -96,13 +98,13 @@ export default function TimeManager({ city, buildings, hiddenBuildings = [], eff
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label className="mb-2 block text-xs font-bold uppercase tracking-widest text-stone-500">
-            Advance to Date
+            {tr("Advance to Date")}
           </label>
 
           <div className="flex flex-wrap gap-2">
             {/* Year */}
             <div className="flex flex-col gap-0.5">
-              <span className="text-[9px] font-bold uppercase tracking-widest text-stone-600">Year (DR)</span>
+              <span className="text-[9px] font-bold uppercase tracking-widest text-stone-600">{tr("Year (DR)")}</span>
               <input
                 type="number"
                 value={pickerYear}
@@ -114,7 +116,7 @@ export default function TimeManager({ city, buildings, hiddenBuildings = [], eff
 
             {/* Month / Festival */}
             <div className="flex min-w-40 flex-1 flex-col gap-0.5">
-              <span className="text-[9px] font-bold uppercase tracking-widest text-stone-600">Month / Festival</span>
+              <span className="text-[9px] font-bold uppercase tracking-widest text-stone-600">{tr("Month / Festival")}</span>
               <select
                 value={effectivePeriod}
                 onChange={(e) => setPickerPeriod(e.target.value)}
@@ -122,7 +124,7 @@ export default function TimeManager({ city, buildings, hiddenBuildings = [], eff
               >
                 {periods.map((p) => (
                   <option key={p.name} value={p.name}>
-                    {p.name}{p.kind === "festival" ? " ✦" : ""}
+                    {tr(p.name)}{p.kind === "festival" ? " ✦" : ""}
                   </option>
                 ))}
               </select>
@@ -131,7 +133,7 @@ export default function TimeManager({ city, buildings, hiddenBuildings = [], eff
             {/* Day (hidden for festival periods) */}
             {!isFestival && (
               <div className="flex flex-col gap-0.5">
-                <span className="text-[9px] font-bold uppercase tracking-widest text-stone-600">Day</span>
+                <span className="text-[9px] font-bold uppercase tracking-widest text-stone-600">{tr("Day")}</span>
                 <input
                   type="number"
                   value={pickerDay}
@@ -148,7 +150,7 @@ export default function TimeManager({ city, buildings, hiddenBuildings = [], eff
           <p className="mt-1.5 text-xs text-stone-500">
             → {formatHarptosDate(newDate)}
             {!isValidAdvance && (
-              <span className="ml-2 text-red-400">Must be after the current date</span>
+              <span className="ml-2 text-red-400">{tr("Must be after the current date")}</span>
             )}
           </p>
         </div>
@@ -156,7 +158,7 @@ export default function TimeManager({ city, buildings, hiddenBuildings = [], eff
         <fieldset className="space-y-3 rounded-xl border border-stone-700/60 bg-stone-900/50 p-4">
           <div className="flex items-center justify-between gap-3">
             <label htmlFor="day-production" className="text-sm font-semibold text-stone-200">
-              Production on {formatHarptosDate(city.currentDate)}
+              {tr("Production on")} {formatHarptosDate(city.currentDate)}
             </label>
             <output htmlFor="day-production" className="text-lg font-bold tabular-nums text-amber-400">{firstDayProduction}%</output>
           </div>
@@ -174,46 +176,45 @@ export default function TimeManager({ city, buildings, hiddenBuildings = [], eff
             ))}
           </div>
           <p className="text-xs leading-relaxed text-stone-400">
-            Applies to production on top of morale. Later days use 100%.
-            Building costs, wages, food consumption, training and construction follow the normal schedule.
+            {tr("Applies to production on top of morale. Later days use 100%. Building costs, wages, food consumption, training and construction follow the normal schedule.")}
           </p>
         </fieldset>
 
-        {isValidAdvance && !preview && <p className="text-xs text-stone-400" role="status">{previewError ?? "Calculating production, construction completions and experience…"}</p>}
+        {isValidAdvance && !preview && <p className="text-xs text-stone-400" role="status">{tr(previewError ?? "Calculating production, construction completions and experience…")}</p>}
         {/* Accrual preview */}
         {preview && (
           <div className="rounded-xl border border-amber-900/40 bg-amber-950/20 p-4 space-y-4">
             <p className="text-xs font-bold uppercase tracking-widest text-amber-500/70">
-              After {preview.days} day{preview.days !== 1 ? "s" : ""}
+              {tr("After")} {preview.days} {tr.noun(preview.days, "day")}
             </p>
-            {preview.foodShortage > 0 && <p className="text-sm text-red-300">Food shortfall on the last day · {formatAmount(preview.foodShortage)} food · −20 morale next day</p>}
-            {preview.debtDays > 0 && <p className="text-sm text-red-300">Days in debt · {preview.debtDays} · −{formatAmount(debtPenalty(city.gold + preview.gold, preview.debtDays))} morale</p>}
+            {preview.foodShortage > 0 && <p className="text-sm text-red-300">{tr("Food shortfall on the last day ·")} {formatAmount(preview.foodShortage)} {tr("food · −20 morale next day")}</p>}
+            {preview.debtDays > 0 && <p className="text-sm text-red-300">{tr("Days in debt ·")} {preview.debtDays} · −{formatAmount(debtPenalty(city.gold + preview.gold, preview.debtDays))} {tr("morale")}</p>}
             {preview.completed.map(project => (
               <p key={project.id} className="text-sm text-emerald-300">
-                {formatHarptosDate(project.date)} · {project.name} construction will finish at {project.level}.
+                {formatHarptosDate(project.date)} · {tr(project.name)} {tr("construction will finish at")} {tr(project.level)}.
               </p>
             ))}
             {preview.rested.length > 0 && (
-              <p className="text-sm text-emerald-300">{preview.rested.join(", ")} will recover from exhaustion after a day of rest.</p>
+              <p className="text-sm text-emerald-300">{preview.rested.join(", ")} {tr("will recover from exhaustion after a day of rest.")}</p>
             )}
             {preview.accidents.map((accident, index) => (
               <p key={index} className="text-sm text-red-300">
-                {formatHarptosDate(accident.date)} · {accident.name} will be injured at work and leave their post.
+                {formatHarptosDate(accident.date)} · {tr(accident.name)} {tr("will be injured at work and leave their post.")}
               </p>
             ))}
             {effectiveMorale !== 0 && (
               <p className={`text-xs italic ${effectiveMorale < 0 ? "text-red-400/80" : "text-green-400/80"}`}>
-                {effectiveMorale < 0 ? "⚠" : "✦"} Starting morale {formatAmount(effectiveMorale, true)}% — production {effectiveMorale < 0 ? "reduced" : "boosted"}
-                {housing.gravePenalty > 0 && ` (missing graves: −${formatAmount(housing.gravePenalty)})`}
-                {housing.penalty > 0 && ` (housing shortage: −${formatAmount(housing.penalty)})`}
-                {stormActive && " (storm: −20)"}
+                {effectiveMorale < 0 ? "⚠" : "✦"} {tr("Starting morale")} {formatAmount(effectiveMorale, true)}{tr("% — production")} {effectiveMorale < 0 ? tr("reduced") : tr("boosted")}
+                {housing.gravePenalty > 0 && tr.format(" (missing graves: −{0})", formatAmount(housing.gravePenalty))}
+                {housing.penalty > 0 && tr.format(" (housing shortage: −{0})", formatAmount(housing.penalty))}
+                {stormActive && tr(" (storm: −20)")}
               </p>
             )}
 
             {/* Resource flow table */}
             <div className="grid gap-2" style={{ gridTemplateColumns: "auto 1fr auto 1fr auto" }}>
               <ResourceRow
-                label="Gold"
+                label={tr("Gold")}
                 current={city.gold}
                 delta={preview.gold}
                 after={goldAfter}
@@ -222,7 +223,7 @@ export default function TimeManager({ city, buildings, hiddenBuildings = [], eff
                 afterColor={goldAfter >= 0 ? "text-amber-400" : "text-red-400"}
               />
               <ResourceRow
-                label="Materials"
+                label={tr("Materials")}
                 current={city.materials}
                 delta={preview.materials}
                 after={materialsAfter}
@@ -231,7 +232,7 @@ export default function TimeManager({ city, buildings, hiddenBuildings = [], eff
                 afterColor={materialsAfter >= 0 ? "text-sky-400" : "text-red-400"}
               />
               <ResourceRow
-                label="Food"
+                label={tr("Food")}
                 current={city.food}
                 delta={preview.food}
                 after={foodAfter}
@@ -247,20 +248,20 @@ export default function TimeManager({ city, buildings, hiddenBuildings = [], eff
               const foodBalance = preview.rates.food + preview.rates.foodConsumption;
               return (
                 <div className="border-t border-amber-900/30 pt-2 text-xs text-stone-500 space-y-0.5">
-                  <div className="text-[10px] font-bold uppercase tracking-widest text-stone-600 mb-1">First day · {firstDayProduction}% production</div>
+                  <div className="text-[10px] font-bold uppercase tracking-widest text-stone-600 mb-1">{tr("First day ·")} {firstDayProduction}{tr("% production")}</div>
                   {(grossGold !== 0 || preview.rates.wages > 0) && (
                     <div className="flex gap-3">
-                      {grossGold !== 0 && <span>Gold from buildings: <span className="text-amber-400/70">{formatAmount(grossGold, true)}g</span></span>}
-                      {preview.rates.wages > 0 && <span>Wages: <span className="text-red-400/70">{formatAmount(-preview.rates.wages)}g</span></span>}
+                      {grossGold !== 0 && <span>{tr("Gold from buildings:")} <span className="text-amber-400/70">{formatAmount(grossGold, true)}{tr("g")}</span></span>}
+                      {preview.rates.wages > 0 && <span>{tr("Wages:")} <span className="text-red-400/70">{formatAmount(-preview.rates.wages)}{tr("g")}</span></span>}
                     </div>
                   )}
                   {preview.rates.materials !== 0 && (
-                    <div>Materials: <span className={preview.rates.materials >= 0 ? "text-sky-400/70" : "text-red-400/70"}>{formatAmount(preview.rates.materials, true)}m/day</span></div>
+                    <div>{tr("Materials:")} <span className={preview.rates.materials >= 0 ? "text-sky-400/70" : "text-red-400/70"}>{formatAmount(preview.rates.materials, true)}{tr("m/day")}</span></div>
                   )}
                   {(foodBalance !== 0 || preview.rates.foodConsumption > 0) && (
                     <div className="flex gap-3">
-                      {foodBalance !== 0 && <span>Food from buildings: <span className="text-orange-400/70">{formatAmount(foodBalance, true)}f</span></span>}
-                      <span>Consumed: <span className="text-red-400/70">{formatAmount(-preview.rates.foodConsumption)}f</span></span>
+                      {foodBalance !== 0 && <span>{tr("Food from buildings:")} <span className="text-orange-400/70">{formatAmount(foodBalance, true)}{tr("f")}</span></span>}
+                      <span>{tr("Consumed:")} <span className="text-red-400/70">{formatAmount(-preview.rates.foodConsumption)}{tr("f")}</span></span>
                     </div>
                   )}
                 </div>
@@ -274,13 +275,13 @@ export default function TimeManager({ city, buildings, hiddenBuildings = [], eff
           disabled={!preview}
           className="w-full rounded-lg bg-amber-700 px-4 py-2 text-sm font-semibold text-amber-100 transition hover:bg-amber-600 disabled:cursor-not-allowed disabled:opacity-40"
         >
-          Advance Time
+          {tr("Advance Time")}
         </button>
       </form>
 
       {/* Active production summary */}
       <div>
-        <p className="mb-2 text-xs font-bold uppercase tracking-widest text-stone-500">First day by building · {firstDayProduction}% production</p>
+        <p className="mb-2 text-xs font-bold uppercase tracking-widest text-stone-500">{tr("First day by building ·")} {firstDayProduction}{tr("% production")}</p>
         <div className="space-y-1">
           {activeBuildings
             .filter((b) => b.level !== "ruined" && !b.upgradeEndDate)
@@ -292,12 +293,12 @@ export default function TimeManager({ city, buildings, hiddenBuildings = [], eff
               if (netGold === 0 && mats === 0 && food === 0) return null;
               return (
                 <div key={b.id} className="flex justify-between text-xs text-stone-400">
-                  <span>{b.name}{b.workers > 0 ? ` (${b.workers}w)` : ""}</span>
+                  <span>{tr(b.name)}{b.workers > 0 ? tr.format(" ({0}w)", b.workers) : ""}</span>
                   <span>
-                    {netGold !== 0 && <span className={netGold > 0 ? "text-amber-400/70" : "text-red-400/70"}>{formatAmount(netGold, true)}g </span>}
-                    {mats !== 0 && <span className={mats > 0 ? "text-sky-400/70" : "text-red-400/70"}>{formatAmount(mats, true)}m </span>}
-                    {food !== 0 && <span className={food > 0 ? "text-orange-400/70" : "text-red-400/70"}>{formatAmount(food, true)}f </span>}
-                    <span className="text-stone-600">/ day</span>
+                    {netGold !== 0 && <span className={netGold > 0 ? "text-amber-400/70" : "text-red-400/70"}>{formatAmount(netGold, true)}{tr("g")} </span>}
+                    {mats !== 0 && <span className={mats > 0 ? "text-sky-400/70" : "text-red-400/70"}>{formatAmount(mats, true)}{tr("m")} </span>}
+                    {food !== 0 && <span className={food > 0 ? "text-orange-400/70" : "text-red-400/70"}>{formatAmount(food, true)}{tr("f")} </span>}
+                    <span className="text-stone-600">{tr("/ day")}</span>
                   </span>
                 </div>
               );
@@ -309,10 +310,11 @@ export default function TimeManager({ city, buildings, hiddenBuildings = [], eff
 }
 
 function ResourceDisplay({ label, value, color }: { label: string; value: number; color: string }) {
+  const tr = useTranslation();
   return (
     <div className="flex flex-col">
       <span className={`text-xl font-bold tabular-nums ${color}`}>{formatAmount(value)}</span>
-      <span className="text-[10px] text-stone-500 uppercase tracking-widest">{label}</span>
+      <span className="text-[10px] text-stone-500 uppercase tracking-widest">{tr(label)}</span>
     </div>
   );
 }
@@ -324,9 +326,10 @@ function ResourceRow({
   label: string; current: number; delta: number; after: number;
   currentColor: string; deltaColor: string; afterColor: string;
 }) {
+  const tr = useTranslation();
   return (
     <>
-      <span className="text-xs text-stone-500 self-center pr-1">{label}</span>
+      <span className="text-xs text-stone-500 self-center pr-1">{tr(label)}</span>
       <span className={`text-sm font-semibold tabular-nums text-right self-center ${currentColor}`}>{formatAmount(current)}</span>
       <span className={`text-sm font-bold tabular-nums text-center self-center px-2 ${deltaColor}`}>{formatAmount(delta, true)}</span>
       <span className="text-stone-600 self-center">→</span>

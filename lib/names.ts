@@ -311,6 +311,7 @@ const KNOWN_NPC_GENDERS: Record<string, Gender> = {
 
 const KNOWN_NPC_RACES: Record<string, Race> = {
   "Sylla Scalesweep": "gnome",
+  "Silla Scalesweep": "gnome",
   "Grizzelda Copperwraught": "dwarf",
   "Pinchwit Wigglehoof":     "halfling",
 };

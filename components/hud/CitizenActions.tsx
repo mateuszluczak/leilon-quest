@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslation } from "@/lib/i18n";
 import { useEffect, useId, useRef, useState } from "react";
 import { usePortraitUrl } from "@/lib/sseClient";
 import { canWork, citizenTypeLabel } from "@/lib/names";
@@ -78,6 +79,7 @@ export function CitizenActions({ citizen, disabledReason, locked, saving, onChan
   onUnassign: () => void;
   onViewProfile?: () => void;
 }) {
+  const tr = useTranslation();
   const menuId = useId();
   const menuRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -122,7 +124,7 @@ export function CitizenActions({ citizen, disabledReason, locked, saving, onChan
         ref={triggerRef}
         type="button"
         className={onViewProfile ? "citizen-actions-trigger" : "civic-modal-close"}
-        aria-label={`Actions for ${name}`}
+        aria-label={tr.format("Actions for {0}", name)}
         aria-haspopup="menu"
         aria-controls={menuId}
         aria-expanded={open}
@@ -135,7 +137,7 @@ export function CitizenActions({ citizen, disabledReason, locked, saving, onChan
         id={menuId}
         popover="auto"
         role="menu"
-        aria-label={`Actions for ${name}`}
+        aria-label={tr.format("Actions for {0}", name)}
         tabIndex={-1}
         className="citizen-actions-menu"
         style={position}
@@ -157,23 +159,24 @@ export function CitizenActions({ citizen, disabledReason, locked, saving, onChan
         }}
       >
         <div className="citizen-actions-title">{citizen.concealed ? "???" : `${citizen.firstName} ${citizen.lastName}`}</div>
-        {onViewProfile && <button type="button" role="menuitem" onClick={() => run(onViewProfile)}><ContactRound size={14} /> View profile</button>}
+        {onViewProfile && <button type="button" role="menuitem" onClick={() => run(onViewProfile)}><ContactRound size={14} /> {tr("View profile")}</button>}
         <button type="button" role="menuitem" disabled={locked || saving || !!disabledReason} onClick={() => run(onChangeLocation)}>
-          <ArrowRightLeft size={14} /> {citizen.buildingId ? "Change workplace" : "Assign workplace"}
+          <ArrowRightLeft size={14} /> {citizen.buildingId ? tr("Change workplace") : tr("Assign workplace")}
         </button>
         {canWork(citizen) && citizen.buildingId && (
           <button type="button" role="menuitem" disabled={locked || saving || !!disabledReason} onClick={() => run(onUnassign)}>
-            <Unlink size={14} /> Unassign from workplace
+            <Unlink size={14} /> {tr("Unassign from workplace")}
           </button>
         )}
-        {disabledReason && <p className="citizen-actions-reason">{disabledReason}</p>}
-        {saving && <p className="citizen-actions-reason" role="status">Saving…</p>}
+        {disabledReason && <p className="citizen-actions-reason">{tr(disabledReason)}</p>}
+        {saving && <p className="citizen-actions-reason" role="status">{tr("Saving…")}</p>}
       </div>
     </div>
   );
 }
 
 export function CitizenPortrait({ citizen, size = 44, concealed = false }: { citizen: CitizenWithDetails; size?: number; concealed?: boolean }) {
+  const tr = useTranslation();
   const [err, setErr] = useState(false);
   const portraitUrl = usePortraitUrl(citizen.portrait);
   const initials = concealed ? "??" : `${citizen.firstName[0]}${citizen.lastName[0]}`.toUpperCase();
@@ -215,11 +218,12 @@ export function WorkLocationPicker({ citizen, assignment, lockReason, saving, er
   onAssign: (buildingId: string | null) => void;
   professionsEnabled: boolean;
 }) {
+  const tr = useTranslation();
   const options = [
     ...assignment.locations.map((location) => ({
       id: location.id as string | null,
       name: location.name,
-      detail: location.unavailableReason ?? `${location.workers} of ${location.capacity} positions filled${location.lacksMaterials ? " · No materials" : ""}${(() => { const trade = tradeForBuilding(location.id); return trade ? ` · ${tradeLevel(citizen[trade.field]).name} ${Math.round(tradeLevel(citizen[trade.field]).efficiency * 100)}%${professionsEnabled ? "" : " when enabled"}` : ""; })()}`,
+      detail: location.unavailableReason ?? `${tr.format("{0} of {1} positions filled", location.workers, location.capacity)}${location.lacksMaterials ? tr(" · No materials") : ""}${(() => { const trade = tradeForBuilding(location.id); return trade ? ` · ${tr.individual(tradeLevel(citizen[trade.field]).name, citizen.gender)} ${Math.round(tradeLevel(citizen[trade.field]).efficiency * 100)}%${professionsEnabled ? "" : tr(" when enabled")}` : ""; })()}`,
       available: location.capacity - location.workers,
       blocked: !!location.unavailableReason || location.workers >= location.capacity,
     })),
@@ -227,9 +231,9 @@ export function WorkLocationPicker({ citizen, assignment, lockReason, saving, er
   ];
 
   return (
-    <CivicModal title="Choose a workplace" register="Workforce" className="civic-workplace-modal"
-      subtitle={`${citizen.firstName} ${citizen.lastName} · Currently: ${citizen.buildingName ?? "Unassigned"}`}
-      leading={<CitizenPortrait citizen={citizen} size={40} />} closeLabel="Close location picker" onClose={onClose}>
+    <CivicModal title={tr("Choose a workplace")} className="civic-workplace-modal"
+      subtitle={tr.format("{0} {1} · Currently: {2}", citizen.firstName, citizen.lastName, tr(citizen.buildingName ?? "Unassigned"))}
+      leading={<CitizenPortrait citizen={citizen} size={40} />} closeLabel={tr("Close location picker")} onClose={onClose}>
       <div className="citizen-location-options">
         {options.map((option) => {
           const current = citizen.buildingId === option.id;
@@ -245,18 +249,18 @@ export function WorkLocationPicker({ citizen, assignment, lockReason, saving, er
             >
               <span className="citizen-location-icon">{option.id ? <MapPin size={17} /> : <Unlink size={17} />}</span>
               <span style={{ flex: 1, minWidth: 0 }}>
-                <span style={{ display: "block", fontSize: 15, fontWeight: 700 }}>{option.name}</span>
-                <span style={{ display: "block", fontSize: 11, color: INK_MUTED, marginTop: 2 }}>{option.detail}</span>
+                <span style={{ display: "block", fontSize: 15, fontWeight: 700 }}>{tr(option.name)}</span>
+                <span style={{ display: "block", fontSize: 11, color: INK_MUTED, marginTop: 2 }}>{tr(option.detail)}</span>
               </span>
               <span style={{ fontSize: 11, display: "flex", alignItems: "center", gap: 5, flexShrink: 0 }}>
-                {current ? <><Check size={14} /> Current</> : option.blocked ? (option.available <= 0 ? "Full" : "Unavailable") : option.id ? `${option.available} free` : "Release"}
+                {current ? <><Check size={14} /> {tr("Current")}</> : option.blocked ? (option.available <= 0 ? tr("Full") : tr("Unavailable")) : option.id ? tr.format("{0} free", option.available) : tr("Release")}
               </span>
             </button>
           );
         })}
       </div>
       <footer className="civic-modal-footer" aria-live="polite" style={{ color: error ? "#8b3020" : undefined }}>
-        {error ? <span role="alert">{error}</span> : assignment.locked ? null : lockReason ?? (saving ? "Moving citizen…" : "Select a workplace to move this citizen immediately.")}
+        {error ? <span role="alert">{tr(error)}</span> : assignment.locked ? null : tr(lockReason ?? (saving ? "Moving citizen…" : "Select a workplace to move this citizen immediately."))}
       </footer>
     </CivicModal>
   );

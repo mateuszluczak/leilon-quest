@@ -1,14 +1,16 @@
-export default function CitizenStatusBadge({ status, away }: { status: string; away?: number }) {
+import { useTranslation } from "@/lib/i18n";
+export default function CitizenStatusBadge({ status, away, gender }: { gender?: string; status: string; away?: number }) {
   if (away && status === "exhausted") {
     return <span style={{ display: "inline-flex", flexWrap: "wrap", gap: 3 }}>
-      <StatusBadge status="away" />
-      <StatusBadge status={status} />
+      <StatusBadge gender={gender} status="away" />
+      <StatusBadge gender={gender} status={status} />
     </span>;
   }
-  return <StatusBadge status={away && status !== "dead" ? "away" : status} />;
+  return <StatusBadge gender={gender} status={away && status !== "dead" ? "away" : status} />;
 }
 
-function StatusBadge({ status }: { status: string }) {
+function StatusBadge({ status, gender }: { gender?: string; status: string }) {
+  const tr = useTranslation();
   const cfg =
     status === "away" ? { label: "Away",    color: "#4a6a9a", bg: "rgba(74,106,154,0.10)",  border: "rgba(74,106,154,0.30)"  } :
     status === "exhausted" ? { label: "Exhausted", color: "#78500e", bg: "rgba(170,112,20,0.12)", border: "rgba(170,112,20,0.35)" } :
@@ -29,7 +31,7 @@ function StatusBadge({ status }: { status: string }) {
       borderRadius: "2px",
       whiteSpace: "nowrap",
     }}>
-      {cfg.label}
+      {tr.individual(cfg.label, gender)}
     </span>
   );
 }

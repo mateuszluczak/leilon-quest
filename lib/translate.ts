@@ -1,0 +1,134 @@
+import catalog from "./pl.json";
+
+export type Language = "en" | "pl";
+const polish: Readonly<Record<string, string>> = catalog;
+function lookup(text: string) {
+  const key = text.trim();
+  if (Object.hasOwn(polish, key)) return text.replace(key, () => polish[key]);
+}
+
+// Game rules and historical records use English messages. Only interpret known
+// formats at the display boundary. Never change stored text or resource parsing.
+const messages = Object.keys(polish)
+  .filter(key => key.includes("{0}") && !key.includes("}{"))
+  .map(key => ({ key, literals: key.split(/\{\d+\}/) }))
+  .sort((a,b) => b.literals.join("").length - a.literals.join("").length);
+
+function matchMessage(text: string, literals: string[]) {
+  const last = literals.length - 1;
+  if (!text.startsWith(literals[0]) || !text.endsWith(literals[last])) return;
+  let start = literals[0].length;
+  const args: string[] = [];
+  for (let i = 1; i <= last; i++) {
+    const end = i === last ? text.length - literals[i].length : text.indexOf(literals[i], start);
+    if (end < start) return;
+    args.push(text.slice(start, end));
+    start = end + literals[i].length;
+  }
+  return args;
+}
+
+function format(template: string, args: unknown[]) {
+  return template.replace(/\{(\d+)\}/g, (_, i) => String(args[Number(i)]));
+}
+
+function localizedMessage(text: string): string {
+  const direct = lookup(text);
+  if (direct !== undefined) return direct;
+  if (/^[+−-]?[0-9.]+\/day$/.test(text)) return text.replace("/day", "/dzień");
+  if (!text.includes(" ")) return text;
+  const count = /^(\d+) (worker|guard|helper|builder)s?$/.exec(text);
+  if (count) return count[1] + " " + nouns[count[2] as keyof typeof nouns][form(+count[1])];
+  for (const {key, literals} of messages) {
+    const args = matchMessage(text, literals);
+    if (!args) continue;
+    return format(polish[key], args.map(arg => lookup(arg) ?? arg));
+  }
+  return text;
+}
+
+// Only translate the original built-in quests. DM-authored strings are opaque.
+const quests: Record<string, string> = {
+  "Torver's Anvil": "Kowadło Torvera",
+  "Beer for the Tavern": "Piwo dla karczmy",
+  "Holy Water for the Temple": "Woda święcona dla Świątyni Lathandera",
+  "Unrevealed quest": "Nieodkryte zadanie",
+  "The tavern barrels are bone dry. Bring barrels of good ale from a nearby settlement before the innkeeper can welcome any patrons.": "Beczki w karczmie są puste. Przywieźcie dobre piwo z pobliskiej osady, aby karczmarz mógł znów przyjmować gości.",
+  "Torver Emberforge cannot reopen the smithy without a proper anvil. Acquire one and bring it to him before the forge can be restored.": "Torver Emberforge potrzebuje solidnego kowadła, by znów otworzyć kuźnię. Zdobądźcie je i dostarczcie kowalowi, aby mógł wznowić pracę.",
+  "Merrygold Brightshine needs a vial of holy water to consecrate the temple altar and drive out the lingering dark presence within.": "Merrygold Brightshine potrzebuje fiolki wody święconej, aby poświęcić ołtarz i wypędzić mroczną siłę ze świątyni.",
+  "Merrygold Brightshine needs 10 vials of holy water to consecrate the temple altar and drive out the lingering dark presence within.": "Merrygold Brightshine potrzebuje 10 fiolek wody święconej, aby poświęcić ołtarz i wypędzić mroczną siłę ze świątyni.",
+};
+
+const individuals: Record<string, [string, string]> = {
+  Healthy: ["Zdrowy", "Zdrowa"], Injured: ["Ranny", "Ranna"], Exhausted: ["Wyczerpany", "Wyczerpana"],
+  Deceased: ["Zmarły", "Zmarła"], Citizen: ["Mieszkaniec", "Mieszkanka"], Elder: ["Senior", "Seniorka"],
+  Notable: ["Osobistość", "Osobistość"], Guard: ["Strażnik", "Strażniczka"], Builder: ["Budowniczy", "Budowniczyni"],
+  Farmer: ["Rolnik", "Rolniczka"], Helper: ["Pomocnik", "Pomocnica"], Woodcutter: ["Drwal", "Drwalka"],
+  Fisher: ["Rybak", "Rybaczka"], Crafter: ["Rzemieślnik", "Rzemieślniczka"], Shipwright: ["Szkutnik", "Szkutniczka"],
+  Healer: ["Uzdrowiciel", "Uzdrowicielka"], Herbalist: ["Zielarz", "Zielarka"], Wizard: ["Mag", "Czarodziejka"],
+  "Head of City Council": ["Przewodniczący rady miasta", "Przewodnicząca rady miasta"],
+  Trained: ["Przyuczony", "Przyuczona"], Skilled: ["Wykwalifikowany", "Wykwalifikowana"],
+  Specialist: ["Specjalista", "Specjalistka"], Master: ["Mistrz", "Mistrzyni"], Novice: ["Nowicjusz", "Nowicjuszka"],
+};
+
+const nouns = {
+  day: ["dzień", "dni", "dni"], builder: ["budowniczy", "budowniczych", "budowniczych"],
+  worker: ["pracownik", "pracowników", "pracowników"], guard: ["strażnik", "strażników", "strażników"],
+  helper: ["pomocnik", "pomocników", "pomocników"], resident: ["mieszkaniec", "mieszkańców", "mieszkańców"],
+  year: ["rok", "lata", "lat"], Death: ["zgon", "zgony", "zgonów"],
+};
+function form(n: number) {
+  return n === 1 ? 0 : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 1 : 2;
+}
+
+function translator(language: Language) {
+  function tr<T>(value: T): T {
+    if (language === "en" && value === "Temple") return "Temple of Lathander" as T;
+    return language === "pl" && typeof value === "string" ? localizedMessage(value) as T : value;
+  }
+  return Object.assign(tr, {
+    language,
+    quest(value: string) {
+      return language === "pl" && Object.hasOwn(quests, value) ? quests[value] : value;
+    },
+    nav(value: string) {
+      if (language === "pl" && value === "Citizens") return "Ludność";
+      if (language === "pl" && value === "Economy") return "Zasoby";
+      return tr(value);
+    },
+    race(value: string) {
+      const label = tr(value);
+      return label.charAt(0).toUpperCase() + label.slice(1);
+    },
+    resource(value: string) {
+      return language === "pl" ? tr(value.charAt(0).toUpperCase() + value.slice(1)) : value;
+    },
+    individual(label: string, gender?: string | null) {
+      return language === "pl" && Object.hasOwn(individuals, label) ? individuals[label][gender === "female" ? 1 : 0] : tr(label);
+    },
+    noun(n: number, noun: keyof typeof nouns) {
+      return language === "pl" ? nouns[noun][form(n)] : noun + (n === 1 ? "" : "s");
+    },
+    age(n: number) {
+      return n + " " + (language === "pl" ? nouns.year[form(n)] : "yrs");
+    },
+    record(type: string, text: string) {
+      if (language === "en" || type === "dm_note") return text;
+      const result = localizedMessage(text);
+      if (type === "time_advance") return result.replace("(production on ", "(produkcja ");
+      if (type === "resource" && text.startsWith("Resources adjusted: ")) {
+        const [change, ...reason] = result.split(". Powód: ");
+        return [change.replace(/ (gold|materials|food)\b/g, word => tr(word)), ...reason].join(". Powód: ");
+      }
+      return result;
+    },
+    description(npc: {description: string | null; descriptionPl?: string | null}) {
+      return language === "pl" ? npc.descriptionPl || npc.description : npc.description || npc.descriptionPl;
+    },
+    format(key: string, ...args: unknown[]) {
+      return format(tr(key), args);
+    },
+  });
+}
+export const translate = { en: translator("en"), pl: translator("pl") };
+export type Translator = typeof translate.en;

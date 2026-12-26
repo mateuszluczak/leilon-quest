@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslation } from "@/lib/i18n";
 import { displayRecord } from "@/lib/resource-display";
 
 import { useCallback, useEffect, useState } from "react";
@@ -36,6 +37,7 @@ interface GazetteOverlayProps {
 }
 
 export default function GazetteOverlay({ cityDate, onClose }: GazetteOverlayProps) {
+  const tr = useTranslation();
   const [{ records, quests }, setGazette] = useState<{ records: LinkedRecord[]; quests: LinkedQuest[] }>({ records: [], quests: [] });
   const [questId, setQuestId] = useState<number | null>(null);
   const quest = quests.find(q => q.id === questId);
@@ -69,37 +71,54 @@ export default function GazetteOverlay({ cityDate, onClose }: GazetteOverlayProp
   useEffect(() => { load(); }, [load]);
   useCityUpdate(load);
 
+  // Mentions are offsets in the original English record. Reposition each
+  // link after formatting so it still points at the same name or quest.
+  function localizedRecord(record: LinkedRecord) {
+    const source = displayRecord(record);
+    const text = tr.record(record.type, source);
+    if (source === text) return { text, mentions: record.mentions };
+    let cursor = 0;
+    const mentions = record.mentions.flatMap(mention => {
+      const label = source.slice(mention.start, mention.end);
+      const start = text.indexOf(label, cursor);
+      if (start < 0) return [];
+      cursor = start + label.length;
+      return [{ ...mention, start, end: cursor }];
+    });
+    return { text, mentions };
+  }
+
   const counts = new Map<string, number>();
   for (const record of records) counts.set(record.type, (counts.get(record.type) ?? 0) + 1);
   const active = counts.has(filter) ? filter : ALL_FILTER;
   const visible = records.filter((r) =>
-    (active === ALL_FILTER || r.type === active) && r.description.toLowerCase().includes(query)
+    (active === ALL_FILTER || r.type === active) && (!query || localizedRecord(r).text.toLowerCase().includes(query))
   );
 
   return (
     <>
-    <CivicModal navigation title="The Leilon Gazette" subtitle="Chronicle of Events & Civic Records" register="Civic archives" onClose={onClose}>
-        <CivicFilters subject="gazette records"
+    <CivicModal navigation title={tr("The Leilon Gazette")} subtitle={tr("Chronicle of Events & Civic Records")} onClose={onClose}>
+        <CivicFilters subject={tr("gazette records")}
           options={[
             { key: ALL_FILTER, label: "All", count: loading ? undefined : records.length },
             ...Array.from(counts, ([key, count]) => ({ key, label: TYPE_META[key]?.label ?? key, count })),
           ]}
           active={active} onSelect={setFilter}
-          search={search} onSearch={setSearch} placeholder="Search records…" />
+          search={search} onSearch={setSearch} placeholder={tr("Search records…")} />
 
         {!loading && visible.length > 0 && (
-          <div className={styles.columns}><span>Record</span><span>Category</span><span>Date</span></div>
+          <div className={styles.columns}><span>{tr("Record")}</span><span>{tr("Category")}</span><span>{tr("Date")}</span></div>
         )}
         <div className={styles.records}>
           {loading && (
             <p style={{ textAlign: "center", color: "#6b5035", fontStyle: "italic", fontSize: "14px", marginTop: "40px" }}>
-              Consulting the archives…
+              {tr("Consulting the archives…")}
             </p>
           )}
 
           {!loading && visible.length === 0 && (
             <p style={{ textAlign: "center", color: "#6b5035", fontStyle: "italic", fontSize: "14px", marginTop: "40px" }}>
-              No records to show.
+              {tr("No records to show.")}
             </p>
           )}
 
@@ -128,9 +147,9 @@ export default function GazetteOverlay({ cityDate, onClose }: GazetteOverlayProp
                           <article key={r.id} className={styles.entry}>
                             <div className={styles.main}>
                               <span className={styles.icon}><Icon size={17} aria-hidden /></span>
-                              <p><QuestText text={displayRecord(r)} mentions={r.mentions} onQuest={setQuestId} /></p>
+                              <p><QuestText {...localizedRecord(r)} onQuest={setQuestId} /></p>
                             </div>
-                            <span className={styles.category}>{label}</span>
+                            <span className={styles.category}>{tr(label)}</span>
                             <span className={styles.date}>{formatHarptosDate(group.date)}</span>
                           </article>
                         );
@@ -138,7 +157,7 @@ export default function GazetteOverlay({ cityDate, onClose }: GazetteOverlayProp
                       {hidden > 0 && (
                         <button className={styles.toggle} aria-expanded={isExpanded} onClick={() => toggleDate(group.date)}>
                           {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                          {isExpanded ? "Show less" : `Show ${hidden} more`}
+                          {isExpanded ? tr("Show less") : tr.format("Show {0} more", hidden)}
                         </button>
                       )}
                     </div>

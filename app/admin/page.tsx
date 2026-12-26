@@ -31,7 +31,7 @@ export default async function AdminPage() {
   const allLivingCitizens = residents.filter(c => !c.draft && c.status !== "dead");
 
   const livingNotables = allLivingCitizens.filter((c) => c.role === "notable");
-  const notablesByBuilding = new Map<string, { id: number; name: string; npcRole: string | null; description: string | null; portrait: string | null; concealed: number }[]>();
+  const notablesByBuilding = new Map<string, { id: number; name: string; npcRole: string | null; description: string | null; descriptionPl?: string | null; gender?: string; portrait: string | null; concealed: number }[]>();
   for (const c of livingNotables) {
     if (!c.buildingId || c.away) continue;
     if (!notablesByBuilding.has(c.buildingId)) notablesByBuilding.set(c.buildingId, []);
@@ -40,6 +40,8 @@ export default async function AdminPage() {
       name: `${c.firstName} ${c.lastName}`,
       npcRole: c.npcRole ?? null,
       description: c.description ?? null,
+      descriptionPl: c.descriptionPl ?? null,
+      gender: c.gender,
       portrait: c.portrait ?? null,
       concealed: c.concealed,
     });

@@ -1,7 +1,9 @@
+import { LanguageProvider } from "@/lib/i18n";
 import type { Metadata, Viewport } from "next";
 import { IM_Fell_English, Cinzel_Decorative } from "next/font/google";
 import "@fontsource-variable/cinzel";
 import "./globals.css";
+import "@/components/map/terrain-weather.css";
 
 const imFell = IM_Fell_English({
   weight: ["400"],
@@ -29,9 +31,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="pl">
       <body className={`${imFell.variable} ${cinzelDecorative.variable} antialiased`}>
-        {children}
+        <LanguageProvider>{children}</LanguageProvider>
       </body>
     </html>
   );

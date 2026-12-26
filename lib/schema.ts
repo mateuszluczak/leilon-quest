@@ -126,7 +126,8 @@ export const citizens = sqliteTable("citizens", {
   craftingIdleDays: integer("crafting_idle_days").notNull().default(0),
   // Notable citizen fields (populated when role = "notable")
   portrait: text("portrait"),        // filename served at /api/portraits/<name>
-  description: text("description"),  // narrative flavour text
+  description: text("description"),  // English, including legacy descriptions
+  descriptionPl: text("description_pl"),
   walkingSprite: text("walking_sprite").unique(),
   npcRole: text("npc_role"),         // character title/role (e.g. "Innkeeper")
   deceasedDate: text("deceased_date"), // in-game date of death

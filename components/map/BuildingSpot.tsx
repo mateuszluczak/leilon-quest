@@ -1,6 +1,8 @@
 "use client";
 
+import { useTranslation } from "@/lib/i18n";
 import { useState, useEffect, useRef } from "react";
+import type { AudioScene } from "@/lib/city-audio";
 import { useFlicker } from "./useFlicker";
 import nightLights from "@/lib/night-lights.json";
 import { buildingStatusLabel, isBuildingClosed } from "@/lib/game-data";
@@ -8,11 +10,13 @@ import type { BuildingWithNpcs } from "@/lib/types";
 
 import { spriteFallbacks } from "@/lib/building-sprites";
 import { MarketWalker } from "./Walkers";
+import ConstructionDust from "./ConstructionDust";
 import ChimneySmoke from "./ChimneySmoke";
 import MarketFountain from "./MarketFountain";
+import TavernOwner from "./TavernOwner";
 import FarmGoats from "./FarmGoats";
 
-function SmithAtWork() {
+function SmithAtWork({strike}:{strike:()=>void}) {
   const [resting, setResting] = useState(false);
   const strikesLeft = useRef(0);
 
@@ -28,20 +32,40 @@ function SmithAtWork() {
   if (resting) return null;
   return (
     <>
-      <div data-walker="torver" className="torver-smith sprite-outline" onAnimationIteration={() => {
-        if (--strikesLeft.current <= 0) setResting(true);
+      <div data-walker="torver" className="torver-smith sprite-outline" onAnimationIteration={event => {
+        if (--strikesLeft.current <= 0 && !event.currentTarget.dataset.followed) setResting(true);
       }} />
-      <div className="torver-spark" />
+      <div className="torver-spark" onAnimationStart={strike} onAnimationIteration={strike} />
     </>
   );
 }
 
 function BuildingLight({ id, sprite }: { id: string; sprite: string }) {
-  const light = useRef<HTMLImageElement>(null);
+  const light = useRef<HTMLImageElement | HTMLDivElement>(null);
 
   useFlicker(light, id === "settlers_camp" || id === "smithy");
 
-  return <img ref={light} aria-hidden="true" alt="" draggable={false}
+  if (sprite === "tower_of_talivar-ruined") {
+    return <div ref={node => { light.current = node; }} aria-hidden="true" className="pointer-events-none absolute inset-0">
+      <svg className="talivar-door h-full w-full" viewBox="0 0 311 657">
+        <defs>
+          <radialGradient id="talivar-glow">
+            <stop stopColor="#ffba58" stopOpacity=".72" />
+            <stop offset="1" stopColor="#ff7628" stopOpacity="0" />
+          </radialGradient>
+          <filter id="talivar-soft" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="5.5" /></filter>
+          <linearGradient id="talivar-steps" x2="0" y2="1">
+            <stop stopColor="#ffca70" stopOpacity=".63" />
+            <stop offset="1" stopColor="#ff9a32" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <ellipse cx="134" cy="433" rx="33" ry="48" fill="url(#talivar-glow)" />
+        <path d="M128 445V419Q128 411 135 409L137 415V450Z" fill="#ffda85" />
+        <path d="M128 445L137 450L151 495L93 484Z" filter="url(#talivar-soft)" fill="url(#talivar-steps)" />
+      </svg>
+    </div>;
+  }
+  return <img ref={node => { light.current = node; }} aria-hidden="true" alt="" draggable={false}
     src={`/sprites/lights/${sprite}.png`}
     className="pointer-events-none absolute inset-0 h-full w-full object-contain" />;
 }
@@ -86,7 +110,9 @@ const MAP_W = 4096;
 const MAP_H = 2806;
 
 interface BuildingSpotProps {
+  scene:AudioScene;
   onHighlight?: (id: string | null) => void;
+  ailon?: boolean;
   torver?: boolean;
   brina?: boolean;
   building: BuildingWithNpcs;
@@ -98,7 +124,9 @@ interface BuildingSpotProps {
 }
 
 export default function BuildingSpot({
+  scene,
   onHighlight,
+  ailon,
   torver,
   brina,
   building,
@@ -108,6 +136,7 @@ export default function BuildingSpot({
   snow,
   concealed = false,
 }: BuildingSpotProps) {
+  const tr = useTranslation();
   const sprites = spriteFallbacks(building.id, building.level, !!building.upgradeEndDate);
   const [fallback, setFallback] = useState({ primary: "", index: 0 });
   const index = fallback.primary === sprites[0] ? fallback.index : 0;
@@ -138,8 +167,8 @@ export default function BuildingSpot({
         width:  building.spriteSize,
         height: spriteH,
       }}
-      aria-label={concealed ? "???" : building.name}
-      title={onHighlight ? undefined : concealed ? "???" : building.name}
+      aria-label={concealed ? "???" : tr(building.name)}
+      title={onHighlight ? undefined : concealed ? "???" : tr(building.name)}
       onMouseEnter={() => onHighlight?.(building.id)}
       onMouseLeave={() => onHighlight?.(null)}
       onFocus={e => { if (e.currentTarget.matches(":focus-visible")) onHighlight?.(building.id); }}
@@ -156,7 +185,7 @@ export default function BuildingSpot({
           <img
             ref={image}
             src={src}
-            alt={building.name}
+            alt={tr(building.name)}
             onError={() => setFallback({ primary: sprites[0], index: index + 1 })}
             style={{ filter: nightMode ? "brightness(.32) saturate(.65)" : undefined, transition: "filter 1s" }}
             className="w-full h-full object-contain"
@@ -185,25 +214,33 @@ export default function BuildingSpot({
         {sprite && !concealed && !building.upgradeEndDate && !isBuildingClosed(building) && (
           <ChimneySmoke sprite={sprite} width={building.spriteSize} height={spriteH} night={nightMode} />
         )}
+        {ailon && !nightMode && !concealed && !building.upgradeEndDate && !isBuildingClosed(building) && sprite === "tavern-level_1" && (
+          <TavernOwner width={building.spriteSize} height={spriteH} />
+        )}
         {torver && !nightMode && !concealed && !building.upgradeEndDate && !isBuildingClosed(building) && sprite === "smithy-level_1" && (
           <div aria-hidden="true" className="pointer-events-none absolute origin-top-left"
             style={{ left: "50%", top: "50%", transform: `scale(${Math.min(building.spriteSize / 167, spriteH / 207)})` }}>
-            <SmithAtWork />
+            <SmithAtWork strike={() => scene.strike?.("smith", {
+              x:building.mapX+building.spriteSize/2,
+              y:building.mapY+spriteH/2+54*Math.min(building.spriteSize/167,spriteH/207),
+            })} />
           </div>
         )}
         {sprite === "market-level_1" && !concealed && !building.upgradeEndDate && (
           <MarketFountain night={nightMode} />
         )}
         {brina && !nightMode && !concealed && !building.upgradeEndDate && building.level !== "ruined" && sprite === "market-level_1" && (
-          <MarketWalker width={building.spriteSize} height={spriteH} />
+          <MarketWalker x={building.mapX} y={building.mapY} width={building.spriteSize} height={spriteH} />
         )}
         {sprite === "pinchwit_farm-level_1" && !nightMode && !concealed && (
           <FarmGoats width={building.spriteSize} height={spriteH} />
         )}
-        {lit && <BuildingLight id={building.id} sprite={nightMode ? sprite : `${sprite}-day`} />}
+        {!concealed && lit && <BuildingLight id={building.id} sprite={nightMode ? sprite : `${sprite}-day`} />}
+
+        {building.upgradeEndDate && !concealed && <ConstructionDust id={building.id} night={!!nightMode} />}
 
         {/* Selection glow */}
-        {isSelected && (
+        {isSelected && !onHighlight && (
           <div
             className="absolute inset-0 rounded-full pointer-events-none"
             style={{ boxShadow: "0 0 0 2px #d4b460, 0 0 14px rgba(212,180,96,0.55)" }}
@@ -228,6 +265,7 @@ export function BuildingNameplate({
   mapScale: number;
   concealed?: boolean;
 }) {
+  const tr = useTranslation();
   const spriteH = building.spriteHeight || building.spriteSize;
   return (
     <div
@@ -260,13 +298,13 @@ export function BuildingNameplate({
             maxWidth: 92,
           }}
         >
-          {concealed ? "???" : building.name}
+          {concealed ? "???" : tr(building.name)}
         </span>
         <span
           className="text-[7px] leading-tight"
           style={{ color: concealed ? "rgba(200,168,75,0.3)" : building.upgradeEndDate ? "#c8a030" : LEVEL_BADGE_COLOR[building.level] }}
         >
-          {concealed ? "Level ?" : buildingStatusLabel(building, building.upgradeEndDate ? "⚒ Building…" : LEVEL_BADGE[building.level])}
+          {concealed ? tr("Level ?") : tr(buildingStatusLabel(building, building.upgradeEndDate ? "⚒ Building…" : LEVEL_BADGE[building.level]))}
         </span>
       </div>
     </div>
@@ -274,6 +312,7 @@ export function BuildingNameplate({
 }
 
 function BuildingPlaceholder({ id, level }: { id: string; level: string }) {
+  const tr = useTranslation();
   const icons: Record<string, string> = {
     fishery:          "🐟",
     market:           "⚖️",

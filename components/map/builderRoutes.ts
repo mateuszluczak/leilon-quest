@@ -17,7 +17,8 @@ function branch(parent: Point[], ...points: Point[]) {
 const square = branch([], [1195,410]);
 const north = branch(square,[1160,406],[1115,379],[1073,351],[990,303],[946,284],[897,295],[846,305]);
 const northGate = branch(north,[818,248],[821,203],[876,176],[876,135]);
-branch(northGate,[971,104],[1085,103],[1195,118],[1279,163],[1321,230]);
+// Approach the graveyard on the west side of its scaffolding, by the gap in the wall.
+branch(northGate,[971,104],[1085,103],[1195,118],[1256,196],[1285,246]);
 branch(north,[852,348],[887,373],[920,396]);
 branch(north,[812,232],[770,215],[705,232],[647,256],[615,290]);
 // The blue roof chimney occludes this lane at (740,337).

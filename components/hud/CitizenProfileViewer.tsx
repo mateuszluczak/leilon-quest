@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslation } from "@/lib/i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useCityUpdate } from "@/lib/sseClient";
 import type { CitizenAssignmentOptions, CitizenWithDetails } from "@/lib/types";
@@ -10,6 +11,7 @@ type ProfileData = { citizens: CitizenWithDetails[]; assignment: CitizenAssignme
 
 /** Profiles, including relative navigation, opened outside the Citizens register. */
 export default function CitizenProfileViewer({ citizenId, onClose }: { citizenId: number; onClose: () => void }) {
+  const tr = useTranslation();
   const [selectedId, setSelectedId] = useState(citizenId);
   const [data, setData] = useState<ProfileData | null>(null);
   const [error, setError] = useState(false);
@@ -28,10 +30,10 @@ export default function CitizenProfileViewer({ citizenId, onClose }: { citizenId
   useEffect(() => { void load(); return () => request.current?.abort(); }, [load]);
   useCityUpdate(load);
   const citizen = data?.citizens.find((c) => c.id === selectedId);
-  if (!citizen || !data || error) return <CivicModal title="Citizen profile" register="Town register" subtitle="Details & connections" className="civic-notice-modal" closeLabel="Close citizen profile" onClose={onClose}>
+  if (!citizen || !data || error) return <CivicModal title={tr("Citizen profile")} subtitle={tr("Details & connections")} className="civic-notice-modal" closeLabel={tr("Close citizen profile")} onClose={onClose}>
     <div className="civic-notice-body">
-      {error ? <><p role="alert">Could not refresh this profile.</p><button type="button" className="civic-filter" onClick={() => void load()}>Try again</button></>
-        : data ? <p role="status">This citizen’s profile is no longer available.</p> : <p role="status">Loading citizen profile…</p>}
+      {error ? <><p role="alert">{tr("Could not refresh this profile.")}</p><button type="button" className="civic-filter" onClick={() => void load()}>{tr("Try again")}</button></>
+        : data ? <p role="status">{tr("This citizen’s profile is no longer available.")}</p> : <p role="status">{tr("Loading citizen profile…")}</p>}
     </div>
   </CivicModal>;
   return <CitizenProfile key={citizen.id} citizen={citizen} professionsEnabled={data.professionsEnabled} isDm={data.isDm}

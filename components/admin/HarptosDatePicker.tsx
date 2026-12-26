@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useTranslation } from "@/lib/i18n";
+import { useState } from "react";
 import { getPeriodsForYear, harptosToDateStr, parseHarptosDate } from "@/lib/harptos";
 
 interface HarptosDatePickerProps {
@@ -13,19 +14,22 @@ const fieldCls =
   "rounded border border-stone-700/60 bg-stone-800/60 px-2 py-1.5 text-sm text-stone-100 focus:border-amber-600/60 focus:outline-none";
 
 export default function HarptosDatePicker({ value, onChange, className }: HarptosDatePickerProps) {
+  const tr = useTranslation();
   const init = parseHarptosDate(value || "1492-01-01");
   const [yearStr, setYearStr] = useState(String(init.year));
   const [period, setPeriod] = useState(init.periodName);
   const [day, setDay] = useState(init.day);
 
-  // Sync internal state when the external value changes
-  useEffect(() => {
-    if (!value) return;
-    const p = parseHarptosDate(value);
-    setYearStr(String(p.year));
-    setPeriod(p.periodName);
-    setDay(p.day);
-  }, [value]);
+  // Keep incomplete edits until the parent supplies a different date.
+  const [lastValue, setLastValue] = useState(value);
+  if (value !== lastValue) {
+    setLastValue(value);
+    if (value) {
+      setYearStr(String(init.year));
+      setPeriod(init.periodName);
+      setDay(init.day);
+    }
+  }
 
   const year = parseInt(yearStr, 10);
   const validYear = !isNaN(year) && year >= 1 && year <= 9999;
@@ -75,8 +79,8 @@ export default function HarptosDatePicker({ value, onChange, className }: Harpto
         min={1}
         max={9999}
         className={`${fieldCls} w-20`}
-        placeholder="Year"
-        title="DR Year"
+        placeholder={tr("Year")}
+        title={tr("DR Year")}
       />
       <select
         value={period}
@@ -85,7 +89,7 @@ export default function HarptosDatePicker({ value, onChange, className }: Harpto
       >
         {periods.map((p) => (
           <option key={p.name} value={p.name}>
-            {p.name}{p.kind === "festival" ? " (festival)" : ""}
+            {p.name}{p.kind === "festival" ? tr(" (festival)") : ""}
           </option>
         ))}
       </select>
@@ -97,8 +101,8 @@ export default function HarptosDatePicker({ value, onChange, className }: Harpto
           min={1}
           max={30}
           className={`${fieldCls} w-16`}
-          placeholder="Day"
-          title="Day of month (1–30)"
+          placeholder={tr("Day")}
+          title={tr("Day of month (1–30)")}
         />
       )}
     </div>

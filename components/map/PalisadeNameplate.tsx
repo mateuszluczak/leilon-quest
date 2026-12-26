@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslation } from "@/lib/i18n";
+
 // Canonical background map dimensions — same as BuildingSpot
 const MAP_W = 4096;
 const MAP_H = 2806;
@@ -40,6 +42,7 @@ interface PalisadeNameplateProps {
 }
 
 export default function PalisadeNameplate({ immersive, underConstruction, level, mapX, mapY, mapScale, onClick }: PalisadeNameplateProps) {
+  const tr = useTranslation();
   return (
     <div
       className="absolute"
@@ -64,7 +67,7 @@ export default function PalisadeNameplate({ immersive, underConstruction, level,
           borderRadius: 2,
           whiteSpace: "nowrap",
         }}
-        title={immersive ? undefined : "Palisade"}
+        title={immersive ? undefined : tr("Palisade")}
       >
         <span
           className="block text-[10px] font-semibold tracking-wide truncate text-center leading-tight"
@@ -74,13 +77,13 @@ export default function PalisadeNameplate({ immersive, underConstruction, level,
             maxWidth: 92,
           }}
         >
-          Palisade
+          {tr("Palisade")}
         </span>
         <span
           className="text-[7px] leading-tight"
           style={{ color: LEVEL_BADGE_COLOR[level] }}
         >
-          {underConstruction ? "⚒ Building…" : LEVEL_LABEL[level]}
+          {underConstruction ? tr("⚒ Building…") : tr(LEVEL_LABEL[level])}
         </span>
       </button>
     </div>

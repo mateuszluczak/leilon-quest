@@ -1,14 +1,14 @@
 "use client";
 
+import { useTranslation } from "@/lib/i18n";
 import { displayRecord } from "@/lib/resource-display";
 
 import QuestText from "@/components/hud/QuestText";
-import type { LinkedQuest as Quest } from "@/lib/quest-mentions";
 import { recoveryPercent } from "@/lib/traits";
 import { burialPenalty, dailyCrewTotals } from "@/lib/resources";
 
 import { guildRequirement, tierOf } from "@/lib/guild";
-import { createContext, useContext, useCallback, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useCityUpdate, usePortraitUrl } from "@/lib/sseClient";
 import CivicFilter from "@/components/hud/CivicFilter";
 import CitizenProfileViewer from "@/components/hud/CitizenProfileViewer";
@@ -18,7 +18,7 @@ import type { BuildingWithNpcs, CitySnapshot } from "@/lib/types";
 import type { TownRecord } from "@/lib/schema";
 import { BUILDING_BLUEPRINTS, buildingStatusLabel, isBuildingClosed, campEffect, townSafety, countsNotableOutput, usesHelpers, MARKET_RATES, NEXT_LEVEL, builderDiscount, computeUpgradeCost, computeUpgradeDays, type Level } from "@/lib/game-data";
 import { formatHarptosDate } from "@/lib/harptos";
-import { Lock, CheckCircle2, Hammer, Coins, Wrench, ChevronRight } from "lucide-react";
+import { Lock, Hammer, Coins, Wrench, ChevronRight } from "lucide-react";
 
 /* ─── Constants ──────────────────────────────────────────────── */
 const LEVEL_LABEL: Record<string, string> = {
@@ -53,27 +53,15 @@ function productionPerDay(value: number): string {
 }
 
 /* ─── Positioning ────────────────────────────────────────────── */
-function calcPosition(
-  anchor: DOMRect,
-  modalH: number,
-): { top: number; left: number } {
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
+function calcPosition(anchor: DOMRect, panel: HTMLElement) {
   const pad = 8;
-  const effectiveH = Math.min(modalH, vh * 0.72);
-
-  // Horizontal: prefer right side, fall back to left if more room there
-  const spaceRight = vw - anchor.right - MODAL_GAP - pad;
-  const spaceLeft  = anchor.left - MODAL_GAP - pad;
-  const useRight   = spaceRight >= MODAL_W || spaceRight >= spaceLeft;
-
-  const left = useRight
-    ? Math.min(anchor.right + MODAL_GAP, vw - MODAL_W - pad)
-    : Math.max(pad, anchor.left - MODAL_GAP - MODAL_W);
-
-  // Vertical: top-align with the building, slide up if it would overflow the bottom
-  const top = Math.max(pad, Math.min(vh - effectiveH - pad, anchor.top));
-
+  const { offsetWidth: width, offsetHeight: height } = panel;
+  const spaceRight = window.innerWidth - anchor.right - MODAL_GAP - pad;
+  const spaceLeft = anchor.left - MODAL_GAP - pad;
+  const useRight = spaceRight >= width || spaceRight >= spaceLeft;
+  const preferred = useRight ? anchor.right + MODAL_GAP : anchor.left - MODAL_GAP - width;
+  const left = Math.max(pad, Math.min(preferred, window.innerWidth - width - pad));
+  const top = Math.max(pad, Math.min(anchor.top, window.innerHeight - height - pad));
   return { top, left };
 }
 
@@ -120,17 +108,27 @@ export default function BuildingModal({
   anchorRect,
   concealed = false,
 }: BuildingModalProps) {
+  const tr = useTranslation();
   const isMobile = useIsMobile();
   const panelRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
 
-  // Measure the panel after first render and compute final position (desktop only)
-  useEffect(() => {
-    if (isMobile || !anchorRect) return;
-    if (panelRef.current) {
-      const h = panelRef.current.offsetHeight;
-      setPos(calcPosition(anchorRect, h));
-    }
+  // Tab changes, translated labels and trade feedback can all resize a popup.
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (isMobile || !anchorRect || !panel) return;
+    const reposition = () => {
+      const next = calcPosition(anchorRect, panel);
+      setPos(prev => prev?.left === next.left && prev.top === next.top ? prev : next);
+    };
+    reposition();
+    const observer = new ResizeObserver(reposition);
+    observer.observe(panel);
+    window.addEventListener("resize", reposition);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", reposition);
+    };
   }, [anchorRect, building.id, isMobile]);
 
   useEffect(() => {
@@ -152,8 +150,8 @@ export default function BuildingModal({
   const style: React.CSSProperties = isMobile
     ? { position: "fixed", inset: 0, width: "100vw", zIndex: 50 }
     : pos
-    ? { position: "fixed", top: pos.top, left: pos.left, width: MODAL_W, zIndex: 50 }
-    : { position: "fixed", top: -9999, left: -9999, width: MODAL_W, zIndex: 50, visibility: "hidden" };
+    ? { position: "fixed", top: pos.top, left: pos.left, width: isMarket ? 390 : MODAL_W, zIndex: 50 }
+    : { position: "fixed", top: -9999, left: -9999, width: isMarket ? 390 : MODAL_W, zIndex: 50, visibility: "hidden" };
 
   return (
     <>
@@ -169,7 +167,7 @@ export default function BuildingModal({
         aria-modal="true"
         style={{
           ...style,
-          maxHeight: isMobile ? "100dvh" : "72vh",
+          maxHeight: isMobile ? "100dvh" : isMarket ? "calc(100dvh - 76px)" : "72vh",
           height: isMobile ? "100dvh" : undefined,
           display: "flex",
           flexDirection: "column",
@@ -181,8 +179,8 @@ export default function BuildingModal({
           color: P.ink,
         }}
       >
-        <CivicHeader compact title={concealed ? "???" : building.name} register="Building register"
-          subtitle={concealed ? "Level ?" : buildingStatusLabel(building, LEVEL_LABEL[building.level])} onClose={onClose} />
+        <CivicHeader compact title={concealed ? "???" : tr(building.name)}
+          subtitle={concealed ? tr("Level ?") : tr(buildingStatusLabel(building, LEVEL_LABEL[building.level]))} onClose={onClose} />
 
         <BuildingContext.Provider value={{ guildTier, availableMaterials }}>
           {isFishery ? (
@@ -215,6 +213,7 @@ export default function BuildingModal({
 
 /* ─── Default content ────────────────────────────────────────── */
 function DefaultContent({ building, buildersCount = 0, freeWorkers = 0, cityDate = "", workerLockReason = null, workerDecreaseLockReason = null }: { building: BuildingWithNpcs; buildersCount?: number; freeWorkers?: number; cityDate?: string; workerLockReason?: string | null; workerDecreaseLockReason?: string | null }) {
+  const tr = useTranslation();
   const bp = BUILDING_BLUEPRINTS[building.id];
   const stats = bp?.[building.level as Level];
   const closed = isBuildingClosed(building);
@@ -252,22 +251,19 @@ function DefaultContent({ building, buildersCount = 0, freeWorkers = 0, cityDate
 
   return (
     <div style={{ color: P.ink }}>
-      <p style={{ fontSize: "13px", lineHeight: 1.6, fontStyle: "italic", color: P.inkFaded, margin: "0 0 12px" }}>
+      <p style={{ fontSize: "12px", lineHeight: 1.6, fontStyle: "italic", color: P.inkFaded, margin: "0 0 12px" }}>
         {building.id === "settlers_camp"
-          ? building.description.replace(/ Can house up to (20|60) citizens at Level I, and 100 at Level II\.$/, "")
+          ? tr(building.description.replace(/ Can house up to (20|60) citizens at Level I, and 100 at Level II\.$/, ""))
           : building.id === "pinchwit_farm"
-            ? building.description.replace(" The animals require daily feeding but are occasionally sold at market for a tidy profit.", "")
-            : building.description}
+            ? tr(building.description.replace(" The animals require daily feeding but are occasionally sold at market for a tidy profit.", ""))
+            : tr(building.description)}
       </p>
       {closed && <p style={{ marginBottom: "12px" }}>
-        No staff on duty. Production and morale bonuses are paused.
-        {building.id === "pinchwit_farm" && building.foodPerDay < 0 && ` The herd still needs ${-building.foodPerDay} food per day.`}
+        {tr("No staff on duty. Production and morale bonuses are paused.")}
+        {building.id === "pinchwit_farm" && building.foodPerDay < 0 && tr.format(" The herd still needs {0} food per day.", -building.foodPerDay)}
       </p>}
-      {!closed && building.id === "pinchwit_farm" && building.level !== "ruined" && (
-        <p style={{ marginBottom: "12px" }}>Goat sales earn gold each day. The herd consumes a fixed amount of feed regardless of morale.</p>
-      )}
       {building.id === "settlers_camp" && (
-        <p style={{ marginBottom: "12px" }}>{campEffect(building.level as Level)}. The camp provides no permanent housing.</p>
+        <p style={{ marginBottom: "12px" }}>{tr(campEffect(building.level as Level))}{tr(". The camp provides no permanent housing.")}</p>
       )}
 
       {/* Under-construction banner */}
@@ -282,18 +278,18 @@ function DefaultContent({ building, buildersCount = 0, freeWorkers = 0, cityDate
           <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "4px" }}>
             <Wrench size={12} color="#8b6a20" />
             <span style={{ fontSize: "10px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.1em", color: "#8b6a20", fontFamily: "var(--font-cinzel), serif" }}>
-              Under Construction
+              {tr("Under Construction")}
             </span>
           </div>
           <p style={{ fontSize: "12px", color: P.inkFaded, margin: 0, fontStyle: "italic" }}>
             {daysRemaining !== null && daysRemaining > 0
-              ? `${daysRemaining} day${daysRemaining !== 1 ? "s" : ""} until complete (${formatHarptosDate(building.upgradeEndDate!)}).`
+              ? tr.format("{0} day{1} until complete ({2}).", daysRemaining, daysRemaining !== 1 ? "s" : "", formatHarptosDate(building.upgradeEndDate!))
               : daysRemaining === 0
-              ? `Ready to complete — advance time to finish.`
-              : `Due: ${formatHarptosDate(building.upgradeEndDate!)}.`
+              ? tr(`Ready to complete — advance time to finish.`)
+              : tr.format("Due: {0}.", formatHarptosDate(building.upgradeEndDate!))
             }
             {building.upgradeBuildersCount != null && building.upgradeBuildersCount > 0 && (
-              <span> {building.upgradeBuildersCount} builder{building.upgradeBuildersCount !== 1 ? "s" : ""} at work.</span>
+              <span> {building.upgradeBuildersCount} {tr.noun(building.upgradeBuildersCount, "builder")} {tr("at work.")}</span>
             )}
           </p>
         </div>
@@ -301,18 +297,18 @@ function DefaultContent({ building, buildersCount = 0, freeWorkers = 0, cityDate
 
       {building.level !== "ruined" && hasProduction && !underConstruction && (!closed || isWorkerBuilding) && (
         <div style={{ marginBottom: "12px" }}>
-          <Section title="Daily Production">
+          <Section title={tr("Daily Production")}>
             {/* Flat production / consumption */}
             {!closed && (building.goldPerDay !== 0 || building.matsPerDay !== 0 || building.foodPerDay !== 0) && (
               <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginBottom: isWorkerBuilding ? "10px" : 0 }}>
                 {building.goldPerDay !== 0 && (
-                  <ParchStat label="Gold"      value={productionPerDay(building.goldPerDay)} color={building.goldPerDay > 0 ? "#8b6a20" : "#8b3020"} />
+                  <ParchStat label={tr("Gold")}      value={productionPerDay(building.goldPerDay)} color={building.goldPerDay > 0 ? "#8b6a20" : "#8b3020"} />
                 )}
                 {building.matsPerDay !== 0 && (
-                  <ParchStat label="Materials" value={productionPerDay(building.matsPerDay)} color={building.matsPerDay > 0 ? "#3a6a7a" : "#8b3020"} />
+                  <ParchStat label={tr("Materials")} value={productionPerDay(building.matsPerDay)} color={building.matsPerDay > 0 ? "#3a6a7a" : "#8b3020"} />
                 )}
                 {building.foodPerDay !== 0 && (
-                  <ParchStat label="Food"      value={productionPerDay(building.foodPerDay)} color={building.foodPerDay > 0 ? "#8b4a18" : "#8b3020"} />
+                  <ParchStat label={tr("Food")}      value={productionPerDay(building.foodPerDay)} color={building.foodPerDay > 0 ? "#8b4a18" : "#8b3020"} />
                 )}
               </div>
             )}
@@ -340,31 +336,7 @@ function DefaultContent({ building, buildersCount = 0, freeWorkers = 0, cityDate
           padding: "10px 12px",
         }}>
           <p style={{ fontSize: "12px", fontStyle: "italic", color: "#8b3020", margin: 0 }}>
-            This building is in ruins. Restore it to unlock its functions.
-          </p>
-        </div>
-      )}
-
-      {/* Quest requirement block */}
-      {questBlocked && (
-        <div style={{
-          marginBottom: "12px",
-          borderRadius: "3px",
-          border: "1px solid rgba(120,80,20,0.45)",
-          background: "rgba(80,50,10,0.07)",
-          padding: "10px 12px",
-        }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "5px" }}>
-            <Lock size={12} color="#8b6a20" />
-            <span style={{ fontSize: "10px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.1em", color: "#8b6a20", fontFamily: "var(--font-cinzel), serif" }}>
-              Quest Required
-            </span>
-          </div>
-          <p style={{ fontSize: "12px", color: P.ink, margin: "0 0 4px", fontWeight: 600 }}>
-            <QuestText text={quest.title} mentions={quest.mentions?.title} />
-          </p>
-          <p style={{ fontSize: "11px", color: P.inkFaded, margin: 0, fontStyle: "italic", lineHeight: 1.5 }}>
-            <QuestText text={quest.description} mentions={quest.mentions?.description} />
+            {tr("This building is in ruins. Restore it to unlock its functions.")}
           </p>
         </div>
       )}
@@ -372,24 +344,24 @@ function DefaultContent({ building, buildersCount = 0, freeWorkers = 0, cityDate
       {/* Upgrade cost — only show when not already under construction */}
       {nextLevel && finalCost && !underConstruction && (
         <div style={{ marginBottom: "12px" }}>
-          <Section title="Upgrade Cost">
-            {requirement && <p style={{ marginBottom: "6px", color: P.ink }}>{requirement}</p>}
+          <Section title={tr("Upgrade Cost")}>
+            {requirement && <p style={{ marginBottom: "6px", color: P.ink }}>{tr(requirement)}</p>}
             <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "5px" }}>
                 <Coins size={13} color="#8b6a20" />
                 <span style={{ fontSize: "13px", fontWeight: 700, color: "#8b6a20" }}>{finalCost.gold}</span>
-                <span style={{ fontSize: "10px", color: P.inkFaded }}>gold</span>
+                <span style={{ fontSize: "10px", color: P.inkFaded }}>{tr("gold")}</span>
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: "5px" }}>
                 <Hammer size={13} color="#3a6a7a" />
                 <span style={{ fontSize: "13px", fontWeight: 700, color: "#3a6a7a" }}>{finalCost.materials}</span>
-                <span style={{ fontSize: "10px", color: P.inkFaded }}>materials</span>
+                <span style={{ fontSize: "10px", color: P.inkFaded }}>{tr("materials")}</span>
               </div>
               {finalDays > 0 && (
                 <div style={{ display: "flex", alignItems: "center", gap: "5px" }}>
                   <Wrench size={13} color="#7a6a4a" />
                   <span style={{ fontSize: "13px", fontWeight: 700, color: "#7a6a4a" }}>{finalDays}</span>
-                  <span style={{ fontSize: "10px", color: P.inkFaded }}>day{finalDays !== 1 ? "s" : ""}</span>
+                  <span style={{ fontSize: "10px", color: P.inkFaded }}>{tr.noun(finalDays, "day")}</span>
                 </div>
               )}
               {discountPct > 0 && (
@@ -398,10 +370,33 @@ function DefaultContent({ building, buildersCount = 0, freeWorkers = 0, cityDate
                   background: "rgba(74,122,74,0.10)", border: "1px solid rgba(74,122,74,0.25)",
                   borderRadius: "3px", padding: "1px 5px",
                 }}>
-                  −{discountPct}% builders
+                  −{discountPct}{tr("% builders")}
                 </span>
               )}
             </div>
+            {/* Quest requirement block */}
+            {questBlocked && (
+              <div style={{
+                marginTop: "10px",
+                borderRadius: "3px",
+                border: "1px solid rgba(120,80,20,0.45)",
+                background: "rgba(80,50,10,0.07)",
+                padding: "10px 12px",
+              }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "5px" }}>
+                  <Lock size={12} color="#8b6a20" />
+                  <span style={{ fontSize: "10px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.1em", color: "#8b6a20", fontFamily: "var(--font-cinzel), serif" }}>
+                    {tr("Quest Required")}
+                  </span>
+                </div>
+                <p style={{ fontSize: "12px", color: P.ink, margin: "0 0 4px", fontWeight: 600 }}>
+                  {tr.quest(quest.title)}
+                </p>
+                <p style={{ fontSize: "11px", color: P.inkFaded, margin: 0, fontStyle: "italic", lineHeight: 1.5 }}>
+                  <QuestText text={quest.description} mentions={quest.mentions?.description} />
+                </p>
+              </div>
+            )}
           </Section>
         </div>
       )}
@@ -409,18 +404,18 @@ function DefaultContent({ building, buildersCount = 0, freeWorkers = 0, cityDate
       {/* Builders guild: show current discount being applied town-wide */}
       {isBuilderBuilding && building.level !== "ruined" && (
         <div style={{ marginBottom: "12px" }}>
-          <Section title="Town-Wide Effect">
+          <Section title={tr("Town-Wide Effect")}>
             <div style={{ display: "flex", alignItems: "center", gap: "7px", padding: "8px 10px", borderRadius: "3px", border: `1px solid ${P.border}`, background: P.inset }}>
               <Wrench size={13} color={P.goldDark} />
               {providedDiscount > 0 ? (
                 <span style={{ fontSize: "12px", color: P.ink }}>
-                  Currently reducing all upgrade costs by{" "}
+                  {tr("Currently reducing all upgrade costs by")}{" "}
                   <strong style={{ color: "#4a7a4a" }}>{providedDiscount}%</strong>
-                  {" "}({building.workers} builder{building.workers !== 1 ? "s" : ""} assigned).
+                  {" "}({building.workers} {tr.noun(building.workers, "builder")} {tr("assigned).")}
                 </span>
               ) : (
                 <span style={{ fontSize: "12px", fontStyle: "italic", color: P.inkFaded }}>
-                  Assign builders to reduce upgrade costs for all buildings.
+                  {tr("Assign builders to reduce upgrade costs for all buildings.")}
                 </span>
               )}
             </div>
@@ -429,7 +424,7 @@ function DefaultContent({ building, buildersCount = 0, freeWorkers = 0, cityDate
       )}
 
       {building.notables.length > 0 && (
-        <Section title="Notable Citizens">
+        <Section title={tr("Notable Citizens")}>
           <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginTop: "8px" }}>
             {building.notables.map((n) => (
               <NpcCard key={n.id} npc={n} />
@@ -457,6 +452,7 @@ export function WorkerSection({
   /** Blocks both buttons (e.g. DM-imposed city lock). */
   lockReason?: string | null;
 }) {
+  const tr = useTranslation();
   const workerLabel = usesHelpers(building.id) ? "Helpers" : (building.id === "barracks" || building.id === "palisade") ? "Guards" : "Workers";
   const [workers, setWorkers] = useState(building.workers);
   const [saving, setSaving] = useState(false);
@@ -487,15 +483,15 @@ export function WorkerSection({
       {/* Worker count row */}
       <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "8px" }}>
         <span style={{ fontSize: "10px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.1em", color: P.goldDark, fontFamily: "var(--font-cinzel), serif" }}>
-          {workerLabel}
+          {tr(workerLabel)}
         </span>
         <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
           <button
-            aria-label="Remove one worker"
+            aria-label={tr("Remove one worker")}
             className="building-worker-stepper"
             onClick={() => setW(workers - 1)}
             disabled={workers === 0 || saving || !!decreaseLockReason || !!lockReason}
-            title={lockReason ?? decreaseLockReason ?? undefined}
+            title={tr(lockReason ?? decreaseLockReason ?? undefined)}
             style={{
               width: "20px", height: "20px", borderRadius: "3px",
               border: `1px solid ${P.border}`, background: "rgba(139,106,48,0.06)",
@@ -508,11 +504,11 @@ export function WorkerSection({
             {workers}/{stats.workersMax}
           </span>
           <button
-            aria-label="Add one worker"
+            aria-label={tr("Add one worker")}
             className="building-worker-stepper"
             onClick={() => setW(workers + 1)}
             disabled={workers >= stats.workersMax || freeWorkers <= 0 || saving || !!lockReason}
-            title={lockReason ?? undefined}
+            title={tr(lockReason ?? undefined)}
             style={{
               width: "20px", height: "20px", borderRadius: "3px",
               border: `1px solid ${P.border}`, background: "rgba(139,106,48,0.06)",
@@ -522,7 +518,7 @@ export function WorkerSection({
             }}
           >+</button>
         </div>
-        {saving && <span style={{ fontSize: "10px", color: P.inkFaded, fontStyle: "italic" }}>saving…</span>}
+        {saving && <span style={{ fontSize: "10px", color: P.inkFaded, fontStyle: "italic" }}>{tr("saving…")}</span>}
       </div>
 
       {/* Notable workers note */}
@@ -537,39 +533,39 @@ export function WorkerSection({
         }}>
           <span style={{ fontSize: "11px", color: P.goldDark }}>★</span>
           <span style={{ fontSize: "11px", color: P.inkFaded, fontStyle: "italic" }}>
-            {notableWorkers} notable {notableWorkers === 1 ? "person" : "persons"} also working — no wage
+            {tr.format("{0} notable {1} also working — no wage", notableWorkers, notableWorkers === 1 ? "person" : "persons")}
           </span>
         </div>
       )}
 
       {stats.materialCostPerWorker && (
         <p style={{ fontSize: "12px", marginBottom: "8px", color: P.ink }}>
-          Crafting · Each trained shipwright earns {stats.goldPerWorker} gold using {stats.materialCostPerWorker} materials per day.
+          {tr("Crafting · Each trained shipwright earns")} {stats.goldPerWorker} {tr("gold using")} {stats.materialCostPerWorker} {tr("materials per day.")}
           {crew.supplied < 1 && <strong style={{ display: "block", color: "#8b3020" }}>
-            {crew.materialsUsed ? "Limited supplies" : "Production paused"} · {crew.materialsUsed} of {crew.materialsNeeded} materials available. Wages still apply.
+            {crew.materialsUsed ? tr("Limited supplies") : tr("Production paused")} · {crew.materialsUsed} {tr("of")} {crew.materialsNeeded} {tr("materials available. Wages still apply.")}
           </strong>}
         </p>
       )}
       {/* Production and wages */}
       <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
         {!!stats.goldPerWorker && (
-          <ParchStat label="Gold" value={productionPerDay(crew.gold)} color={crew.gold > 0 ? "#8b6a20" : P.inkFaded} />
+          <ParchStat label={tr("Gold")} value={productionPerDay(crew.gold)} color={crew.gold > 0 ? "#8b6a20" : P.inkFaded} />
         )}
         {crew.foodPerWorker > 0 && (
-          <ParchStat label="Food" value={productionPerDay(crew.food)} color={crew.output > 0 ? "#8b4a18" : P.inkFaded} />
+          <ParchStat label={tr("Food")} value={productionPerDay(crew.food)} color={crew.output > 0 ? "#8b4a18" : P.inkFaded} />
         )}
-        {stats.materialCostPerWorker && <ParchStat label="Materials used" value={productionPerDay(-crew.materialsUsed)} color="#8b3020" />}
+        {stats.materialCostPerWorker && <ParchStat label={tr("Materials used")} value={productionPerDay(-crew.materialsUsed)} color="#8b3020" />}
         {crew.matsPerWorker > 0 && (
-          <ParchStat label="Materials" value={productionPerDay(crew.materials)} color={crew.output > 0 ? "#3a6a7a" : P.inkFaded} />
+          <ParchStat label={tr("Materials")} value={productionPerDay(crew.materials)} color={crew.output > 0 ? "#3a6a7a" : P.inkFaded} />
         )}
         {crew.wagePerWorker > 0 && (
-          <ParchStat label="Wages" value={productionPerDay(-crew.wages)} color={workers > 0 ? "#8b3020" : P.inkFaded} />
+          <ParchStat label={tr("Wages")} value={productionPerDay(-crew.wages)} color={workers > 0 ? "#8b3020" : P.inkFaded} />
         )}
         {crew.output === 0 && (
           <p style={{ width: "100%", fontSize: "11px", fontStyle: "italic", color: P.inkFaded, margin: 0 }}>
             {building.id === "barracks" || building.id === "palisade"
-              ? "Post guards to improve town safety."
-              : "Assign workers to begin production."
+              ? tr("Post guards to improve town safety.")
+              : tr("Assign workers to begin production.")
             }
           </p>
         )}
@@ -579,11 +575,10 @@ export function WorkerSection({
 }
 
 /* ─── Fishery panel ──────────────────────────────────────────── */
-type FisheryTab = "overview" | "quests" | "stash";
+type FisheryTab = "overview" | "stash";
 
 const FISHERY_TABS: { id: FisheryTab; label: string }[] = [
   { id: "overview", label: "Overview" },
-  { id: "quests",   label: "Quests"   },
   { id: "stash",    label: "Stash"    },
 ];
 
@@ -595,7 +590,6 @@ function FisheryPanel({ building, buildersCount = 0, freeWorkers = 0, cityDate =
       <TabBar tabs={FISHERY_TABS} active={tab} onSelect={(id) => setTab(id as FisheryTab)} />
       <div style={{ flex: 1, overflowY: "auto", padding: "14px", background: P.bg }}>
         {tab === "overview" && <DefaultContent building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} workerLockReason={locked ? CITY_LOCK_REASON : null} />}
-        {tab === "quests"   && <QuestBoard />}
         {tab === "stash"    && <StashForm locked={locked} />}
       </div>
     </>
@@ -643,7 +637,7 @@ type DeceasedNpc = {
   id: number;
   name: string;
   role: string | null;
-  description: string | null;
+  description: string | null; descriptionPl?: string | null; gender?: string;
   portrait: string | null;
   deceasedDate: string | null;
 };
@@ -660,6 +654,7 @@ const GRAVEYARD_TABS = [
 ];
 
 function GraveyardPanel({ building, buildersCount = 0, freeWorkers = 0, cityDate = "", locked = false }: { building: BuildingWithNpcs; buildersCount?: number; freeWorkers?: number; cityDate?: string; locked?: boolean }) {
+  const tr = useTranslation();
   const [tab, setTab] = useState<GraveyardTab>("overview");
   const [data, setData] = useState<GraveyardData | null>(null);
 
@@ -688,20 +683,20 @@ function GraveyardPanel({ building, buildersCount = 0, freeWorkers = 0, cityDate
               const isFull = missing > 0;
               return (
                 <div style={{ marginBottom: "14px" }}>
-                  <Section title="Citizens Lost">
+                  <Section title={tr("Citizens Lost")}>
                     <div style={{ display: "flex", gap: "10px" }}>
-                      <PopStat label="Interred" value={Math.min(deceased, graveCapacity)} color={isFull ? "#8b3020" : "#6b4535"} />
+                      <PopStat label={tr("Interred")} value={Math.min(deceased, graveCapacity)} color={isFull ? "#8b3020" : "#6b4535"} />
                       {graveCapacity > 0 && (
-                        <PopStat label="Grave Slots" value={graveCapacity} color={isFull ? "#8b3020" : P.inkFaded} />
+                        <PopStat label={tr("Grave Slots")} value={graveCapacity} color={isFull ? "#8b3020" : P.inkFaded} />
                       )}
                     </div>
                     {isFull && (
                       <div style={{ marginTop: "8px" }}>
                         <p style={{ fontSize: "11px", fontStyle: "italic", color: "#8b3020", margin: "0 0 4px" }}>
-                          {missing} without a grave. Expand the graveyard to make room.
+                          {missing} {tr("without a grave. Expand the graveyard to make room.")}
                         </p>
                         <p style={{ fontSize: "11px", fontStyle: "italic", color: "#8b3020", margin: 0 }}>
-                          −{burialPenalty(missing)} morale · −5 per missing grave, up to −40.
+                          −{burialPenalty(missing)} {tr("morale · −5 per missing grave, up to −40.")}
                         </p>
                       </div>
                     )}
@@ -712,7 +707,7 @@ function GraveyardPanel({ building, buildersCount = 0, freeWorkers = 0, cityDate
 
             {/* Deceased notable NPCs */}
             {data && data.deceasedNpcs.length > 0 && (
-              <Section title="Notable Fallen">
+              <Section title={tr("Notable Fallen")}>
                 <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginTop: "8px" }}>
                   {data.deceasedNpcs.map((npc) => (
                     <GraveNpcCard key={npc.id} npc={npc} />
@@ -723,7 +718,7 @@ function GraveyardPanel({ building, buildersCount = 0, freeWorkers = 0, cityDate
 
             {data && data.deceasedNpcs.length === 0 && (
               <p style={{ fontSize: "12px", fontStyle: "italic", color: P.inkFaded }}>
-                No notable citizens have yet been interred here.
+                {tr("No notable citizens have yet been interred here.")}
               </p>
             )}
           </div>
@@ -734,6 +729,7 @@ function GraveyardPanel({ building, buildersCount = 0, freeWorkers = 0, cityDate
 }
 
 function GraveNpcCard({ npc }: { npc: DeceasedNpc }) {
+  const tr = useTranslation();
   const [profileOpen, setProfileOpen] = useState(false);
   const [err, setErr] = useState(false);
   const portraitUrl = usePortraitUrl(npc.portrait);
@@ -766,18 +762,18 @@ function GraveNpcCard({ npc }: { npc: DeceasedNpc }) {
       )}
       <div style={{ minWidth: 0, flex: 1 }}>
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: "6px" }}>
-          <button type="button" className="building-notable-name" aria-label={`View profile of ${npc.name}`} onClick={() => setProfileOpen(true)} style={{ fontFamily: "var(--font-cinzel), serif", fontWeight: 700, fontSize: "12px", color: "#4a3020" }}>
+          <button type="button" className="building-notable-name" aria-label={tr.format("View profile of {0}", npc.name)} onClick={() => setProfileOpen(true)} style={{ fontFamily: "var(--font-cinzel), serif", fontWeight: 700, fontSize: "12px", color: "#4a3020" }}>
             {npc.name}
           </button>
-          {npc.role && <span style={{ fontSize: "11px", fontStyle: "italic", color: P.inkFaded }}>{npc.role}</span>}
+          {npc.role && <span style={{ fontSize: "11px", fontStyle: "italic", color: P.inkFaded }}>{tr.individual(npc.role, npc.gender)}</span>}
         </div>
         {npc.deceasedDate && (
           <p style={{ fontSize: "10px", color: "#8b6035", margin: "3px 0 0", fontStyle: "italic" }}>
-            Died {formatHarptosDate(npc.deceasedDate)}
+            {tr("Died")} {formatHarptosDate(npc.deceasedDate)}
           </p>
         )}
-        {npc.description && (
-          <p style={{ fontSize: "11px", lineHeight: 1.4, color: P.inkFaded, margin: "3px 0 0" }}>{npc.description}</p>
+        {tr.description(npc) && (
+          <p style={{ fontSize: "11px", lineHeight: 1.4, color: P.inkFaded, margin: "3px 0 0" }}>{tr.description(npc)}</p>
         )}
       </div>
     </div>
@@ -793,9 +789,10 @@ function TabBar({
   active: string;
   onSelect: (id: string) => void;
 }) {
+  const tr = useTranslation();
   return (
     <div className="civic-building-tabs">
-      {tabs.map((t) => <CivicFilter key={t.id} active={active === t.id} onClick={() => onSelect(t.id)}>{t.label}</CivicFilter>)}
+      {tabs.map((t) => <CivicFilter key={t.id} active={active === t.id} onClick={() => onSelect(t.id)}>{tr(t.label)}</CivicFilter>)}
     </div>
   );
 }
@@ -814,7 +811,7 @@ function MarketPanel({ building, buildersCount = 0, freeWorkers = 0, cityDate = 
   return (
     <>
       <TabBar tabs={MARKET_TABS} active={tab} onSelect={(id) => setTab(id as MarketTab)} />
-      <div style={{ flex: 1, overflowY: "auto", padding: "14px", background: P.bg }}>
+      <div key={tab} style={{ flex: "1 1 auto", minHeight: 0, overflowY: "auto", padding: "14px", background: P.bg }}>
         {tab === "overview" && <DefaultContent building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} workerLockReason={locked ? CITY_LOCK_REASON : null} />}
         {tab === "trade"    && <MarketTrading building={building} locked={locked} />}
       </div>
@@ -826,7 +823,9 @@ type TradeAction = "buy" | "sell";
 type TradeResource = "materials" | "food";
 
 function MarketTrading({ building, locked = false }: { building: BuildingWithNpcs; locked?: boolean }) {
+  const tr = useTranslation();
   const [resources, setResources] = useState<{ gold: number; materials: number; food: number } | null>(null);
+  const isMobile = useIsMobile();
   const [action, setAction]       = useState<TradeAction>("buy");
   const [resource, setResource]   = useState<TradeResource>("materials");
   const [amount, setAmount]       = useState(10);
@@ -849,7 +848,7 @@ function MarketTrading({ building, locked = false }: { building: BuildingWithNpc
     return (
       <div style={{ borderRadius: "3px", border: "1px solid #8b302060", background: "rgba(139,48,32,0.07)", padding: "12px 14px" }}>
         <p style={{ fontSize: "12px", fontStyle: "italic", color: "#8b3020", margin: 0 }}>
-          The market is in ruins — no trading is possible.
+          {tr("The market is in ruins — no trading is possible.")}
         </p>
       </div>
     );
@@ -900,13 +899,13 @@ function MarketTrading({ building, locked = false }: { building: BuildingWithNpc
   return (
     <div style={{ color: P.ink }}>
       {/* Current resources */}
-      {resources && (
+      {isMobile && resources && (
         <div style={{ marginBottom: "14px" }}>
-          <Section title="City Treasury">
+          <Section title={tr("City Treasury")}>
             <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-              <ParchStat label="Gold"      value={resources.gold.toFixed(1)}      color="#8b6a20" />
-              <ParchStat label="Materials" value={resources.materials.toFixed(1)} color="#3a6a7a" />
-              <ParchStat label="Food"      value={resources.food.toFixed(1)}      color="#8b4a18" />
+              <ParchStat label={tr("Gold")}      value={resources.gold.toFixed(1)}      color="#8b6a20" />
+              <ParchStat label={tr("Materials")} value={resources.materials.toFixed(1)} color="#3a6a7a" />
+              <ParchStat label={tr("Food")}      value={resources.food.toFixed(1)}      color="#8b4a18" />
             </div>
           </Section>
         </div>
@@ -914,25 +913,25 @@ function MarketTrading({ building, locked = false }: { building: BuildingWithNpc
 
       {/* Exchange rate info */}
       <div style={{ marginBottom: "14px" }}>
-        <Section title="Current Rates">
+        <Section title={tr("Current Rates")}>
           <div style={{ borderRadius: "3px", border: `1px solid ${P.border}`, background: P.inset, padding: "8px 12px" }}>
             <p style={{ fontSize: "12px", color: P.ink, margin: 0, lineHeight: 1.6 }}>
-              <strong>Buy:</strong> {rate} gold per unit of materials or food
+              <strong>{tr("Buy:")}</strong> {rate} {tr("gold per unit of materials or food")}
             </p>
             <p style={{ fontSize: "12px", color: P.ink, margin: "2px 0 0", lineHeight: 1.6 }}>
-              <strong>Sell:</strong> {rate} units per gold received
+              <strong>{tr("Sell:")}</strong> {rate} {tr.language === "pl" && rate === 2 ? "jednostki za sztukę złota" : tr("units per gold received")}
             </p>
             <p style={{ fontSize: "10px", color: P.inkFaded, margin: "6px 0 0", fontStyle: "italic" }}>
-              {level === "level_1" && "A modest trading post. Merchants drive a hard bargain."}
-              {level === "level_2" && "A thriving market. Fair deals for established traders."}
-              {level === "level_3" && "A prosperous marketplace. Competitive prices and fair exchange."}
+              {level === "level_1" && tr("A modest trading post. Merchants drive a hard bargain.")}
+              {level === "level_2" && tr("A thriving market. Fair deals for established traders.")}
+              {level === "level_3" && tr("A prosperous marketplace. Competitive prices and fair exchange.")}
             </p>
           </div>
         </Section>
       </div>
 
       {/* Trade form */}
-      <Section title="Trade">
+      <Section title={tr("Trade")}>
         {/* Buy / Sell toggle */}
         <div style={{ display: "flex", gap: "4px", marginBottom: "10px" }}>
           <button
@@ -945,7 +944,7 @@ function MarketTrading({ building, locked = false }: { building: BuildingWithNpc
               borderColor: action === "buy" ? P.goldDark : `${P.border}`,
             }}
           >
-            Buy
+            {tr("Buy")}
           </button>
           <button
             onClick={() => { setAction("sell"); setStatus("idle"); setMsg(""); }}
@@ -957,7 +956,7 @@ function MarketTrading({ building, locked = false }: { building: BuildingWithNpc
               borderColor: action === "sell" ? P.goldDark : `${P.border}`,
             }}
           >
-            Sell
+            {tr("Sell")}
           </button>
         </div>
 
@@ -976,7 +975,7 @@ function MarketTrading({ building, locked = false }: { building: BuildingWithNpc
                 textTransform: "capitalize",
               }}
             >
-              {r}
+              {tr.resource(r)}
             </button>
           ))}
         </div>
@@ -984,7 +983,7 @@ function MarketTrading({ building, locked = false }: { building: BuildingWithNpc
         {/* Amount */}
         <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "12px" }}>
           <span style={{ fontSize: "10px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.1em", color: P.goldDark, fontFamily: "var(--font-cinzel), serif", minWidth: "52px" }}>
-            Amount
+            {tr("Amount")}
           </span>
           <button onClick={() => adjustAmount(-10)} style={btnBase}>−10</button>
           <button onClick={() => adjustAmount(-1)} style={btnBase}>−1</button>
@@ -994,7 +993,7 @@ function MarketTrading({ building, locked = false }: { building: BuildingWithNpc
             value={amount}
             onChange={(e) => { const v = parseInt(e.target.value); if (!isNaN(v) && v > 0) setAmount(v); }}
             style={{
-              width: "56px", textAlign: "center",
+              width: "56px", minWidth: 0, flex: 1, textAlign: "center",
               borderRadius: "3px", border: `1px solid ${P.goldDark}90`,
               background: "var(--civic-surface)", color: P.ink,
               padding: "4px 6px", fontSize: "13px", outline: "none",
@@ -1012,17 +1011,17 @@ function MarketTrading({ building, locked = false }: { building: BuildingWithNpc
         }}>
           {action === "buy" ? (
             <p style={{ fontSize: "13px", color: canAfford ? P.ink : "#8b3020", margin: 0 }}>
-              Buy <strong>{amount}</strong> {resource} for{" "}
-              <strong style={{ color: "#8b6a20" }}>{goldCost} gold</strong>
-              {!canAfford && <span style={{ fontSize: "11px", fontStyle: "italic" }}> — not enough gold</span>}
+              {tr("Buy")} <strong>{amount}</strong> {tr(resource)} {tr("for")}{" "}
+              <strong style={{ color: "#8b6a20" }}>{goldCost} {tr("gold")}</strong>
+              {!canAfford && <span style={{ fontSize: "11px", fontStyle: "italic" }}> {tr("— not enough gold")}</span>}
             </p>
           ) : (
             <p style={{ fontSize: "13px", color: canAfford ? P.ink : "#8b3020", margin: 0 }}>
-              Sell <strong>{amount}</strong> {resource} for{" "}
-              <strong style={{ color: "#8b6a20" }}>{goldYield} gold</strong>
-              {!canAfford && <span style={{ fontSize: "11px", fontStyle: "italic" }}> — not enough {resource}</span>}
+              {tr("Sell")} <strong>{amount}</strong> {tr(resource)} {tr("for")}{" "}
+              <strong style={{ color: "#8b6a20" }}>{goldYield} {tr("gold")}</strong>
+              {!canAfford && <span style={{ fontSize: "11px", fontStyle: "italic" }}> {tr("— not enough")} {tr(resource)}</span>}
               {canAfford && (goldYield ?? 0) === 0 && (
-                <span style={{ fontSize: "11px", fontStyle: "italic", color: P.inkFaded }}> — increase amount to yield gold</span>
+                <span style={{ fontSize: "11px", fontStyle: "italic", color: P.inkFaded }}> {tr("— increase amount to yield gold")}</span>
               )}
             </p>
           )}
@@ -1030,7 +1029,7 @@ function MarketTrading({ building, locked = false }: { building: BuildingWithNpc
 
         {locked && (
           <div style={{ borderRadius: "3px", border: "1px solid #8b302060", background: "rgba(139,48,32,0.10)", padding: "8px 10px", marginBottom: "10px" }}>
-            <p style={{ fontSize: "12px", color: "#8b3020", margin: 0 }}>🔒 {CITY_LOCK_REASON}</p>
+            <p style={{ fontSize: "12px", color: "#8b3020", margin: 0 }}>🔒 {tr(CITY_LOCK_REASON)}</p>
           </div>
         )}
 
@@ -1038,7 +1037,7 @@ function MarketTrading({ building, locked = false }: { building: BuildingWithNpc
         <button
           onClick={handleTrade}
           disabled={!canAfford || status === "busy" || (action === "sell" && (goldYield ?? 0) <= 0) || locked}
-          title={locked ? CITY_LOCK_REASON : undefined}
+          title={locked ? tr(CITY_LOCK_REASON) : undefined}
           style={{
             width: "100%",
             background: "linear-gradient(180deg, #3d2010 0%, #2a1508 100%)",
@@ -1049,10 +1048,10 @@ function MarketTrading({ building, locked = false }: { building: BuildingWithNpc
           }}
         >
           {status === "busy"
-            ? "Trading…"
+            ? tr("Trading…")
             : action === "buy"
-            ? `Buy ${amount} ${resource} for ${goldCost}g`
-            : `Sell ${amount} ${resource} for ${goldYield}g`}
+            ? tr.format("Buy {0} {1} for {2}g", amount, tr(resource), goldCost)
+            : tr.format("Sell {0} {1} for {2}g", amount, tr(resource), goldYield)}
         </button>
 
         {/* Result feedback */}
@@ -1063,7 +1062,7 @@ function MarketTrading({ building, locked = false }: { building: BuildingWithNpc
             background: status === "done" ? "rgba(50,100,50,0.08)" : "rgba(139,48,32,0.07)",
           }}>
             <p style={{ fontSize: "12px", color: status === "done" ? "#3a6a3a" : "#8b3020", margin: 0 }}>
-              {msg}
+              {tr(msg)}
             </p>
           </div>
         )}
@@ -1148,6 +1147,7 @@ function getSafetyTier(safetyPct: number): SafetyTier {
 }
 
 function TownSafety({ building, gateGuards, palisadeLevel, lastPatrol, present }: { present: number; building: BuildingWithNpcs; gateGuards: number; palisadeLevel: number; lastPatrol: number | null }) {
+  const tr = useTranslation();
   const { guards, capacity: max, patrol: nextPatrol, palisade, workload } = townSafety(
     building.level as Level, building.workers, palisadeLevel, present, building.upgradeEndDate ? 0 : building.effectiveWorkers, gateGuards,
   );
@@ -1173,21 +1173,21 @@ function TownSafety({ building, gateGuards, palisadeLevel, lastPatrol, present }
             letterSpacing: "0.06em",
             color: tier.color,
           }}>
-            {tier.label} · {total}%
+            {tr(tier.label)} · {total}%
           </span>
           <span style={{ fontSize: "10px", color: P.inkFaded, fontStyle: "italic" }}>
-            {max ? `${guards} of ${max} guards posted` : "Barracks in ruins"}
+            {max ? tr.format("{0} of {1} guards posted", guards, max) : tr("Barracks in ruins")}
           </span>
         </div>
 
         <p style={{ fontSize: "12px", marginBottom: "6px" }}>
-          {lastPatrol == null ? "Projected patrol" : "Last watch"} {patrol}% · Palisade +{palisade} points{patrol + palisade > total && " · Capped at 99%"}
+          {lastPatrol == null ? tr("Projected patrol") : tr("Last watch")} {patrol}{tr("% · Palisade +")}{palisade} {tr("points")}{patrol + palisade > total && tr(" · Capped at 99%")}
         </p>
         {lastPatrol != null && <p style={{ fontSize: "12px", marginBottom: "6px" }}>
-          Next watch with current crew · {Math.min(99, nextPatrol + palisade)}% including palisade
+          {tr("Next watch with current crew ·")} {Math.min(99, nextPatrol + palisade)}{tr("% including palisade")}
         </p>}
         <p style={{ fontSize: "12px", marginBottom: "8px" }}>
-          {palisadeLevel >= 2 && `Gate guards ${gateGuards}/4 · `}{present} residents in town · {Math.round(workload * 100)}% patrol workload
+          {palisadeLevel >= 2 && tr.format("Gate guards {0}/4 · ", gateGuards)}{present} {tr("residents in town ·")} {Math.round(workload * 100)}{tr("% patrol workload")}
         </p>
         {/* Safety bar */}
         <div style={{
@@ -1207,7 +1207,7 @@ function TownSafety({ building, gateGuards, palisadeLevel, lastPatrol, present }
         </div>
 
         <p style={{ fontSize: "12px", lineHeight: 1.6, color: P.inkFaded, margin: 0, fontStyle: "italic" }}>
-          {!patrol && palisade ? "The palisade offers some protection, but no guards patrol the streets." : tier.description}
+          {!patrol && palisade ? tr("The palisade offers some protection, but no guards patrol the streets.") : tr(tier.description)}
         </p>
       </div>
 
@@ -1220,9 +1220,9 @@ function TownSafety({ building, gateGuards, palisadeLevel, lastPatrol, present }
       }}>
         <p style={{ fontSize: "11px", color: P.inkFaded, margin: 0, lineHeight: 1.6 }}>
           <span style={{ fontWeight: 700, fontFamily: "var(--font-cinzel), serif", color: P.goldDark, letterSpacing: "0.06em" }}>
-            DM Note —{" "}
+            {tr("DM Note —")}{" "}
           </span>
-          Town safety determines how the city responds to crime, threats, and hostile events. Larger populations need more guards for the same coverage. Residents who are away do not count. Guard experience and crew size determine patrol strength when the day ends. Additional guards have diminishing returns. Outcomes are resolved at the table.
+          {tr("Town safety determines how the city responds to crime, threats, and hostile events. Larger populations need more guards for the same coverage. Residents who are away do not count. Guard experience and crew size determine patrol strength when the day ends. Additional guards have diminishing returns. Outcomes are resolved at the table.")}
         </p>
       </div>
     </div>
@@ -1237,8 +1237,9 @@ function Infirmary({
   population?: CitySnapshot["population"];
   buildingLevel?: string;
 }) {
+  const tr = useTranslation();
   if (!population) {
-    return <p style={{ fontSize: "13px", fontStyle: "italic", color: P.inkFaded }}>Population data unavailable.</p>;
+    return <p style={{ fontSize: "13px", fontStyle: "italic", color: P.inkFaded }}>{tr("Population data unavailable.")}</p>;
   }
   const total = population.healthy + population.injured + population.exhausted;
   const healPct = recoveryPercent(buildingLevel);
@@ -1247,33 +1248,33 @@ function Infirmary({
   return (
     <div style={{ color: P.ink }}>
       <p style={{ fontSize: "13px", fontStyle: "italic", color: P.inkFaded, marginBottom: "14px" }}>
-        The temple tends to Leilon&apos;s wounded citizens.
+        {tr("The temple tends to Leilon's wounded citizens.")}
       </p>
       <div style={{ display: "flex", gap: "10px", marginBottom: "12px" }}>
-        <PopStat label="Healthy" value={population.healthy} color="#3a6a3a" />
-        {population.exhausted > 0 && <PopStat label="Exhausted" value={population.exhausted} color="#805519" />}
-        <PopStat label="Injured" value={population.injured} color="#8b3020" />
-        <PopStat label="Total"   value={total}              color={P.ink}   />
+        <PopStat label={tr("Healthy")} value={population.healthy} color="#3a6a3a" />
+        {population.exhausted > 0 && <PopStat label={tr("Exhausted")} value={population.exhausted} color="#805519" />}
+        <PopStat label={tr("Injured")} value={population.injured} color="#8b3020" />
+        <PopStat label={tr("Total")}   value={total}              color={P.ink}   />
       </div>
 
       {/* Treatment odds */}
       <div style={{ borderRadius: "3px", border: `1px solid ${P.border}`, background: P.inset, padding: "10px 12px", marginBottom: "10px" }}>
         <p style={{ fontSize: "10px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.1em", color: P.goldDark, fontFamily: "var(--font-cinzel), serif", marginBottom: "6px" }}>
-          Base Treatment Odds
+          {tr("Base Treatment Odds")}
         </p>
         {buildingLevel === "ruined" ? (
           <p style={{ fontSize: "12px", fontStyle: "italic", color: "#8b3020", margin: 0 }}>
-            The temple is in ruins — no treatment is possible.
+            {tr("The temple is in ruins — no treatment is possible.")}
           </p>
         ) : (
           <div style={{ display: "flex", gap: "16px" }}>
             <div>
               <span style={{ fontSize: "18px", fontWeight: "bold", color: "#3a6a3a", lineHeight: 1 }}>{healPct}%</span>
-              <p style={{ fontSize: "10px", color: P.inkFaded, margin: "2px 0 0" }}>recovery</p>
+              <p style={{ fontSize: "10px", color: P.inkFaded, margin: "2px 0 0" }}>{tr("recovery")}</p>
             </div>
             <div>
               <span style={{ fontSize: "18px", fontWeight: "bold", color: "#8b3020", lineHeight: 1 }}>{deathPct}%</span>
-              <p style={{ fontSize: "10px", color: P.inkFaded, margin: "2px 0 0" }}>risk of death</p>
+              <p style={{ fontSize: "10px", color: P.inkFaded, margin: "2px 0 0" }}>{tr("risk of death")}</p>
             </div>
           </div>
         )}
@@ -1282,8 +1283,7 @@ function Infirmary({
       {population.injured > 0 && buildingLevel !== "ruined" && (
         <div style={{ borderRadius: "3px", border: "1px solid #8b302060", background: "rgba(139,48,32,0.07)", padding: "10px 12px" }}>
           <p style={{ fontSize: "12px", fontStyle: "italic", color: "#8b3020", margin: 0 }}>
-            {population.injured} citizen{population.injured !== 1 ? "s are" : " is"} awaiting treatment.
-            Outcomes are resolved by the DM.
+            {tr.format("{0} citizen{1} awaiting treatment. Outcomes are resolved by the DM.", population.injured, population.injured !== 1 ? "s are" : " is")}
           </p>
         </div>
       )}
@@ -1292,6 +1292,7 @@ function Infirmary({
 }
 
 function PopStat({ label, value, color }: { label: string; value: number; color: string }) {
+  const tr = useTranslation();
   return (
     <div style={{
       display: "flex", flexDirection: "column", alignItems: "center",
@@ -1299,92 +1300,14 @@ function PopStat({ label, value, color }: { label: string; value: number; color:
       padding: "10px 16px", flex: 1,
     }}>
       <span style={{ fontSize: "20px", fontWeight: "bold", color, lineHeight: 1 }}>{value}</span>
-      <span style={{ fontSize: "10px", color: P.inkFaded, marginTop: "3px" }}>{label}</span>
+      <span style={{ fontSize: "10px", color: P.inkFaded, marginTop: "3px" }}>{tr(label)}</span>
     </div>
-  );
-}
-
-/* ─── Quest board ────────────────────────────────────────────── */
-const QUEST_BADGE: Record<string, { bg: string; color: string; label: string }> = {
-  active:    { bg: "rgba(139,48,32,0.10)",  color: "#8b3020", label: "Active"    },
-  completed: { bg: "rgba(50,100,50,0.10)",  color: "#3a6a3a", label: "Completed" },
-  failed:    { bg: "rgba(80,60,40,0.10)",   color: "#6b5035", label: "Failed"    },
-};
-
-function QuestBoard() {
-  const [quests, setQuests] = useState<Quest[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  const load = useCallback(async () => {
-    try {
-      const r = await fetch("/api/quests");
-      const d = await r.json();
-      setQuests(d.quests);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => { load(); }, [load]);
-  useCityUpdate(load);
-
-  if (loading) return <p style={{ fontSize: "13px", fontStyle: "italic", color: P.inkFaded }}>Loading quests…</p>;
-
-  const active    = quests.filter((q) => q.status === "active");
-  const completed = quests.filter((q) => q.status === "completed");
-  const failed    = quests.filter((q) => q.status === "failed");
-
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-      <QuestGroup title="Active Quests" quests={active}    emptyText="No active quests." />
-      <QuestGroup title="Completed"     quests={completed} emptyText="" dimmed />
-      <QuestGroup title="Failed"        quests={failed}    emptyText="" dimmed />
-    </div>
-  );
-}
-
-function QuestGroup({ title, quests, emptyText, dimmed }: {
-  title: string; quests: Quest[]; emptyText: string; dimmed?: boolean;
-}) {
-  if (quests.length === 0 && !emptyText) return null;
-  return (
-    <Section title={title}>
-      {quests.length === 0 ? (
-        <p style={{ fontSize: "12px", fontStyle: "italic", color: P.inkFaded }}>{emptyText}</p>
-      ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: "6px", marginTop: "8px" }}>
-          {quests.map((q) => {
-            const badge = QUEST_BADGE[q.status];
-            return (
-              <div key={q.id} style={{
-                borderRadius: "3px", border: `1px solid ${P.border}`, background: P.inset,
-                padding: "8px 10px", opacity: dimmed ? 0.6 : 1,
-              }}>
-                <div style={{ display: "flex", alignItems: "flex-start", gap: "7px" }}>
-                  <span style={{
-                    flexShrink: 0, borderRadius: "3px", padding: "2px 5px",
-                    fontSize: "9px", fontWeight: 700, textTransform: "uppercase",
-                    background: badge.bg, color: badge.color, marginTop: "1px",
-                  }}>
-                    {badge.label}
-                  </span>
-                  <div>
-                    <p style={{ fontSize: "12px", fontWeight: 600, color: P.ink, margin: 0 }}><QuestText text={q.title} mentions={q.mentions?.title} /></p>
-                    {q.description && <p style={{ fontSize: "11px", color: P.inkFaded, margin: "2px 0 0" }}><QuestText text={q.description} mentions={q.mentions?.description} /></p>}
-                    <p style={{ fontSize: "10px", color: `${P.inkFaded}90`, margin: "4px 0 0" }}>{formatHarptosDate(q.dateAdded)}</p>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </Section>
   );
 }
 
 /* ─── Stash form ─────────────────────────────────────────────── */
 function StashForm({ locked = false }: { locked?: boolean }) {
+  const tr = useTranslation();
   const [amount, setAmount] = useState(0);
   const [from, setFrom] = useState("");
   const [note, setNote] = useState("");
@@ -1411,27 +1334,27 @@ function StashForm({ locked = false }: { locked?: boolean }) {
   return (
     <div>
       <p style={{ fontSize: "13px", fontStyle: "italic", color: P.inkFaded, marginBottom: "12px" }}>
-        Donate gold to the city treasury.
+        {tr("Donate gold to the city treasury.")}
       </p>
       {locked && (
         <div style={{ borderRadius: "3px", border: "1px solid #8b302060", background: "rgba(139,48,32,0.10)", padding: "8px 10px", marginBottom: "10px" }}>
-          <p style={{ fontSize: "12px", color: "#8b3020", margin: 0 }}>🔒 {CITY_LOCK_REASON}</p>
+          <p style={{ fontSize: "12px", color: "#8b3020", margin: 0 }}>🔒 {tr(CITY_LOCK_REASON)}</p>
         </div>
       )}
       {status === "done" && (
         <div style={{ borderRadius: "3px", border: "1px solid #3a6a3a60", background: "rgba(50,100,50,0.08)", padding: "8px 10px", marginBottom: "10px" }}>
-          <p style={{ fontSize: "12px", color: "#3a6a3a", margin: 0 }}>Donation recorded. Thank you, citizen!</p>
+          <p style={{ fontSize: "12px", color: "#3a6a3a", margin: 0 }}>{tr("Donation recorded. Thank you, citizen!")}</p>
         </div>
       )}
       {status === "error" && (
         <div style={{ borderRadius: "3px", border: "1px solid #8b302060", background: "rgba(139,48,32,0.07)", padding: "8px 10px", marginBottom: "10px" }}>
-          <p style={{ fontSize: "12px", color: "#8b3020", margin: 0 }}>Something went wrong. Please try again.</p>
+          <p style={{ fontSize: "12px", color: "#8b3020", margin: 0 }}>{tr("Something went wrong. Please try again.")}</p>
         </div>
       )}
       <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
         <div>
           <label style={{ display: "block", marginBottom: "4px", fontSize: "10px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.12em", fontFamily: "var(--font-cinzel), serif", color: P.goldDark }}>
-            Amount (gold)
+            {tr("Amount (gold)")}
           </label>
           <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
             <button type="button" onClick={() => setAmount(Math.max(0, amount - 10))}
@@ -1443,10 +1366,10 @@ function StashForm({ locked = false }: { locked?: boolean }) {
               style={{ padding: "4px 8px", fontSize: "12px", border: `1px solid ${P.goldDark}`, borderRadius: "3px", color: P.ink, background: "rgba(200,168,75,0.10)", cursor: "pointer" }}>+10</button>
           </div>
         </div>
-        <input type="text" placeholder="Your name (optional)" value={from} onChange={(e) => setFrom(e.target.value)} style={inputStyle} />
-        <input type="text" placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} style={inputStyle} />
+        <input type="text" placeholder={tr("Your name (optional)")} value={from} onChange={(e) => setFrom(e.target.value)} style={inputStyle} />
+        <input type="text" placeholder={tr("Note (optional)")} value={note} onChange={(e) => setNote(e.target.value)} style={inputStyle} />
         <button type="submit" disabled={amount <= 0 || status === "submitting" || locked}
-          title={locked ? CITY_LOCK_REASON : undefined}
+          title={locked ? tr(CITY_LOCK_REASON) : undefined}
           style={{
             background: "linear-gradient(180deg, #3d2010 0%, #2a1508 100%)",
             color: "#d4b460", border: `1px solid ${P.goldDark}`,
@@ -1454,7 +1377,7 @@ function StashForm({ locked = false }: { locked?: boolean }) {
             padding: "7px 14px", borderRadius: "3px", cursor: locked ? "not-allowed" : "pointer",
             opacity: amount <= 0 || status === "submitting" || locked ? 0.4 : 1,
           }}>
-          {status === "submitting" ? "Donating…" : `Donate ${amount} Gold`}
+          {status === "submitting" ? tr("Donating…") : tr.format("Donate {0} Gold", amount)}
         </button>
       </form>
     </div>
@@ -1468,6 +1391,7 @@ const RECORD_LABEL: Record<string, string> = {
 };
 
 function PublicRecords() {
+  const tr = useTranslation();
   const [records, setRecords] = useState<TownRecord[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -1484,16 +1408,16 @@ function PublicRecords() {
   useEffect(() => { load(); }, [load]);
   useCityUpdate(load);
 
-  if (loading) return <p style={{ fontSize: "13px", fontStyle: "italic", color: P.inkFaded }}>Loading records…</p>;
-  if (records.length === 0) return <p style={{ fontSize: "13px", fontStyle: "italic", color: P.inkFaded }}>No records yet.</p>;
+  if (loading) return <p style={{ fontSize: "13px", fontStyle: "italic", color: P.inkFaded }}>{tr("Loading records…")}</p>;
+  if (records.length === 0) return <p style={{ fontSize: "13px", fontStyle: "italic", color: P.inkFaded }}>{tr("No records yet.")}</p>;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
       {records.map((r) => (
         <div key={r.id} style={{ borderRadius: "3px", border: `1px solid ${P.goldDark}35`, background: "rgba(200,168,75,0.04)", padding: "8px 10px" }}>
-          <p style={{ fontSize: "12px", lineHeight: 1.4, color: P.ink, margin: 0 }}>{displayRecord(r)}</p>
+          <p style={{ fontSize: "12px", lineHeight: 1.4, color: P.ink, margin: 0 }}>{tr.record(r.type, displayRecord(r))}</p>
           <div style={{ marginTop: "3px", display: "flex", gap: "6px", fontSize: "10px", color: P.inkFaded }}>
-            <span>{RECORD_LABEL[r.type] ?? r.type}</span>
+            <span>{tr(RECORD_LABEL[r.type] ?? r.type)}</span>
             <span>·</span>
             <span>{formatHarptosDate(r.gameDate)}</span>
           </div>
@@ -1505,6 +1429,7 @@ function PublicRecords() {
 
 /* ─── NPC card ───────────────────────────────────────────────── */
 function NpcPortrait({ npc, concealed }: { npc: { name: string; portrait: string | null }; concealed?: boolean }) {
+  const tr = useTranslation();
   const [err, setErr] = useState(false);
   const portraitUrl = usePortraitUrl(npc.portrait);
   if (npc.portrait && !concealed && !err) {
@@ -1527,18 +1452,19 @@ function NpcPortrait({ npc, concealed }: { npc: { name: string; portrait: string
   );
 }
 
-function NpcCard({ npc }: { npc: { id: number; name: string; npcRole: string | null; description: string | null; portrait: string | null; concealed: number } }) {
+function NpcCard({ npc }: { npc: { id: number; name: string; npcRole: string | null; description: string | null; descriptionPl?: string | null; gender?: string; portrait: string | null; concealed: number } }) {
+  const tr = useTranslation();
   const isConcealed = npc.concealed === 1;
   const [profileOpen, setProfileOpen] = useState(false);
   return <>
-    <button type="button" className="building-notable-card" aria-label={`View profile of ${isConcealed ? "???" : npc.name}`} onClick={() => setProfileOpen(true)}>
+    <button type="button" className="building-notable-card" aria-label={tr.format("View profile of {0}", isConcealed ? "???" : npc.name)} onClick={() => setProfileOpen(true)}>
       <NpcPortrait npc={npc} concealed={isConcealed} />
       <span style={{ minWidth: 0, flex: 1 }}>
         <span style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: "6px" }}>
           <span style={{ fontFamily: "var(--font-cinzel), serif", fontWeight: 700, fontSize: "12px", color: P.ink }}>{isConcealed ? "???" : npc.name}</span>
-          {!isConcealed && npc.npcRole && <span style={{ fontSize: "11px", fontStyle: "italic", color: P.inkFaded }}>{npc.npcRole}</span>}
+          {!isConcealed && npc.npcRole && <span style={{ fontSize: "11px", fontStyle: "italic", color: P.inkFaded }}>{tr.individual(npc.npcRole, npc.gender)}</span>}
         </span>
-        {!isConcealed && npc.description && <span style={{ display: "block", fontSize: "11px", lineHeight: 1.4, color: P.inkFaded, margin: "3px 0 0" }}>{npc.description}</span>}
+        {!isConcealed && tr.description(npc) && <span style={{ display: "block", fontSize: "11px", lineHeight: 1.4, color: P.inkFaded, margin: "3px 0 0" }}>{tr.description(npc)}</span>}
       </span>
       <ChevronRight size={16} aria-hidden="true" />
     </button>
@@ -1548,11 +1474,12 @@ function NpcCard({ npc }: { npc: { id: number; name: string; npcRole: string | n
 
 /* ─── Shared primitives ──────────────────────────────────────── */
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  const tr = useTranslation();
   return (
     <div>
       <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px" }}>
         <span style={{ flexShrink: 0, fontSize: "10px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.14em", fontFamily: "var(--font-cinzel), serif", color: P.goldDark }}>
-          {title}
+          {tr(title)}
         </span>
         <div style={{ flex: 1, height: "1px", background: `${P.goldDark}40` }} />
       </div>
@@ -1562,10 +1489,11 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 function ParchStat({ label, value, color }: { label: string; value: string; color: string }) {
+  const tr = useTranslation();
   return (
     <div style={{ display: "flex", flexDirection: "column", alignItems: "center", padding: "6px 12px", minWidth: "76px", borderRadius: "3px", border: `1px solid ${P.border}`, background: P.inset }}>
-      <span style={{ fontSize: "12px", fontWeight: 700, color, lineHeight: 1 }}>{value}</span>
-      <span style={{ fontSize: "10px", color: P.inkFaded, marginTop: "3px" }}>{label}</span>
+      <span style={{ fontSize: "12px", fontWeight: 700, color, lineHeight: 1 }}>{tr(value)}</span>
+      <span style={{ fontSize: "10px", color: P.inkFaded, marginTop: "3px" }}>{tr(label)}</span>
     </div>
   );
 }

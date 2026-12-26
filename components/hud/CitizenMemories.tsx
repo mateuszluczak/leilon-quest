@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslation } from "@/lib/i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useCityUpdate } from "@/lib/sseClient";
 import { formatHarptosDate } from "@/lib/harptos";
@@ -37,18 +38,19 @@ export function useMemories(citizenId: number) {
 }
 
 export default function CitizenMemories({ citizenId }: { citizenId: number }) {
+  const tr = useTranslation();
   const { entries, failed, reload } = useMemories(citizenId);
   const [expanded, setExpanded] = useState(false);
   return <section className="citizen-profile-section">
     <div className="citizen-profile-section-title">
-      <h3>Memories</h3>
+      <h3>{tr("Memories")}</h3>
       {entries && entries.length > 3 && <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-        {expanded ? "Show fewer" : `Show all (${entries.length})`}
+        {expanded ? tr("Show fewer") : tr.format("Show all ({0})", entries.length)}
       </button>}
-      {failed && <button type="button" onClick={reload}>Unable to load memories. Retry</button>}
+      {failed && <button type="button" onClick={reload}>{tr("Unable to load memories. Retry")}</button>}
     </div>
     {!failed && !entries?.length && <p className="citizen-profile-connections" role="status">
-      {entries === null ? "Loading memories…" : "No memories recorded yet."}
+      {entries === null ? tr("Loading memories…") : tr("No memories recorded yet.")}
     </p>}
     {entries && entries.length > 0 && <ol className="citizen-memories">
       {(expanded ? entries : entries.slice(0, 3)).map(memory =>

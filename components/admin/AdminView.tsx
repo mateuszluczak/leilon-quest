@@ -1,4 +1,5 @@
 "use client";
+import { useTranslation } from "@/lib/i18n";
 import { PALISADE_PROJECT } from "@/lib/gates";
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -36,6 +37,7 @@ interface AdminViewProps {
 }
 
 export default function AdminView({ initial, sprites }: AdminViewProps) {
+  const tr = useTranslation();
   const [snapshot, setSnapshot] = useState<CitySnapshot>(initial);
   const [activeTab, setActiveTab] = useState<Tab>("buildings");
   const [notification, setNotification] = useState<{ type: "success" | "error"; message: string } | null>(null);
@@ -91,15 +93,15 @@ export default function AdminView({ initial, sprites }: AdminViewProps) {
       {/* Header */}
       <header className="flex shrink-0 items-center justify-between border-b border-stone-800 bg-stone-950 px-6 py-3">
         <div>
-          <h1 className="text-lg font-bold text-amber-400">DM Panel — City of Leilon</h1>
+          <h1 className="text-lg font-bold text-amber-400">{tr("DM Panel — City of Leilon")}</h1>
           <p className="text-xs text-stone-500">
             {formatHarptosDate(snapshot.city.currentDate)} &nbsp;·&nbsp;
-            {fmtN(snapshot.city.gold)}g &nbsp;{fmtN(snapshot.city.materials)}m &nbsp;{snapshot.city.population} pop
+            {fmtN(snapshot.city.gold)}{tr("g  ")}{fmtN(snapshot.city.materials)}{tr("m  ")}{snapshot.city.population} {tr("pop")}
           </p>
         </div>
         <div className="flex items-center gap-3">
           {busy && (
-            <span className="text-xs text-stone-500 italic">Saving…</span>
+            <span className="text-xs text-stone-500 italic">{tr("Saving…")}</span>
           )}
           <button
             type="button"
@@ -124,21 +126,21 @@ export default function AdminView({ initial, sprites }: AdminViewProps) {
                 setBusy(false);
               }
             }}
-            title={snapshot.city.locked ? "Unlock the city — players can edit again" : "Lock the city — freeze player allocations, stash, market"}
+            title={snapshot.city.locked ? tr("Unlock the city — players can edit again") : tr("Lock the city — freeze player allocations, stash, market")}
             className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
               snapshot.city.locked
                 ? "border-red-700/60 bg-red-950/60 text-red-300 hover:bg-red-950/80"
                 : "border-stone-700 text-stone-400 hover:border-amber-600/60 hover:text-amber-400"
             }`}
           >
-            {snapshot.city.locked ? "🔒 Locked" : "🔓 Unlocked"}
+            {snapshot.city.locked ? tr("🔒 Locked") : tr("🔓 Unlocked")}
           </button>
           <a
             href="/"
             target="_blank"
             className="rounded-lg border border-stone-700 px-3 py-1.5 text-xs text-stone-400 transition hover:border-stone-500 hover:text-stone-200"
           >
-            View Map ↗
+            {tr("View Map ↗")}
           </a>
           <form action="/api/auth/logout" method="POST">
             <button
@@ -150,7 +152,7 @@ export default function AdminView({ initial, sprites }: AdminViewProps) {
                 window.location.href = "/admin/login";
               }}
             >
-              Logout
+              {tr("Logout")}
             </button>
           </form>
         </div>
@@ -168,7 +170,7 @@ export default function AdminView({ initial, sprites }: AdminViewProps) {
                 : "text-stone-500 hover:text-stone-300"
             }`}
           >
-            {tab.label}
+            {tr(tab.label)}
           </button>
         ))}
       </nav>
@@ -182,7 +184,7 @@ export default function AdminView({ initial, sprites }: AdminViewProps) {
               : "border-red-700/50 bg-red-950/90 text-red-400"
           }`}
         >
-          {notification.message}
+          {tr(notification.message)}
         </div>
       )}
 

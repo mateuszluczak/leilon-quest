@@ -1,4 +1,5 @@
 "use client";
+import { useTranslation } from "@/lib/i18n";
 import { PALISADE_PROJECT } from "@/lib/gates";
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -33,7 +34,7 @@ interface CitizenRow extends Experience, Pick<Citizen, "traits" | "racialOverrid
   npcRole: string | null;
   notes: string | null;
   portrait: string | null;
-  description: string | null;
+  description: string | null; descriptionPl?: string | null;
   deceasedDate: string | null;
   concealed: number;
   away: number;
@@ -124,10 +125,11 @@ function getWorkerSlots(building: BuildingWithNpcs): { current: number; max: num
 // ── Stat pill ──────────────────────────────────────────────────────
 
 function StatPill({ label, value, accent }: { label: string; value: number; accent?: string }) {
+  const tr = useTranslation();
   return (
     <div className="flex items-center gap-1.5 rounded-full border border-stone-700/60 bg-stone-900/60 px-3 py-1">
       <span className={`text-sm font-bold tabular-nums ${accent ?? "text-stone-200"}`}>{value}</span>
-      <span className="text-xs text-stone-500">{label}</span>
+      <span className="text-xs text-stone-500">{tr(label)}</span>
     </div>
   );
 }
@@ -146,6 +148,7 @@ interface AddFormState {
 const BLANK_FORM: AddFormState = { firstName: "", lastName: "", race: "human", gender: "male", age: "20", role: "citizen" };
 
 function AddCitizenForm({ citizens, onAdded }: { citizens: CitizenRow[]; onAdded: () => void }) {
+  const tr = useTranslation();
   const [form, setForm] = useState<AddFormState>(BLANK_FORM);
   const [draft, setDraft] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -213,13 +216,13 @@ function AddCitizenForm({ citizens, onAdded }: { citizens: CitizenRow[]; onAdded
   return (
     <form onSubmit={handleSubmit} className="rounded-xl border border-stone-700/50 bg-stone-900/40 p-4 space-y-3">
       <div className="flex items-center justify-between mb-1">
-        <span className="text-xs font-bold uppercase tracking-widest text-stone-500">New Citizen</span>
+        <span className="text-xs font-bold uppercase tracking-widest text-stone-500">{tr("New Citizen")}</span>
         <button
           type="button"
           onClick={generateRandom}
           className="rounded-full border border-amber-700/50 px-3 py-1 text-xs font-semibold text-amber-400 hover:bg-amber-900/30 transition"
         >
-          Generate Random
+          {tr("Generate Random")}
         </button>
       </div>
 
@@ -231,12 +234,12 @@ function AddCitizenForm({ citizens, onAdded }: { citizens: CitizenRow[]; onAdded
             <div key={key} className="relative">
               <input
                 className={`${field} w-40 pr-8`}
-                placeholder={label}
-                aria-label={label}
+                placeholder={tr(label)}
+                aria-label={tr(label)}
                 value={form[key]}
                 onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))}
               />
-              <button type="button" title={action} aria-label={action}
+              <button type="button" title={tr(action)} aria-label={tr(action)}
                 className="absolute inset-y-0 right-0 px-2 text-amber-500 hover:text-amber-300"
                 onClick={() => reroll(key)}>
                 <Dices size={15} />
@@ -245,22 +248,22 @@ function AddCitizenForm({ citizens, onAdded }: { citizens: CitizenRow[]; onAdded
           );
         })}
         <select className={field} value={form.race} onChange={(e) => setForm((f) => ({ ...f, race: e.target.value as Race }))}>
-          {RACES.map((r) => <option key={r} value={r}>{r}</option>)}
+          {RACES.map((r) => <option key={r} value={r}>{tr(r)}</option>)}
         </select>
         <select className={field} value={form.gender} onChange={(e) => setForm((f) => ({ ...f, gender: e.target.value as Gender }))}>
-          <option value="male">Male</option>
-          <option value="female">Female</option>
+          <option value="male">{tr("Male")}</option>
+          <option value="female">{tr("Female")}</option>
         </select>
         <input
           className={`${field} w-16`}
           type="number" min={0} max={120}
-          placeholder="Age"
+          placeholder={tr("Age")}
           value={form.age}
           onChange={(e) => setForm((f) => ({ ...f, age: e.target.value }))}
         />
         <select className={field} value={form.role} onChange={(e) => setForm((f) => ({ ...f, role: e.target.value }))}>
-          <option value="citizen">Citizen</option>
-          <option value="notable">Notable</option>
+          <option value="citizen">{tr("Citizen")}</option>
+          <option value="notable">{tr("Notable")}</option>
         </select>
         <label className="flex items-center gap-1.5 cursor-pointer text-xs text-stone-400 hover:text-stone-200 select-none">
           <input
@@ -269,17 +272,17 @@ function AddCitizenForm({ citizens, onAdded }: { citizens: CitizenRow[]; onAdded
             onChange={(e) => setDraft(e.target.checked)}
             className="accent-amber-600"
           />
-          Save as draft
+          {tr("Save as draft")}
         </label>
         <button
           type="submit"
           disabled={busy}
           className="rounded-lg bg-amber-700 px-4 py-1.5 text-xs font-semibold text-amber-100 transition hover:bg-amber-600 disabled:opacity-40"
         >
-          {busy ? "Adding…" : draft ? "Save Draft" : "Add Citizen"}
+          {busy ? tr("Adding…") : draft ? tr("Save Draft") : tr("Add Citizen")}
         </button>
       </div>
-      {error && <p className="text-xs text-red-400">{error}</p>}
+      {error && <p className="text-xs text-red-400">{tr(error)}</p>}
     </form>
   );
 }
@@ -287,6 +290,7 @@ function AddCitizenForm({ citizens, onAdded }: { citizens: CitizenRow[]; onAdded
 // ── Main component ─────────────────────────────────────────────────
 
 export default function CitizensManager({ buildings, cityDate: _cityDate, onAction }: CitizensManagerProps) {
+  const tr = useTranslation();
   const [walkerNames, setWalkerNames] = useState<string[]>([]);
   const [citizens, setCitizens] = useState<CitizenRow[]>([]);
   const [stats, setStats] = useState<CitizenStats | null>(null);
@@ -327,7 +331,7 @@ export default function CitizensManager({ buildings, cityDate: _cityDate, onActi
     .filter((c) => {
       if (search.trim()) {
         const q = search.toLowerCase();
-        if (![`${c.firstName} ${c.lastName}`, RACIAL[ancestry(c)].name, ...c.traits.map(t => TRAITS[t.id].name)].some(v => v.toLowerCase().includes(q))) return false;
+        if (![`${c.firstName} ${c.lastName}`, RACIAL[ancestry(c)].name, ...c.traits.map(t => TRAITS[t.id].name)].some(v => tr(v).toLowerCase().includes(q))) return false;
       }
       if (locationFilter === "unassigned" && c.buildingId !== null) return false;
       if (locationFilter && locationFilter !== "unassigned" && c.buildingId !== locationFilter) return false;
@@ -357,16 +361,16 @@ export default function CitizensManager({ buildings, cityDate: _cityDate, onActi
       {/* Stats bar */}
       {stats && (
         <div className="flex flex-wrap gap-2">
-          <StatPill label="Living"     value={stats.total}      accent="text-stone-200" />
-          <StatPill label="Healthy"    value={stats.healthy}    accent="text-green-400" />
-          <StatPill label="Exhausted"    value={stats.exhausted}    accent="text-amber-400" />
-          <StatPill label="Injured"    value={stats.injured}    accent="text-red-400" />
-          <StatPill label="Deceased"   value={stats.deceased}   accent="text-stone-500" />
-          <StatPill label="Working"  value={stats.working}  accent="text-amber-400" />
-          <StatPill label="Free"     value={stats.free}     accent="text-sky-400" />
-          <StatPill label="Children" value={stats.children} />
-          <StatPill label="Elders"     value={stats.elders} />
-          <StatPill label="Notable"    value={stats.notables}   accent="text-purple-400" />
+          <StatPill label={tr("Living")}     value={stats.total}      accent="text-stone-200" />
+          <StatPill label={tr("Healthy")}    value={stats.healthy}    accent="text-green-400" />
+          <StatPill label={tr("Exhausted")}    value={stats.exhausted}    accent="text-amber-400" />
+          <StatPill label={tr("Injured")}    value={stats.injured}    accent="text-red-400" />
+          <StatPill label={tr("Deceased")}   value={stats.deceased}   accent="text-stone-500" />
+          <StatPill label={tr("Working")}  value={stats.working}  accent="text-amber-400" />
+          <StatPill label={tr("Free")}     value={stats.free}     accent="text-sky-400" />
+          <StatPill label={tr("Children")} value={stats.children} />
+          <StatPill label={tr("Elders")}     value={stats.elders} />
+          <StatPill label={tr("Notable")}    value={stats.notables}   accent="text-purple-400" />
         </div>
       )}
 
@@ -376,7 +380,7 @@ export default function CitizensManager({ buildings, cityDate: _cityDate, onActi
           onClick={() => setAddOpen((o) => !o)}
           className="rounded-lg border border-stone-700 px-4 py-1.5 text-xs font-semibold text-stone-400 transition hover:border-amber-600/60 hover:text-amber-400"
         >
-          {addOpen ? "− Hide Form" : "+ Add Citizen"}
+          {addOpen ? tr("− Hide Form") : tr("+ Add Citizen")}
         </button>
       </div>
       {addOpen && <AddCitizenForm citizens={citizens} onAdded={() => { loadCitizens(); setAddOpen(false); }} />}
@@ -386,26 +390,26 @@ export default function CitizensManager({ buildings, cityDate: _cityDate, onActi
         <div className="flex flex-wrap gap-2 items-center">
           <input
             type="text"
-            placeholder="Search by name or trait…"
+            placeholder={tr("Search by name or trait…")}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="rounded-lg border border-stone-700/60 bg-stone-800/60 px-3 py-2 text-sm text-stone-100 placeholder-stone-600 focus:border-amber-600/60 focus:outline-none w-56"
           />
-          <select aria-label="Sort citizens" value={sortOrder} onChange={(e) => setSortOrder(e.target.value)}
+          <select aria-label={tr("Sort citizens")} value={sortOrder} onChange={(e) => setSortOrder(e.target.value)}
             className="rounded-lg border border-stone-700/60 bg-stone-800/60 px-3 py-2 text-sm text-stone-100 focus:border-amber-600/60 focus:outline-none">
-            <option value="notable">Notables first</option>
-            <option value="surname-asc">Surname: A–Z</option>
-            <option value="surname-desc">Surname: Z–A</option>
+            <option value="notable">{tr("Notables first")}</option>
+            <option value="surname-asc">{tr("Surname: A–Z")}</option>
+            <option value="surname-desc">{tr("Surname: Z–A")}</option>
           </select>
           <select
             value={locationFilter}
             onChange={(e) => setLocationFilter(e.target.value)}
             className="rounded-lg border border-stone-700/60 bg-stone-800/60 px-3 py-2 text-sm text-stone-100 focus:border-amber-600/60 focus:outline-none"
           >
-            <option value="">All locations</option>
-            <option value="unassigned">Unassigned</option>
+            <option value="">{tr("All locations")}</option>
+            <option value="unassigned">{tr("Unassigned")}</option>
             {occupiedBuildings.map((b) => (
-              <option key={b.id} value={b.id}>{b.name}</option>
+              <option key={b.id} value={b.id}>{tr(b.name)}</option>
             ))}
           </select>
         </div>
@@ -421,15 +425,15 @@ export default function CitizensManager({ buildings, cityDate: _cityDate, onActi
                   : "border border-stone-700 text-stone-400 hover:border-stone-500 hover:text-stone-200"
               }`}
             >
-              {tab.label}
+              {tr(tab.label)}
             </button>
           ))}
         </div>
       </div>
 
-      {loading && <p className="py-8 text-center text-sm text-stone-500 italic">Loading citizens…</p>}
+      {loading && <p className="py-8 text-center text-sm text-stone-500 italic">{tr("Loading citizens…")}</p>}
       {!loading && filtered.length === 0 && (
-        <p className="py-8 text-center text-sm text-stone-500 italic">No citizens match the current filter.</p>
+        <p className="py-8 text-center text-sm text-stone-500 italic">{tr("No citizens match the current filter.")}</p>
       )}
 
       {!loading && filtered.length > 0 && (
@@ -471,6 +475,7 @@ function CitizenRowCard({
   onAction: (url: string, body: object) => Promise<void>;
   onRefresh: () => Promise<void>;
 }) {
+  const tr = useTranslation();
   const [assignTarget, setAssignTarget] = useState<string>("");
   const [editing, setEditing] = useState(false);
   const [editingExperience, setEditingExperience] = useState(false);
@@ -486,6 +491,7 @@ function CitizenRowCard({
     notes:       citizen.notes ?? "",
     npcRole:     citizen.npcRole ?? "",
     description: citizen.description ?? "",
+    descriptionPl: citizen.descriptionPl ?? "",
     portrait:    citizen.portrait ?? "",
     walkingSprite: citizen.walkingSprite ?? "",
   });
@@ -549,7 +555,7 @@ function CitizenRowCard({
       notes:     editForm.notes || null,
       ...(isNotable ? {
         npcRole:     editForm.npcRole     || null,
-        description: editForm.description || null,
+        ...(tr.language === "pl" ? { descriptionPl: editForm.descriptionPl || null } : { description: editForm.description || null }),
         portrait:    editForm.portrait    || null,
         walkingSprite: editForm.walkingSprite || null,
       } : {}),
@@ -584,11 +590,11 @@ function CitizenRowCard({
       <button
         type="button"
         disabled={disabled}
-        title={title}
+        title={tr(title)}
         onClick={() => { setAdvMenuOpen(false); onClick(); }}
         className={`w-full text-left px-3 py-1.5 text-xs transition hover:bg-stone-800 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent ${color ?? "text-stone-300"}`}
       >
-        {label}
+        {tr(label)}
       </button>
     );
   }
@@ -629,15 +635,15 @@ function CitizenRowCard({
               {citizen.firstName} {citizen.lastName}
             </p>
             {citizen.spouseName && (
-              <p className="text-[11px] text-stone-600 mt-0.5 truncate">Spouse: {citizen.spouseName}</p>
+              <p className="text-[11px] text-stone-600 mt-0.5 truncate">{tr("Spouse:")} {citizen.spouseName}</p>
             )}
           </div>
         </div>
 
         {/* Info */}
         <div>
-          <p className="text-xs text-stone-400 capitalize">{citizen.race}</p>
-          <p className="text-xs text-stone-500 capitalize">{citizen.gender}, {citizen.age} yrs</p>
+          <p className="text-xs text-stone-400 capitalize">{tr.race(citizen.race)}</p>
+          <p className="text-xs text-stone-500 capitalize">{tr(citizen.gender)}, {tr.age(citizen.age)}</p>
         </div>
 
         {/* Type badge */}
@@ -651,14 +657,14 @@ function CitizenRowCard({
               ? "bg-stone-800/60 text-stone-500"
               : "bg-stone-800/60 text-stone-300"
           }`}>
-            {typeLabel}
+            {tr.individual(typeLabel, citizen.gender)}
           </span>
           {citizen.draft === 1 && (
             <span
               className="inline-block rounded border border-dashed border-stone-500 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-stone-400"
-              title="Hidden from players until published"
+              title={tr("Hidden from players until published")}
             >
-              Draft
+              {tr("Draft")}
             </span>
           )}
         </div>
@@ -676,17 +682,17 @@ function CitizenRowCard({
               ? "bg-green-950/60 text-green-400"
               : "bg-red-950/60 text-red-400"
           }`}>
-            {isDead ? "Deceased" : citizen.away ? "Away" : citizen.status === "healthy" ? "Healthy" : citizen.status === "exhausted" ? "Exhausted" : "Injured"}
+            {isDead ? tr.individual("Deceased", citizen.gender) : citizen.away ? tr.individual("Away", citizen.gender) : citizen.status === "healthy" ? tr.individual("Healthy", citizen.gender) : citizen.status === "exhausted" ? tr.individual("Exhausted", citizen.gender) : tr.individual("Injured", citizen.gender)}
           </span>
           {!!citizen.away && citizen.status === "exhausted" && (
-            <span className="inline-block rounded-full bg-amber-950/60 px-2 py-0.5 text-xs font-semibold text-amber-400">Exhausted</span>
+            <span className="inline-block rounded-full bg-amber-950/60 px-2 py-0.5 text-xs font-semibold text-amber-400">{tr.individual("Exhausted", citizen.gender)}</span>
           )}
         </div>
 
         {/* Assignment */}
         <div className="min-w-0">
           {citizen.buildingId
-            ? <p className="text-xs text-amber-400/80 font-medium truncate">{citizen.buildingName ?? citizen.buildingId}</p>
+            ? <p className="text-xs text-amber-400/80 font-medium truncate">{tr(citizen.buildingName ?? citizen.buildingId)}</p>
             : <p className="text-xs text-stone-600 italic">—</p>
           }
         </div>
@@ -703,10 +709,10 @@ function CitizenRowCard({
                     onChange={(e) => setAssignTarget(e.target.value)}
                     className="rounded border border-stone-700/60 bg-stone-800/80 px-1.5 py-1 text-xs text-stone-200 focus:border-amber-600/60 focus:outline-none"
                   >
-                    <option value="">Assign to…</option>
+                    <option value="">{tr("Assign to…")}</option>
                     {availableBuildings.map((b) => {
                       const { current, max } = getWorkerSlots(b);
-                      return <option key={b.id} value={b.id}>{b.name} [{current}/{max}]</option>;
+                      return <option key={b.id} value={b.id}>{tr(b.name)} [{current}/{max}]</option>;
                     })}
                   </select>
                   <button
@@ -714,7 +720,7 @@ function CitizenRowCard({
                     disabled={!assignTarget}
                     className="rounded bg-amber-700 px-2 py-1 text-xs font-semibold text-amber-100 transition hover:bg-amber-600 disabled:opacity-30 disabled:cursor-not-allowed"
                   >
-                    Assign
+                    {tr("Assign")}
                   </button>
                 </div>
               )}
@@ -727,9 +733,9 @@ function CitizenRowCard({
                     onChange={(e) => setAssignTarget(e.target.value)}
                     className="rounded border border-stone-700/60 bg-stone-800/80 px-1.5 py-1 text-xs text-stone-200 focus:border-amber-600/60 focus:outline-none"
                   >
-                    <option value="">Assign to…</option>
+                    <option value="">{tr("Assign to…")}</option>
                     {availableNotableBuildings.map((b) => (
-                      <option key={b.id} value={b.id}>{b.name}</option>
+                      <option key={b.id} value={b.id}>{tr(b.name)}</option>
                     ))}
                   </select>
                   <button
@@ -737,7 +743,7 @@ function CitizenRowCard({
                     disabled={!assignTarget}
                     className="rounded bg-amber-700 px-2 py-1 text-xs font-semibold text-amber-100 transition hover:bg-amber-600 disabled:opacity-30 disabled:cursor-not-allowed"
                   >
-                    Assign
+                    {tr("Assign")}
                   </button>
                 </div>
               )}
@@ -747,10 +753,10 @@ function CitizenRowCard({
                 <button
                   onClick={() => act({ action: "unassign" })}
                   disabled={builderLocked}
-                  title={lockReason}
+                  title={tr(lockReason)}
                   className="rounded border border-stone-700 px-2 py-1 text-xs text-stone-400 transition hover:border-stone-500 hover:text-stone-200 disabled:opacity-40 disabled:cursor-not-allowed"
                 >
-                  Unassign
+                  {tr("Unassign")}
                 </button>
               )}
 
@@ -760,7 +766,7 @@ function CitizenRowCard({
                   onClick={() => act({ action: "set_status", status: "injured" })}
                   className="rounded border border-red-900/50 px-2 py-1 text-xs text-red-500 transition hover:border-red-700 hover:text-red-300"
                 >
-                  Mark Injured
+                  {tr("Mark Injured")}
                 </button>
               )}
               {(citizen.status === "injured" || citizen.status === "exhausted") && (
@@ -768,7 +774,7 @@ function CitizenRowCard({
                   onClick={() => act({ action: "set_status", status: "healthy" })}
                   className="rounded border border-green-900/50 px-2 py-1 text-xs text-green-500 transition hover:border-green-700 hover:text-green-300"
                 >
-                  Mark Healthy
+                  {tr("Mark Healthy")}
                 </button>
               )}
 
@@ -777,7 +783,7 @@ function CitizenRowCard({
                 onClick={toggleEdit}
                 className="rounded border border-stone-700 px-2 py-1 text-xs text-stone-400 transition hover:border-amber-600/60 hover:text-amber-400"
               >
-                {editing ? "Cancel" : "Edit"}
+                {editing ? tr("Cancel") : tr("Edit")}
               </button>
 
               {/* Advanced menu */}
@@ -785,7 +791,7 @@ function CitizenRowCard({
                 <button
                   onClick={() => setAdvMenuOpen((o) => !o)}
                   className="rounded border border-stone-700 px-2 py-1 text-xs text-stone-500 transition hover:border-stone-500 hover:text-stone-300"
-                  title="More actions"
+                  title={tr("More actions")}
                 >
                   ···
                 </button>
@@ -795,59 +801,59 @@ function CitizenRowCard({
                     <div className="absolute right-0 top-full mt-1 z-20 w-48 rounded-xl border border-stone-700/60 bg-stone-900 shadow-xl overflow-hidden py-1">
                       {citizen.status === "healthy" && (
                         <AdvMenuItem
-                          label="Mark Exhausted"
+                          label={tr("Mark Exhausted")}
                           onClick={() => act({ action: "set_status", status: "exhausted" })}
                           color="text-amber-400"
                         />
                       )}
                       <AdvMenuItem
-                        label={citizen.draft ? "Publish" : "Move to Drafts"}
+                        label={citizen.draft ? tr("Publish") : tr("Move to Drafts")}
                         onClick={() => act({ action: "set_draft", draft: !citizen.draft })}
                         color={citizen.draft ? "text-emerald-400" : "text-stone-300"}
                       />
                       <div className="my-1 border-t border-stone-800" />
                       <AdvMenuItem
-                        label={isNotable ? "Demote Notable" : "Make Notable"}
+                        label={isNotable ? tr("Demote Notable") : tr("Make Notable")}
                         onClick={() => act({ action: "set_notable" })}
                         color={isNotable ? "text-purple-400" : "text-stone-300"}
                       />
                       <AdvMenuItem
-                        label={citizen.concealed ? "Reveal (Concealed)" : "Conceal"}
+                        label={citizen.concealed ? tr("Reveal (Concealed)") : tr("Conceal")}
                         onClick={() => act({ action: "toggle_concealed" })}
                         color={citizen.concealed ? "text-amber-400" : "text-stone-300"}
                       />
                       <AdvMenuItem
-                        label={citizen.away ? "Mark Present" : "Mark Away"}
+                        label={citizen.away ? tr("Mark Present") : tr("Mark Away")}
                         onClick={() => act({ action: "toggle_away" })}
                         color={citizen.away ? "text-sky-400" : "text-stone-300"}
                         disabled={builderLocked && !citizen.away}
-                        title={builderLocked && !citizen.away ? lockReason : undefined}
+                        title={builderLocked && !citizen.away ? tr(lockReason) : undefined}
                       />
                       {citizen.status === "injured" && (
                         <AdvMenuItem
-                          label={recovery ? `Treat at Temple · ${recovery}% recovery` : "Temple in ruins"}
+                          label={recovery ? tr.format("Treat at Temple · {0}% recovery", recovery) : tr("Temple in ruins")}
                           disabled={!recovery}
-                          title={recovery ? `${100 - recovery}% chance of death` : undefined}
+                          title={recovery ? tr.format("{0}% chance of death", 100 - recovery) : undefined}
                           onClick={() => act({ action: "treat" })}
                           color="text-amber-400"
                         />
                       )}
                       <div className="my-1 border-t border-stone-800" />
                       <AdvMenuItem
-                        label="Decease"
+                        label={tr("Decease")}
                         onClick={() => setPendingAction("decease")}
                         color="text-stone-400"
                       />
                       {!isNotable && (
                         <AdvMenuItem
-                          label="Banish"
+                          label={tr("Banish")}
                           onClick={() => setPendingAction("banish")}
                           color="text-red-400"
                         />
                       )}
                       <div className="my-1 border-t border-stone-800" />
                       <AdvMenuItem
-                        label="Delete Permanently"
+                        label={tr("Delete Permanently")}
                         onClick={() => setPendingAction("delete")}
                         color="text-red-500 font-semibold"
                       />
@@ -865,13 +871,13 @@ function CitizenRowCard({
                 onClick={toggleEdit}
                 className="rounded border border-stone-800 px-2 py-1 text-xs text-stone-600 transition hover:border-stone-600 hover:text-stone-400"
               >
-                {editing ? "Cancel" : "Edit"}
+                {editing ? tr("Cancel") : tr("Edit")}
               </button>
               <div className="relative">
                 <button
                   onClick={() => setAdvMenuOpen((o) => !o)}
                   className="rounded border border-stone-800 px-2 py-1 text-xs text-stone-600 transition hover:border-stone-600 hover:text-stone-400"
-                  title="More actions"
+                  title={tr("More actions")}
                 >
                   ···
                 </button>
@@ -880,7 +886,7 @@ function CitizenRowCard({
                     <div className="fixed inset-0 z-10" onClick={() => setAdvMenuOpen(false)} />
                     <div className="absolute right-0 top-full mt-1 z-20 w-48 rounded-xl border border-stone-700/60 bg-stone-900 shadow-xl overflow-hidden py-1">
                       <AdvMenuItem
-                        label="Delete Permanently"
+                        label={tr("Delete Permanently")}
                         onClick={() => setPendingAction("delete")}
                         color="text-red-500 font-semibold"
                       />
@@ -894,10 +900,10 @@ function CitizenRowCard({
       </div>
 
       <div className="mt-3 border-t border-stone-800 pt-2">
-        {!isNotable && <button type="button" className="mr-4 text-xs text-amber-500 hover:text-amber-300" onClick={() => setEditingExperience((prev) => !prev)}>{editingExperience ? "Hide experience" : "Trades & experience"}</button>}
-        <button type="button" className="text-xs text-amber-500 hover:text-amber-300" onClick={() => setEditingFamily((previous) => !previous)}>{editingFamily ? "Hide relationships" : "Family relationships"}</button>
-        <button type="button" className="ml-4 text-xs text-amber-500 hover:text-amber-300" onClick={() => setEditingMemories(!editingMemories)}>{editingMemories ? "Hide memories" : "Memories"}</button>
-        <button type="button" className="ml-4 text-xs text-amber-500 hover:text-amber-300" onClick={() => setEditingTraits(!editingTraits)}>{editingTraits ? "Hide traits" : `Traits (${citizen.traits.length}/3)`}</button>
+        {!isNotable && <button type="button" className="mr-4 text-xs text-amber-500 hover:text-amber-300" onClick={() => setEditingExperience((prev) => !prev)}>{editingExperience ? tr("Hide experience") : tr("Trades & experience")}</button>}
+        <button type="button" className="text-xs text-amber-500 hover:text-amber-300" onClick={() => setEditingFamily((previous) => !previous)}>{editingFamily ? tr("Hide relationships") : tr("Family relationships")}</button>
+        <button type="button" className="ml-4 text-xs text-amber-500 hover:text-amber-300" onClick={() => setEditingMemories(!editingMemories)}>{editingMemories ? tr("Hide memories") : tr("Memories")}</button>
+        <button type="button" className="ml-4 text-xs text-amber-500 hover:text-amber-300" onClick={() => setEditingTraits(!editingTraits)}>{editingTraits ? tr("Hide traits") : tr.format("Traits ({0}/3)", citizen.traits.length)}</button>
         {editingTraits && <CitizenTraitsEditor citizen={citizen} onSaved={onRefresh} onClose={() => setEditingTraits(false)} />}
         {editingMemories && <CitizenMemoriesEditor citizenId={citizen.id} />}
         {editingFamily && <CitizenRelationshipsEditor citizenId={citizen.id} onSaved={onRefresh} onCancel={() => setEditingFamily(false)} />}
@@ -907,21 +913,21 @@ function CitizenRowCard({
       {pendingAction && (
         <div className="mt-3 flex items-center gap-3 rounded-lg border border-red-900/50 bg-red-950/20 px-4 py-2.5">
           <p className="flex-1 text-xs text-red-300">
-            {pendingAction === "decease" && `Mark ${citizen.firstName} ${citizen.lastName} as deceased?`}
-            {pendingAction === "banish" && `Banish ${citizen.firstName} ${citizen.lastName} from Leilon? This cannot be undone.`}
-            {pendingAction === "delete" && `Permanently delete ${citizen.firstName} ${citizen.lastName} from the game? This cannot be undone.`}
+            {pendingAction === "decease" && tr.format("Mark {0} {1} as deceased?", citizen.firstName, citizen.lastName)}
+            {pendingAction === "banish" && tr.format("Banish {0} {1} from Leilon? This cannot be undone.", citizen.firstName, citizen.lastName)}
+            {pendingAction === "delete" && tr.format("Permanently delete {0} {1} from the game? This cannot be undone.", citizen.firstName, citizen.lastName)}
           </p>
           <button
             onClick={handleConfirmPending}
             className="rounded bg-red-700 px-3 py-1 text-xs font-semibold text-red-100 transition hover:bg-red-600"
           >
-            Confirm
+            {tr("Confirm")}
           </button>
           <button
             onClick={() => setPendingAction(null)}
             className="rounded border border-stone-700 px-3 py-1 text-xs text-stone-400 transition hover:text-stone-200"
           >
-            Cancel
+            {tr("Cancel")}
           </button>
         </div>
       )}
@@ -930,30 +936,30 @@ function CitizenRowCard({
       {editing && (
         <form onSubmit={handleSaveEdit} className="mt-3 space-y-2 border-t border-stone-800/60 pt-3">
           <div className="flex flex-wrap gap-2">
-            <input className={`${fieldCls} w-28`} placeholder="First name" value={editForm.firstName}
+            <input className={`${fieldCls} w-28`} placeholder={tr("First name")} value={editForm.firstName}
               onChange={(e) => setEditForm((f) => ({ ...f, firstName: e.target.value }))} />
-            <input className={`${fieldCls} w-28`} placeholder="Last name" value={editForm.lastName}
+            <input className={`${fieldCls} w-28`} placeholder={tr("Last name")} value={editForm.lastName}
               onChange={(e) => setEditForm((f) => ({ ...f, lastName: e.target.value }))} />
-            <select aria-label="Race" className={fieldCls} value={editForm.race}
+            <select aria-label={tr("Race")} className={fieldCls} value={editForm.race}
               onChange={(e) => setEditForm((f) => ({ ...f, race: e.target.value }))}>
-              {!RACES.some(r => r === citizen.race) && <option value={citizen.race}>{citizen.race}</option>}
-              {RACES.map((r) => <option key={r} value={r}>{r}</option>)}
+              {!RACES.some(r => r === citizen.race) && <option value={citizen.race}>{tr.race(citizen.race)}</option>}
+              {RACES.map((r) => <option key={r} value={r}>{tr(r)}</option>)}
             </select>
             <select className={fieldCls} value={editForm.gender}
               onChange={(e) => setEditForm((f) => ({ ...f, gender: e.target.value }))}>
-              <option value="male">Male</option>
-              <option value="female">Female</option>
+              <option value="male">{tr("Male")}</option>
+              <option value="female">{tr("Female")}</option>
             </select>
             <input className={`${fieldCls} w-16`} type="number" min={0} max={500}
-              placeholder="Age" value={editForm.age}
+              placeholder={tr("Age")} value={editForm.age}
               onChange={(e) => setEditForm((f) => ({ ...f, age: e.target.value }))} />
-            <input className={`${fieldCls} flex-1 min-w-[120px]`} placeholder="Notes (optional)"
+            <input className={`${fieldCls} flex-1 min-w-[120px]`} placeholder={tr("Notes (optional)")}
               value={editForm.notes}
               onChange={(e) => setEditForm((f) => ({ ...f, notes: e.target.value }))} />
           </div>
           {isNotable && (
             <div className="flex flex-wrap gap-2 border-t border-purple-900/30 pt-2">
-              <input className={`${fieldCls} w-40`} placeholder="Title / role (e.g. Innkeeper)"
+              <input className={`${fieldCls} w-40`} placeholder={tr("Title / role (e.g. Innkeeper)")}
                 value={editForm.npcRole}
                 onChange={(e) => setEditForm((f) => ({ ...f, npcRole: e.target.value }))} />
               <PortraitField
@@ -962,34 +968,37 @@ function CitizenRowCard({
                 fieldCls={fieldCls}
               />
               <label className="flex flex-wrap items-center gap-2 text-xs text-stone-300">
-                Walking sprite
+                {tr("Walking sprite")}
                 <select className={fieldCls} value={editForm.walkingSprite}
                   onChange={e => setEditForm(f => ({ ...f, walkingSprite: e.target.value }))}>
-                  <option value="">None</option>
+                  <option value="">{tr("None")}</option>
                   {walkerNames.map(name => {
                     const owner = spriteOwners.get(name);
                     const taken = owner && owner.id !== citizen.id;
                     return <option key={name} value={name} disabled={taken}>
-                      {name}.png{taken ? ` · ${owner.firstName} ${owner.lastName}` : ""}
+                      {tr(name)}{".png"}{taken ? ` · ${owner.firstName} ${owner.lastName}` : ""}
                     </option>;
                   })}
                 </select>
                 {editForm.walkingSprite && <span aria-hidden="true" className="h-14 w-8 rounded bg-stone-800"
                   style={{ backgroundImage: `url(/sprites/walking/${editForm.walkingSprite}.png)`,
                     backgroundSize: "256px 144px", backgroundPosition: "0 -43px", backgroundRepeat: "no-repeat" }} />}
-                {citizen.away === 1 && <span className="text-stone-400">Hidden while away</span>}
+                {citizen.away === 1 && <span className="text-stone-400">{tr("Hidden while away")}</span>}
               </label>
+              <label className="block text-xs text-stone-400">
+                {tr.language === "pl" ? "Opis postaci · Polski" : "Character description · English"}
               <textarea
-                className={`${fieldCls} w-full resize-none`}
-                placeholder="Description (flavour text)"
+                className={`${fieldCls} mt-1 w-full resize-none`}
+                placeholder={tr("Description (flavour text)")}
                 rows={2}
-                value={editForm.description}
-                onChange={(e) => setEditForm((f) => ({ ...f, description: e.target.value }))}
+                value={tr.language === "pl" ? editForm.descriptionPl : editForm.description}
+                onChange={(e) => setEditForm((f) => ({ ...f, [tr.language === "pl" ? "descriptionPl" : "description"]: e.target.value }))}
               />
+              </label>
             </div>
           )}
           <button type="submit" className="rounded bg-amber-700 px-3 py-1 text-xs font-semibold text-amber-100 transition hover:bg-amber-600">
-            Save
+            {tr("Save")}
           </button>
         </form>
       )}
@@ -1015,6 +1024,7 @@ function PortraitField({
   onChange: (v: string) => void;
   fieldCls: string;
 }) {
+  const tr = useTranslation();
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -1060,7 +1070,7 @@ function PortraitField({
       )}
       <input
         className={`${fieldCls} w-44`}
-        placeholder="Portrait filename (e.g. elara.png)"
+        placeholder={tr("Portrait filename (e.g. elara.png)")}
         value={value}
         onChange={(e) => { onChange(e.target.value); setPreviewErr(false); }}
       />
@@ -1077,9 +1087,9 @@ function PortraitField({
         disabled={busy}
         className="rounded border border-stone-700 px-2 py-1 text-xs text-stone-300 transition hover:border-amber-600/60 hover:text-amber-400 disabled:opacity-40"
       >
-        {busy ? "Uploading…" : "Upload"}
+        {busy ? tr("Uploading…") : tr("Upload")}
       </button>
-      {error && <span className="text-[11px] text-red-400">{error}</span>}
+      {error && <span className="text-[11px] text-red-400">{tr(error)}</span>}
     </div>
   );
 }

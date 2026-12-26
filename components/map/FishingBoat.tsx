@@ -1,5 +1,6 @@
 "use client";
 
+import type { AudioScene } from "@/lib/city-audio";
 import { useEffect, useRef } from "react";
 
 // Coordinates on the same 1500px terrain preview as the walking routes.
@@ -75,7 +76,7 @@ function safeTrip(candidate: Trip, fleet: (Trip | null)[], now: number) {
   });
 }
 
-export default function FishingFleet({ count }: { count: number }) {
+export default function FishingFleet({ count, scene }: { scene: AudioScene; count: number }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!ref.current) return;
@@ -109,7 +110,7 @@ export default function FishingFleet({ count }: { count: number }) {
         let trip = fleet[i];
         if (trip && tick >= trip.start + trip.samples.length) {
           fleet[i] = trip = null;
-          if (Math.random() < 0.5) ready[i] = tick + Math.ceil((20 + Math.random() * 25) * ticksPerSecond);
+          if (!boat.dataset.followed && Math.random() < 0.5) ready[i] = tick + Math.ceil((20 + Math.random() * 25) * ticksPerSecond);
         }
         if (!trip && tick >= ready[i]) {
           const first = Math.floor(Math.random() * 2);
@@ -123,7 +124,8 @@ export default function FishingFleet({ count }: { count: number }) {
           if (!trip) ready[i] = tick + ticksPerSecond;
         }
         if (!trip) {
-          boat.style.opacity = "0";
+          scene.boats.delete(i);
+          if (!boat.dataset.followed) boat.style.opacity = "0";
           return;
         }
         const index = tick - trip.start;
@@ -131,6 +133,7 @@ export default function FishingFleet({ count }: { count: number }) {
         const b = trip.samples[index + 1] ?? a;
         const x = a.x + (b.x - a.x) * (clock - tick);
         const y = a.y + (b.y - a.y) * (clock - tick);
+        scene.setBoat(i, x*mapScale, y*mapScale, a.x!==b.x || a.y!==b.y);
         const bob = Math.sin(now / 580 + i * 2);
         boat.style.opacity = "1";
         boat.style.transform = `translate3d(${x * mapScale - 50}px, ${y * mapScale - 40 + bob * 1.5}px, 0) scaleX(${a.facing}) rotate(${bob * 1.4}deg)`;
@@ -139,6 +142,7 @@ export default function FishingFleet({ count }: { count: number }) {
       request = requestAnimationFrame(draw);
     }
     function sync() {
+      scene.boats.clear();
       cancelAnimationFrame(request);
       last = 0;
       if (!motion.matches) request = requestAnimationFrame(draw);
@@ -146,14 +150,15 @@ export default function FishingFleet({ count }: { count: number }) {
     sync();
     motion.addEventListener("change", sync);
     return () => {
+      scene.boats.clear();
       cancelAnimationFrame(request);
       motion.removeEventListener("change", sync);
     };
-  }, [count]);
+  }, [count,scene]);
 
   return <div ref={ref} aria-hidden="true" className="contents pointer-events-none motion-reduce:hidden">
     {Array.from({ length: count }, (_, i) => (
-      <div key={i} className="sprite-outline absolute left-0 top-0 transition-opacity duration-700"
+      <div key={i} data-resident="fishery" className="sprite-outline absolute left-0 top-0 transition-opacity duration-700"
         style={{ width: 100, height: 80, transform: "translateX(-100px)",
           background: "url(/sprites/buildings-workers/fishery.png) no-repeat 0 -190px" }} />
     ))}

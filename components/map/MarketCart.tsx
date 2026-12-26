@@ -1,5 +1,6 @@
 "use client";
 
+import type { AudioScene } from "@/lib/city-audio";
 import { useEffect, useRef } from "react";
 
 // Road centre on the 1500px terrain preview. Pass between the palisade
@@ -7,7 +8,7 @@ import { useEffect, useRef } from "react";
 const road = "M1535 960 C1478 913 1440 914 1426 855 S1366 770 1332 737 Q1283 687 1262 660 C1245 638 1225 632 1205 625";
 const scale = 4096 / 1500;
 
-export default function MarketCart() {
+export default function MarketCart({scene}:{scene:AudioScene}) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -39,8 +40,15 @@ export default function MarketCart() {
       const outside = Math.max(0, Math.min(1, (fromMarket - 100) / 120));
       const gallop = outside * outside * (3 - 2 * outside);
       const speed = 5 + 15 * Math.min(1, fromMarket / 75) + 30 * gallop;
+      if (!inbound && cart!.dataset.followed && distance + speed * dt >= length - 40) {
+        inbound = true;
+        distance = length - distance;
+      }
       distance = Math.min(length, distance + speed * dt);
       const point = curve.getPointAtLength(inbound ? distance : length - distance);
+      scene.setCart(distance < length ? {
+        sound:"cart", x:point.x*scale, y:point.y*scale, volume:.82, rate:.76+speed/90,
+      } : undefined);
       const frame = distance === length ? 0 : Math.floor(distance * scale / 8) % 8;
       cart!.style.transform = `translate3d(${point.x * scale}px, ${point.y * scale}px, 0) scaleX(${inbound ? -1 : 1}) scale(1.3)`;
       cart!.style.zIndex = String(Math.round(point.y * scale));
@@ -55,6 +63,7 @@ export default function MarketCart() {
     }
 
     function stop() {
+      scene.setCart();
       cancelAnimationFrame(request);
       clearTimeout(timer);
     }
@@ -68,10 +77,10 @@ export default function MarketCart() {
       motion.removeEventListener("change", sync);
       stop();
     };
-  }, []);
+  }, [scene]);
 
   return (
-    <div ref={ref} aria-hidden="true" className="sprite-outline absolute pointer-events-none motion-reduce:hidden"
+    <div ref={ref} data-resident="market" aria-hidden="true" className="sprite-outline absolute pointer-events-none motion-reduce:hidden"
       style={{
         transformOrigin: "42px 57px", left: -42, top: -57, width: 84, height: 72, transform: "translateX(-100px)",
         background: "url(/sprites/buildings-workers/market.png) no-repeat 0 -165px / 672px 378px",

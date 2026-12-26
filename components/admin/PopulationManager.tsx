@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslation } from "@/lib/i18n";
 import { useState } from "react";
 
 interface PopulationManagerProps {
@@ -13,6 +14,7 @@ export default function PopulationManager({
   injured,
   onAction,
 }: PopulationManagerProps) {
+  const tr = useTranslation();
   const [newHealthy, setNewHealthy] = useState(healthy);
   const [newInjured, setNewInjured] = useState(injured);
   const [deathCount, setDeathCount] = useState(1);
@@ -34,41 +36,41 @@ export default function PopulationManager({
     <div className="max-w-sm space-y-5">
     <form onSubmit={handleSubmit} className="space-y-5">
       <p className="text-sm text-stone-400">
-        Track healthy and injured citizens. Injured population is housed at the Temple. Total population updates automatically.
+        {tr("Track healthy and injured citizens. Injured population is housed at the Temple. Total population updates automatically.")}
       </p>
 
       {/* Current state */}
       <div className="flex gap-4 rounded-xl border border-stone-700/50 bg-stone-900/50 p-4">
         <div className="flex flex-col items-center">
           <span className="text-2xl font-bold text-green-400">{healthy}</span>
-          <span className="text-xs text-stone-500">Healthy</span>
+          <span className="text-xs text-stone-500">{tr("Healthy")}</span>
         </div>
         <div className="flex flex-col items-center">
           <span className="text-2xl font-bold text-red-400">{injured}</span>
-          <span className="text-xs text-stone-500">Injured</span>
+          <span className="text-xs text-stone-500">{tr("Injured")}</span>
         </div>
         <div className="flex flex-col items-center">
           <span className="text-2xl font-bold text-stone-300">{healthy + injured}</span>
-          <span className="text-xs text-stone-500">Total</span>
+          <span className="text-xs text-stone-500">{tr("Total")}</span>
         </div>
       </div>
 
       <div className="space-y-3">
         <NumberField
-          label="Healthy"
+          label={tr("Healthy")}
           value={newHealthy}
           onChange={setNewHealthy}
           color="text-green-400"
         />
         <NumberField
-          label="Injured (Temple)"
+          label={tr("Injured (Temple)")}
           value={newInjured}
           onChange={setNewInjured}
           color="text-red-400"
         />
 
         <div className="rounded-lg border border-stone-700/40 bg-stone-900/40 px-3 py-2 flex justify-between text-sm">
-          <span className="text-stone-500">New total:</span>
+          <span className="text-stone-500">{tr("New total:")}</span>
           <span className="font-bold text-stone-200">{total}</span>
         </div>
       </div>
@@ -77,20 +79,20 @@ export default function PopulationManager({
         type="submit"
         className="w-full rounded-lg bg-amber-700 px-4 py-2 text-sm font-semibold text-amber-100 transition hover:bg-amber-600"
       >
-        Update Population
+        {tr("Update Population")}
       </button>
     </form>
 
     {/* Death recording */}
     <form onSubmit={handleRecordDeaths} className="mt-6 space-y-3 border-t border-stone-800 pt-5">
       <h3 className="text-xs font-bold uppercase tracking-widest text-stone-500">
-        Record Deaths
+        {tr("Record Deaths")}
       </h3>
       <p className="text-sm text-stone-400">
-        Removes citizens from population and adds them to the graveyard tally.
+        {tr("Removes citizens from population and adds them to the graveyard tally.")}
       </p>
       <div className="flex items-center gap-3">
-        <label className="w-32 text-sm font-semibold text-red-400">Deceased</label>
+        <label className="w-32 text-sm font-semibold text-red-400">{tr("Deceased")}</label>
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -119,7 +121,7 @@ export default function PopulationManager({
         type="submit"
         className="rounded-lg bg-red-900 px-4 py-2 text-sm font-semibold text-red-100 transition hover:bg-red-800"
       >
-        Record {deathCount} Death{deathCount !== 1 ? "s" : ""}
+        {tr("Record")} {deathCount} {tr.noun(deathCount, "Death")}
       </button>
     </form>
     </div>
@@ -137,9 +139,10 @@ function NumberField({
   onChange: (v: number) => void;
   color: string;
 }) {
+  const tr = useTranslation();
   return (
     <div className="flex items-center gap-3">
-      <label className={`w-32 text-sm font-semibold ${color}`}>{label}</label>
+      <label className={`w-32 text-sm font-semibold ${color}`}>{tr(label)}</label>
       <div className="flex items-center gap-2">
         <button
           type="button"

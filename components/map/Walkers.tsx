@@ -1,9 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { forgeLane, type Point } from "./builderRoutes";
 import { useFlicker } from "./useFlicker";
+import type { AudioScene } from "@/lib/city-audio";
 import type { Walker } from "@/lib/walkers";
+
+export const FootstepContext = createContext<AudioScene | null>(null);
 
 // Foot positions traced on the 1500px-wide terrain preview used by the snow mask.
 // Each character retraces the same path to avoid cutting across lots or water.
@@ -19,6 +22,8 @@ const routes: Record<Walker, Point[]> = {
   gustaf: [[490,322],[546,361],[614,401],[682,451],[742,493],[792,529],[854,556],[921,564],[974,589],[1045,614],[1112,632],[1190,641]],
   // Planks along the fishing quay.
   valdi: [[545,499],[531,508],[531,539],[563,561],[599,579],[646,608],[674,632],[712,657],[749,686],[779,706]],
+  // From the fishery across the quay to the short boat landing.
+  silla: [[747,682],[712,657],[690,643],[665,628],[641,640],[623,652]],
   // Temple steps to the market lane.
   merrygold: [[868,552],[910,554],[946,538],[982,516],[1020,499],[1044,483],[1087,462],[1121,449]],
   // Circle the farmhouse on the west side, clear of the fence and palisade.
@@ -75,13 +80,13 @@ const marketPath: Point[] = [[124,243],[134,275],[149,305],[178,329],
   [219,341],[263,332],[293,311],[313,281],[348,263],[378,276],[390,308],[367,339]]
   .map(([x,y]) => [x / scale, y / scale]);
 
-export function MarketWalker({ width, height }: { width: number; height: number }) {
+export function MarketWalker({ width, height, x, y }: { width: number; height: number; x:number; y:number }) {
   const ratio = Math.min(width / 553, height / 397);
   return (
     <div className="absolute pointer-events-none origin-top-left" style={{
       left: (width - 553 * ratio) / 2, top: (height - 397 * ratio) / 2, transform: `scale(${ratio})`,
     }}>
-      <Pedestrian name="brina" path={marketPath} />
+      <Pedestrian name="brina" path={marketPath} originX={x+(width-553*ratio)/2} originY={y+(height-397*ratio)/2} ratio={ratio} />
     </div>
   );
 }
@@ -105,23 +110,29 @@ const footOffsets = {
 const gateTowers: Point[] = [[1048,636], [1239,536], [3541,1645]];
 const occupiedTowers = new Set<Point>();
 
-function Pedestrian({ name, path: originalPath, crewPhase, patrolPhase, night, guests, neighbor }: {
-  name: Walker; path: Point[]; crewPhase?: number; patrolPhase?: number; night?: boolean; guests?: boolean; neighbor?: Neighbor;
+function Pedestrian({ originX=0, originY=0, ratio=1, name, path: originalPath, constructionPath, crewPhase, patrolPhase, night, guests, neighbor }: {
+  originX?:number; originY?:number; ratio?:number;
+  name: Walker; path: Point[]; constructionPath?: Point[] | null; crewPhase?: number; patrolPhase?: number; night?: boolean; guests?: boolean; neighbor?: Neighbor;
 }) {
+  const scene = useContext(FootstepContext);
   const guard = patrolPhase !== undefined;
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const person = ref.current;
     if (!person) return;
-    let path = originalPath;
+    const followed = () => !!person.querySelector("[data-followed]");
+    // A site visit uses the final stretch of the builders’ route. One actor
+    // alternates between the guild and the site, even when the project changes.
+    const inspection = constructionPath?.slice(-2);
+    let path = inspection && Math.random() < .5 ? inspection : originalPath;
     const canWatch = guard || name === "hazz" || name === "gustaf";
     let tower: Point | undefined;
     const builder = crewPhase !== undefined;
     const phase = crewPhase ?? patrolPhase;
     const frames = guests ? stagger : guard || neighbor || name === "brina" ? march : builder ? carrying : poses;
     const offsets = builder ? footOffsets.builder : footOffsets[name === "pinchwit" || name === "merrygold" ? name : "standard"];
-    const speed = neighbor ? neighbors[neighbor].speed : guests ? 14 : guard ? 26 : builder ? 29 : 26 + Math.random() * 6;
-    let direction = guests || Math.random() < 0.5 ? 1 : -1;
+    const speed = neighbor ? neighbors[neighbor].speed : guests ? 14 : guard ? 26 : builder ? 29 : name === "hazz" ? 9 : 26 + Math.random() * 6;
+    let direction = guests || path === inspection || Math.random() < 0.5 ? 1 : -1;
     let index = direction === 1 ? 0 : path.length - 1;
     let distance = 0;
     // Spread the crew around the round trip, including the return leg.
@@ -168,7 +179,8 @@ function Pedestrian({ name, path: originalPath, crewPhase, patrolPhase, night, g
       const [toX,toY] = path[index + direction];
       const length = Math.hypot(toX - x, toY - y) * scale;
       const pace = guests ? 1 + 0.32 * Math.sin(stride / 6) : 1;
-      const step = Math.min(speed * pace * elapsed, length - distance);
+      const effort = person.hasAttribute("data-exhausted") ? 0.25 : 1;
+      const step = Math.min(speed * pace * effort * elapsed, length - distance);
       distance += step;
       stride += step;
       const fraction = distance / length;
@@ -178,7 +190,16 @@ function Pedestrian({ name, path: originalPath, crewPhase, patrolPhase, night, g
       person.style.transform = `translate3d(${footX}px, ${footY}px, 0)`;
       person.style.zIndex = String(Math.round(footY));
       person.style.setProperty("--facing", (toX < x) !== guard ? "-1" : "1");
-      const cycle = (stride / (guests ? 5 : builder ? 6.4 : stepLength)) % 4;
+      if (neighbor === "child") scene?.setChild({x: footX, y: footY});
+      const unit = guests ? 5 : builder ? 6.4 : stepLength;
+      const cycle = (stride / unit) % 4;
+      // The short carrying and staggering poses take two cells per footfall.
+      const footfall = guests || builder ? 2 * unit : unit;
+      if (Math.floor(stride / footfall) !== Math.floor((stride - step) / footfall)) {
+        const point = {x:originX + footX*ratio, y:originY + footY*ratio};
+        scene?.strike?.("feet", point);
+        if (guard) scene?.strike?.("armor", point);
+      }
       let poseIndex = 0;
       while (poseIndex + 1 < frames.length && cycle >= frames[poseIndex + 1][0]) {
         poseIndex++;
@@ -188,7 +209,7 @@ function Pedestrian({ name, path: originalPath, crewPhase, patrolPhase, night, g
         distance = 0;
         index += direction;
         if (index === 0 || index === path.length - 1) {
-          if (guests) {
+          if (guests && !followed()) {
             person.style.opacity = "0";
             index = 0;
             stride = 0;
@@ -201,7 +222,19 @@ function Pedestrian({ name, path: originalPath, crewPhase, patrolPhase, night, g
             updateLoad();
             showPose(2);
           }
-          if (name === "brina") {
+          if (followed()) {
+            showPose(0);
+            pauseMs = 1000;
+          } else if (inspection && path === inspection && index === path.length - 1) {
+            showPose(0);
+            pauseMs = 3200 + Math.random() * 3000;
+          } else if (inspection) {
+            person.style.opacity = "0";
+            path = path === inspection ? originalPath : inspection;
+            direction = 1;
+            index = 0;
+            pauseMs = 5000 + Math.random() * 9000;
+          } else if (name === "brina") {
             const rest = ++passes >= 2 && (passes >= 4 || Math.random() < 0.5);
             pauseMs = rest ? 12000 + Math.random() * 20000 : 3500;
             if (rest) {
@@ -241,7 +274,8 @@ function Pedestrian({ name, path: originalPath, crewPhase, patrolPhase, night, g
       person!.style.zIndex = String(y);
       person!.style.setProperty("--facing", (x < 2000) !== guard ? "-1" : "1");
       person!.style.opacity = "1";
-      timer = window.setTimeout(() => {
+      timer = window.setTimeout(function endWatch() {
+        if (followed()) { timer = window.setTimeout(endWatch, 1000); return; }
         person!.style.opacity = "0";
         timer = window.setTimeout(() => {
           releaseTower();
@@ -256,12 +290,13 @@ function Pedestrian({ name, path: originalPath, crewPhase, patrolPhase, night, g
     }
 
     function syncMotion() {
+      if (neighbor === "child") scene?.setChild();
       cancelAnimationFrame(request);
       clearTimeout(timer);
       releaseTower();
       last = undefined;
       if (motion.matches) return;
-      if (canWatch && Math.random() < 0.35) {
+      if (canWatch && !followed() && Math.random() < 0.35) {
         person!.style.opacity = "0";
         timer = window.setTimeout(startWatch, pauseMs);
         pauseMs = 0;
@@ -275,12 +310,13 @@ function Pedestrian({ name, path: originalPath, crewPhase, patrolPhase, night, g
     syncMotion();
     motion.addEventListener("change", syncMotion);
     return () => {
+      if (neighbor === "child") scene?.setChild();
       releaseTower();
       motion.removeEventListener("change", syncMotion);
       clearTimeout(timer);
       cancelAnimationFrame(request);
     };
-  }, [name, originalPath, crewPhase, patrolPhase, guard, guests, neighbor]);
+  }, [scene, originX, originY, ratio, name, originalPath, constructionPath, crewPhase, patrolPhase, guard, guests, neighbor]);
 
   const frame = {
     position: "absolute",
@@ -295,22 +331,24 @@ function Pedestrian({ name, path: originalPath, crewPhase, patrolPhase, night, g
     transform: neighbor === "child" ? "scale(.85) scaleX(var(--facing, 1))" : "scaleX(var(--facing, 1))",
   } as const;
   return (
-    <div ref={ref} aria-hidden="true" className="pointer-events-none absolute left-0 top-0 transition-opacity duration-500 motion-reduce:hidden"
+    <div ref={ref} data-pedestrian aria-hidden="true" className="pointer-events-none absolute left-0 top-0 transition-opacity duration-500 motion-reduce:hidden"
       style={{ transform: "translateX(-100px)" }}>
       {/* Mirror the pose first, then project it southeast from the feet. */}
       <div className="absolute -left-[10px] -top-[3px] h-[7px] w-[20px]"
         style={{ background: "radial-gradient(ellipse, #1d130b70, transparent 70%)" }} />
       <div style={{ ...frame, transform: `matrix(1, 0, -0.22, -0.4, 0, 0) ${frame.transform}`,
         filter: "brightness(0) blur(1.35px)", opacity: 0.25 }} />
-      <div data-walker={guard || guests || neighbor || crewPhase !== undefined ? undefined : name}
+      <div data-resident={guard ? "barracks" : crewPhase !== undefined ? "builders_guild" : guests ? "tavern" : neighbor}
+        data-walker={guard || guests || neighbor || crewPhase !== undefined ? undefined : name}
         className={guests ? "sprite-outline tavern-guests" : "sprite-outline"} style={frame} />
       {guard && night && <Torch />}
     </div>
   );
 }
 
-export default function Walkers({ names }: { names: Walker[] }) {
+export default function Walkers({ names, constructionPath }: { names: Walker[]; constructionPath: Point[] | null }) {
   return names.map(name => <Pedestrian key={name} name={name}
+    constructionPath={name === "grizzelda" ? constructionPath : null}
     path={Object.hasOwn(routes, name) ? routes[name] : routes.gustaf} />);
 }
 
@@ -362,7 +400,11 @@ export function Neighbors({ child, elder, adult, homes, camp }: Record<Neighbor,
       available[kind] = 0;
       active.set(i, { path, kind });
       publish();
-      timers[i] = window.setTimeout(() => {
+      timers[i] = window.setTimeout(function leave() {
+        if (document.querySelector(`[data-resident="${kind}"][data-followed]`)) {
+          timers[i] = window.setTimeout(leave, 1000);
+          return;
+        }
         active.delete(i);
         available[kind] = population[kind];
         publish();

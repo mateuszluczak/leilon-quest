@@ -1,7 +1,10 @@
 "use client";
 
+import { LanguagePicker, useTranslation } from "@/lib/i18n";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CloudLightning, CloudRain, Snowflake, Sun } from "lucide-react";
+import { AUTOMATIC, musicUrl } from "@/lib/city-audio";
 import { WEATHER, type Weather } from "@/lib/weather";
 import type { BuildingWithNpcs } from "@/lib/types";
 
@@ -38,6 +41,7 @@ const Toggle = ({ on, onClick }: { on: boolean; onClick: () => void }) => (
 );
 
 export default function SettingsManager({ buildings }: SettingsManagerProps) {
+  const tr = useTranslation();
   const [settings, setSettings]   = useState<Settings | null>(null);
   const [loading, setLoading]     = useState(true);
   const [saving, setSaving]       = useState<string | null>(null); // which section is saving
@@ -130,24 +134,25 @@ export default function SettingsManager({ buildings }: SettingsManagerProps) {
 
   return (
     <div className="space-y-6 max-w-2xl">
+      <LanguagePicker />
       {message && (
         <p className={`text-xs font-semibold ${message.ok ? "text-green-400" : "text-red-400"}`}>
-          {message.text}
+          {tr(message.text)}
         </p>
       )}
 
       {!loading && settings && (
         <section className="rounded-xl border border-stone-700/50 bg-stone-900/50 p-5">
-          <h3 className="mb-1 text-xs font-bold uppercase tracking-widest text-stone-500">Map weather</h3>
-          <p className="mb-4 text-xs text-stone-400">Visual only. Storm adds rain, dark skies and occasional lightning. Use Storm Event separately for the morale penalty.</p>
-          <div role="group" aria-label="Map weather" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <h3 className="mb-1 text-xs font-bold uppercase tracking-widest text-stone-500">{tr("Map weather")}</h3>
+          <p className="mb-4 text-xs text-stone-400">{tr("Visual only. Storm adds rain, dark skies and occasional lightning. Use Storm Event separately for the morale penalty.")}</p>
+          <div role="group" aria-label={tr("Map weather")} className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {WEATHER.map(weather => {
               const Icon = weatherIcons[weather];
               return <button type="button" key={weather} aria-pressed={settings.weather === weather}
                 disabled={saving !== null}
                 onClick={() => void patch("weather", { weather })}
                 className="flex items-center justify-center gap-2 rounded-lg border border-stone-700 bg-stone-800/60 px-3 py-3 text-sm font-semibold capitalize text-stone-300 hover:border-stone-500 aria-pressed:border-amber-600 aria-pressed:bg-amber-950/50 aria-pressed:text-amber-200 disabled:opacity-60">
-                <Icon size={17} aria-hidden />{weather}
+                <Icon size={17} aria-hidden />{tr(weather)}
               </button>;
             })}
           </div>
@@ -157,9 +162,9 @@ export default function SettingsManager({ buildings }: SettingsManagerProps) {
       {/* Night Mode */}
       {!loading && settings && (
         <div className="rounded-xl border border-stone-700/50 bg-stone-900/50 p-5">
-          <h3 className="mb-1 text-xs font-bold uppercase tracking-widest text-stone-500">Night Mode</h3>
+          <h3 className="mb-1 text-xs font-bold uppercase tracking-widest text-stone-500">{tr("Night Mode")}</h3>
           <p className="mb-4 text-xs text-stone-500">
-            Darkens the city and lights up windows, hearths and campfires.
+            {tr("Darkens the city and lights up windows, hearths and campfires.")}
           </p>
           <button
             type="button"
@@ -171,14 +176,14 @@ export default function SettingsManager({ buildings }: SettingsManagerProps) {
             }`}
           >
             <span className="text-lg leading-none">{settings.nightMode ? "🌙" : "☀️"}</span>
-            {settings.nightMode ? "Night — click to restore day" : "Day — click to enable night"}
+            {settings.nightMode ? tr("Night — click to restore day") : tr("Day — click to enable night")}
           </button>
         </div>
       )}
 
       {!loading && settings && (
         <label className="flex items-center justify-between gap-4 rounded-xl border border-stone-700/50 bg-stone-900/50 p-5">
-          <span className="text-sm font-semibold text-stone-200">Show citizens walking during the day</span>
+          <span className="text-sm font-semibold text-stone-200">{tr("Show citizens walking during the day")}</span>
           <input type="checkbox" role="switch" checked={settings.showWalkers} disabled={!!saving}
             onChange={e => void patch("showWalkers", { showWalkers: e.target.checked })}
             className="h-6 w-11 shrink-0 cursor-pointer appearance-none rounded-full bg-stone-700 p-1 transition before:block before:size-4 before:rounded-full before:bg-white before:transition-transform checked:bg-amber-700 checked:before:translate-x-5 disabled:opacity-60" />
@@ -197,9 +202,9 @@ export default function SettingsManager({ buildings }: SettingsManagerProps) {
       {!loading && settings && (
         <div className="rounded-xl border border-stone-700/50 bg-stone-900/50 p-5 space-y-4">
           <div>
-            <h3 className="mb-1 text-xs font-bold uppercase tracking-widest text-stone-500">Storm Event</h3>
+            <h3 className="mb-1 text-xs font-bold uppercase tracking-widest text-stone-500">{tr("Storm Event")}</h3>
             <p className="text-xs text-stone-500">
-              When active, a storm indicator appears on the player map and morale is penalised −20.
+              {tr("When active, a storm indicator appears on the player map and morale is penalised −20.")}
             </p>
           </div>
 
@@ -207,22 +212,22 @@ export default function SettingsManager({ buildings }: SettingsManagerProps) {
           <div className="flex items-center gap-3">
             <Toggle on={settings.stormActive} onClick={toggleStorm} />
             <span className={`text-sm font-semibold ${settings.stormActive ? "text-sky-300" : "text-stone-500"}`}>
-              {settings.stormActive ? "Storm active" : "No storm"}
+              {settings.stormActive ? tr("Storm active") : tr("No storm")}
             </span>
             {settings.stormActive && (
-              <span className="text-xs text-red-400/80 italic">−20 morale</span>
+              <span className="text-xs text-red-400/80 italic">{tr("−20 morale")}</span>
             )}
           </div>
 
           {/* Player message */}
           <form onSubmit={saveStormMessage} className="space-y-2">
             <label className="block text-[10px] font-semibold uppercase tracking-widest text-stone-500">
-              Player message (shown when they click the storm icon)
+              {tr("Player message (shown when they click the storm icon)")}
             </label>
             <textarea
               value={stormMessageDraft}
               onChange={(e) => setStormMessageDraft(e.target.value)}
-              placeholder="e.g. A fierce storm has swept in from the sea. Ships cannot leave harbour. Morale suffers."
+              placeholder={tr("e.g. A fierce storm has swept in from the sea. Ships cannot leave harbour. Morale suffers.")}
               rows={3}
               className={`w-full resize-none ${field}`}
             />
@@ -231,7 +236,7 @@ export default function SettingsManager({ buildings }: SettingsManagerProps) {
               disabled={saving === "storm" || stormMessageDraft === settings.stormMessage}
               className="rounded-lg bg-amber-700 px-4 py-2 text-sm font-semibold text-amber-100 transition hover:bg-amber-600 disabled:opacity-40"
             >
-              {saving === "storm" ? "Saving…" : "Save Message"}
+              {saving === "storm" ? tr("Saving…") : tr("Save Message")}
             </button>
           </form>
         </div>
@@ -240,17 +245,17 @@ export default function SettingsManager({ buildings }: SettingsManagerProps) {
       {/* Building Visibility */}
       {!loading && settings && (
         <div className="rounded-xl border border-stone-700/50 bg-stone-900/50 p-5">
-          <h3 className="mb-1 text-xs font-bold uppercase tracking-widest text-stone-500">Building Visibility</h3>
+          <h3 className="mb-1 text-xs font-bold uppercase tracking-widest text-stone-500">{tr("Building Visibility")}</h3>
           <p className="mb-4 text-xs text-stone-500">
-            Control which buildings appear on the player map and whether their name and level are revealed.
+            {tr("Control which buildings appear on the player map and whether their name and level are revealed.")}
           </p>
 
           <div className="space-y-1">
             {/* Header row */}
             <div className="grid grid-cols-[1fr_auto_auto] gap-x-6 px-2 pb-1">
-              <span className="text-[10px] font-bold uppercase tracking-widest text-stone-600">Building</span>
-              <span className="text-[10px] font-bold uppercase tracking-widest text-stone-600 w-16 text-center">Visible</span>
-              <span className="text-[10px] font-bold uppercase tracking-widest text-stone-600 w-16 text-center">Concealed</span>
+              <span className="text-[10px] font-bold uppercase tracking-widest text-stone-600">{tr("Building")}</span>
+              <span className="text-[10px] font-bold uppercase tracking-widest text-stone-600 w-16 text-center">{tr("Visible")}</span>
+              <span className="text-[10px] font-bold uppercase tracking-widest text-stone-600 w-16 text-center">{tr("Concealed")}</span>
             </div>
 
             {buildings.map((b) => {
@@ -262,12 +267,12 @@ export default function SettingsManager({ buildings }: SettingsManagerProps) {
                   className="grid grid-cols-[1fr_auto_auto] items-center gap-x-6 rounded-lg px-2 py-2 hover:bg-stone-800/40"
                 >
                   <div>
-                    <p className="text-sm font-medium text-stone-200">{b.name}</p>
+                    <p className="text-sm font-medium text-stone-200">{tr(b.name)}</p>
                     {isConcealed && !isHidden && (
-                      <p className="text-[10px] text-amber-500/70 italic">Players see “??? · Level ?”</p>
+                      <p className="text-[10px] text-amber-500/70 italic">{tr("Players see “??? · Level ?”")}</p>
                     )}
                     {isHidden && (
-                      <p className="text-[10px] text-red-400/70 italic">Hidden from map</p>
+                      <p className="text-[10px] text-red-400/70 italic">{tr("Hidden from map")}</p>
                     )}
                   </div>
                   <div className="flex w-16 justify-center">
@@ -281,42 +286,42 @@ export default function SettingsManager({ buildings }: SettingsManagerProps) {
             })}
           </div>
 
-          {saving === "map" && <p className="mt-2 text-xs text-stone-500 italic">Saving…</p>}
+          {saving === "map" && <p className="mt-2 text-xs text-stone-500 italic">{tr("Saving…")}</p>}
         </div>
       )}
 
 
       {/* Player Password */}
       <div className="rounded-xl border border-stone-700/50 bg-stone-900/50 p-5">
-        <h3 className="mb-1 text-xs font-bold uppercase tracking-widest text-stone-500">Player Access Password</h3>
+        <h3 className="mb-1 text-xs font-bold uppercase tracking-widest text-stone-500">{tr("Player Access Password")}</h3>
         <p className="mb-4 text-xs text-stone-500">
-          Share this password with your players. Leave blank to require no password.
+          {tr("Share this password with your players. Leave blank to require no password.")}
         </p>
 
         {!loading && settings && (
           <div className="mb-4 rounded-lg border border-stone-700/40 bg-stone-800/40 px-4 py-3">
-            <p className="mb-1 text-[10px] font-semibold uppercase tracking-widest text-stone-500">Current password</p>
+            <p className="mb-1 text-[10px] font-semibold uppercase tracking-widest text-stone-500">{tr("Current password")}</p>
             {settings.playerPassword ? (
               <div className="flex items-center gap-2">
                 <span className="font-mono text-sm text-amber-300">
-                  {revealed ? settings.playerPassword : "•".repeat(settings.playerPassword.length)}
+                  {revealed ? settings.playerPassword : tr("•".repeat(settings.playerPassword.length))}
                 </span>
                 <button onClick={() => setRevealed((v) => !v)} className="text-[10px] text-stone-500 hover:text-stone-300 transition">
-                  {revealed ? "hide" : "show"}
+                  {revealed ? tr("hide") : tr("show")}
                 </button>
               </div>
             ) : (
-              <span className="text-sm italic text-stone-600">None set — map is publicly accessible</span>
+              <span className="text-sm italic text-stone-600">{tr("None set — map is publicly accessible")}</span>
             )}
           </div>
         )}
 
         <form onSubmit={savePassword} className="space-y-3">
           <div className="flex flex-col gap-1">
-            <label className="text-[10px] font-semibold uppercase tracking-widest text-stone-500">New password</label>
+            <label className="text-[10px] font-semibold uppercase tracking-widest text-stone-500">{tr("New password")}</label>
             <input
               type="text"
-              placeholder="e.g. leilon1492"
+              placeholder={tr("e.g. leilon1492")}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className={`w-full ${field}`}
@@ -328,11 +333,11 @@ export default function SettingsManager({ buildings }: SettingsManagerProps) {
               disabled={saving === "password"}
               className="rounded-lg bg-amber-700 px-4 py-2 text-sm font-semibold text-amber-100 transition hover:bg-amber-600 disabled:opacity-40"
             >
-              {saving === "password" ? "Saving…" : "Save"}
+              {saving === "password" ? tr("Saving…") : tr("Save")}
             </button>
             {password && (
               <button type="button" onClick={() => setPassword("")} className="rounded-lg border border-stone-700 px-4 py-2 text-sm text-stone-400 transition hover:border-stone-500 hover:text-stone-200">
-                Clear
+                {tr("Clear")}
               </button>
             )}
           </div>
@@ -351,6 +356,7 @@ function MusicSection({
   currentTrack: string | null;
   onSelect: (track: string | null) => void;
 }) {
+  const tr = useTranslation();
   const inputRef = useRef<HTMLInputElement>(null);
   const [tracks, setTracks] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -395,10 +401,9 @@ function MusicSection({
   return (
     <div className="rounded-xl border border-stone-700/50 bg-stone-900/50 p-5 space-y-4">
       <div>
-        <h3 className="mb-1 text-xs font-bold uppercase tracking-widest text-stone-500">Background Music</h3>
+        <h3 className="mb-1 text-xs font-bold uppercase tracking-widest text-stone-500">{tr("Background Music")}</h3>
         <p className="text-xs text-stone-500">
-          Plays a looping ambient track on the player tablet. Players can mute it from the map.
-          Supported: MP3, OGG, WAV, M4A, AAC, WebM (max 25 MB).
+          {tr("Automatic plays a cheerful fantasy theme that grows quieter at night. City sounds are controlled separately. Supported: MP3, OGG, WAV, M4A, AAC, WebM (max 25 MB).")}
         </p>
       </div>
 
@@ -408,9 +413,10 @@ function MusicSection({
           onChange={(e) => onSelect(e.target.value || null)}
           className={field}
         >
-          <option value="">— No music —</option>
+          <option value="">{tr("— No music —")}</option>
+          <option value={AUTOMATIC}>{tr("Automatic")}</option>
           {tracks.map((t) => (
-            <option key={t} value={t}>{t}</option>
+            <option key={t} value={t}>{tr(t)}</option>
           ))}
         </select>
         <input
@@ -426,16 +432,16 @@ function MusicSection({
           disabled={busy}
           className="rounded-lg border border-stone-700 px-3 py-2 text-sm font-semibold text-stone-300 transition hover:border-amber-600/60 hover:text-amber-400 disabled:opacity-40"
         >
-          {busy ? "Uploading…" : "Upload Track"}
+          {busy ? tr("Uploading…") : tr("Upload Track")}
         </button>
       </div>
 
-      {error && <p className="text-xs text-red-400">{error}</p>}
+      {error && <p className="text-xs text-red-400">{tr(error)}</p>}
 
       {currentTrack && (
         <div className="rounded-lg border border-stone-700/40 bg-stone-800/40 px-4 py-3">
-          <p className="mb-2 text-[10px] font-semibold uppercase tracking-widest text-stone-500">Preview</p>
-          <audio src={`/api/music/${currentTrack}`} controls className="w-full" preload="none" />
+          <p className="mb-2 text-[10px] font-semibold uppercase tracking-widest text-stone-500">{tr("Preview")}</p>
+          <audio src={musicUrl(currentTrack)} loop controls className="w-full" preload="none" />
         </div>
       )}
     </div>

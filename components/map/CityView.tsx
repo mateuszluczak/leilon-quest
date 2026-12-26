@@ -1,4 +1,5 @@
 "use client";
+import { useTranslation } from "@/lib/i18n";
 import { formatHarptosDate } from "@/lib/harptos";
 import { PALISADE_PROJECT } from "@/lib/gates";
 
@@ -17,6 +18,7 @@ import QuestBoardOverlay from "@/components/hud/QuestBoardOverlay";
 import MobileNavigation, { MobileNavigationProvider, type MobileSection } from "@/components/hud/MobileNavigation";
 import MobileTopBar from "@/components/hud/MobileTopBar";
 import { Settings } from "lucide-react";
+import { AudioScene } from "@/lib/city-audio";
 import MusicPlayer from "@/components/hud/MusicPlayer";
 import type { PointOfInterest } from "@/lib/points-of-interest";
 import LocationModal from "./LocationModal";
@@ -31,6 +33,7 @@ interface CityViewProps {
 }
 
 export default function CityView({ initial }: CityViewProps) {
+  const tr = useTranslation();
   const cityRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (cityRef.current) return revealCity(cityRef.current);
@@ -49,12 +52,13 @@ export default function CityView({ initial }: CityViewProps) {
   const [palisadeOpen, setPalisadeOpen] = useState(false);
   const isMobile = useIsMobile();
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [immersive, setImmersive] = useState(false);
+  const [immersive, setImmersive] = useState(true);
   useEffect(() => {
-    const frame = requestAnimationFrame(() => setImmersive(localStorage.getItem("leilon_map_mode") === "immersive"));
+    const frame = requestAnimationFrame(() => setImmersive(localStorage.getItem("leilon_map_mode") !== "classic"));
     return () => cancelAnimationFrame(frame);
   }, []);
-  const track = process.env.NEXT_PUBLIC_DISABLE_MUSIC === "true" ? null : snapshot.city.musicTrack;
+  const [scene] = useState(() => new AudioScene());
+  const track = snapshot.city.musicTrack;
   const nightMode = snapshot.mapSettings.nightMode ?? false;
 
   const refresh = useCallback(async () => {
@@ -82,18 +86,20 @@ export default function CityView({ initial }: CityViewProps) {
         setSelectedBuilding(null);
         setAnchorRect(null);
       } else {
+        scene.openBuilding?.(snapshot.mapSettings.concealedBuildings.includes(building.id) ? "unknown" : building.id);
         setSelectedBuilding(building);
         setAnchorRect(rect);
       }
     },
-    [selectedBuilding]
+    [selectedBuilding, scene, snapshot.mapSettings]
   );
 
   // Mobile: no anchor needed (modal is fullscreen)
   const handleMobileBuildingOpen = useCallback((building: BuildingWithNpcs) => {
+    scene.openBuilding?.(snapshot.mapSettings.concealedBuildings.includes(building.id) ? "unknown" : building.id);
     setSelectedBuilding(building);
     setAnchorRect(null);
-  }, []);
+  }, [scene, snapshot.mapSettings]);
 
   const handleModalClose = useCallback(() => {
     setSelectedBuilding(null);
@@ -130,7 +136,7 @@ export default function CityView({ initial }: CityViewProps) {
             snapshot={snapshot}
             onBuildingClick={handleMobileBuildingOpen}
             onPoiClick={(point) => setPoi({ point })}
-            onPalisadeClick={() => setPalisadeOpen(true)}
+            onPalisadeClick={() => { scene.openBuilding?.("palisade"); setPalisadeOpen(true); }}
           />
           {activeSection === "city" && <MobileNavigation />}
         </>
@@ -153,7 +159,7 @@ export default function CityView({ initial }: CityViewProps) {
           />
 
           <div className="relative flex flex-col flex-1 overflow-hidden">
-            <CityMap
+            <CityMap scene={scene}
               immersive={immersive}
               buildings={snapshot.buildings.filter(b => b.id !== PALISADE_PROJECT)}
               palisadeBuilding={!!palisadeDue}
@@ -161,14 +167,16 @@ export default function CityView({ initial }: CityViewProps) {
               palisadeMapX={snapshot.city.palisadeMapX}
               palisadeMapY={snapshot.city.palisadeMapY}
               selectedPoiId={poi?.point.id ?? null}
-              selectedBuildingId={selectedBuilding?.id ?? null}
+              selectedBuildingId={palisadeOpen || palisadeAnchor ? "palisade" : selectedBuilding?.id ?? null}
               onBuildingClick={handleBuildingClick}
               onPoiClick={(point, anchor) => setPoi({ point, anchor })}
-              onPalisadeClick={setPalisadeAnchor}
+              onPalisadeClick={rect => { scene.openBuilding?.("palisade"); setPalisadeAnchor(rect); }}
               hiddenBuildings={mapSettings.hiddenBuildings}
               concealedBuildings={mapSettings.concealedBuildings}
               walkers={mapSettings.walkers}
-              walkerNames={mapSettings.walkerNames}
+              walkerProfiles={mapSettings.walkerProfiles}
+              walkerCandidates={mapSettings.walkerCandidates}
+              walkerLines={mapSettings.walkerLines}
               residential={mapSettings.residential}
               weather={snapshot.city.weather}
               stormActive={mapSettings.stormActive}
@@ -198,8 +206,8 @@ export default function CityView({ initial }: CityViewProps) {
       )}
 
       {poi && (
-        <LocationModal title={poi.point.name} register="Point of interest"
-          description={poi.point.description} anchorRect={poi.anchor} onClose={() => setPoi(null)} />
+        <LocationModal title={tr(poi.point.name)}
+          description={tr(poi.point.description)} anchorRect={poi.anchor} onClose={() => setPoi(null)} />
       )}
 
       {(palisadeAnchor || palisadeOpen) && (
@@ -215,37 +223,27 @@ export default function CityView({ initial }: CityViewProps) {
         />
       )}
 
-      {isMobile ? <MusicPlayer mobile track={track ?? null} /> : (
-        <>
-          <button type="button" aria-label="Settings" title="Settings" onClick={() => setSettingsOpen(true)}
-            className="fixed bottom-[5.5rem] left-4 z-20 grid size-8 place-items-center rounded border border-stone-700/60 bg-stone-950/85 text-stone-300 hover:bg-stone-800 hover:text-white">
-            <Settings size={17} />
-          </button>
-          <MusicPlayer track={track ?? null} settingsOpen={settingsOpen} onClose={() => setSettingsOpen(false)}>
-            <fieldset className="mt-3">
-              <legend className="mb-1.5">Map mode</legend>
-              <div className="flex rounded border border-[#c8a84b]/40 p-0.5">
-                {["Classic", "Immersive"].map(mode => (
-                  <button type="button" key={mode} aria-pressed={immersive === (mode === "Immersive")}
-                    onClick={() => {
-                      setImmersive(mode === "Immersive");
-                      localStorage.setItem("leilon_map_mode", mode.toLowerCase());
-                    }}
-                    className="flex-1 rounded-sm py-1 text-sm hover:bg-white/10 aria-pressed:bg-[#ead299] aria-pressed:text-[#24180e]">
-                    {mode}
-                  </button>
-                ))}
-              </div>
-              <p className="mt-3 text-sm text-[#705639]">
-                {immersive
-                  ? "Explore the city with a clear view. Buildings stay at their original size, and their names and levels appear when you hover over them."
-                  : "Keep building names and levels visible at all times. Buildings grow slightly when you hover over them."}
-              </p>
-            </fieldset>
-            <p className="mt-5 border-t border-[#bca477]/40 pt-3 text-sm text-[#705639]">Your preferences are saved in this browser.</p>
-          </MusicPlayer>
-        </>
-      )}
+      <button type="button" aria-label={tr("Settings")} title={tr("Settings")} onClick={() => setSettingsOpen(true)}
+        className={`fixed z-20 grid place-items-center rounded border border-stone-700/60 bg-stone-950/85 text-stone-300 hover:bg-stone-800 hover:text-white ${isMobile ? "right-[68px] top-[calc(12px+env(safe-area-inset-top))] size-10" : "bottom-[5.5rem] left-4 size-8"}`}>
+        <Settings size={17} />
+      </button>
+      <MusicPlayer scene={scene} night={nightMode} track={track ?? null} settingsOpen={settingsOpen} onClose={() => setSettingsOpen(false)}>
+        {!isMobile && <fieldset>
+          <legend>{tr("Map mode")}</legend>
+          <div className="flex rounded border border-[#c8a84b]/40 p-0.5">
+            {["Classic", "Immersive"].map(mode => (
+              <button type="button" key={mode} aria-pressed={immersive === (mode === "Immersive")}
+                onClick={() => {
+                  setImmersive(mode === "Immersive");
+                  localStorage.setItem("leilon_map_mode", mode.toLowerCase());
+                }}
+                className="flex-1 rounded-sm py-1 text-sm hover:bg-white/10 aria-pressed:bg-[#ead299] aria-pressed:text-[#24180e]">
+                {tr(mode)}
+              </button>
+            ))}
+          </div>
+        </fieldset>}
+      </MusicPlayer>
 
       {selectedBuilding && (isMobile || anchorRect) && (
         <BuildingModal

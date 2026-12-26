@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslation } from "@/lib/i18n";
 import { useCallback, useEffect, useState } from "react";
 import { useCityUpdate } from "@/lib/sseClient";
 import { useIsMobile } from "@/lib/useMediaQuery";
@@ -74,7 +75,7 @@ function applyFilter(citizens: CitizenWithDetails[], filter: FilterKey): Citizen
 type SortKey = "name" | "role" | "status" | "location";
 type SortDir = "asc" | "desc";
 
-function sortCitizens(citizens: CitizenWithDetails[], key: SortKey, dir: SortDir, notablesFirst = true): CitizenWithDetails[] {
+function sortCitizens(citizens: CitizenWithDetails[], key: SortKey, dir: SortDir, tr: ReturnType<typeof useTranslation>, notablesFirst = true): CitizenWithDetails[] {
   return [...citizens].sort((a, b) => {
     let cmp = 0;
     switch (key) {
@@ -84,7 +85,7 @@ function sortCitizens(citizens: CitizenWithDetails[], key: SortKey, dir: SortDir
         cmp = a.lastName.localeCompare(b.lastName) || a.firstName.localeCompare(b.firstName);
         break;
       case "role": {
-        cmp = citizenRoleLabel(a).localeCompare(citizenRoleLabel(b));
+        cmp = tr.individual(citizenRoleLabel(a), a.gender).localeCompare(tr.individual(citizenRoleLabel(b), b.gender));
         break;
       }
       case "status": {
@@ -93,7 +94,7 @@ function sortCitizens(citizens: CitizenWithDetails[], key: SortKey, dir: SortDir
         break;
       }
       case "location":
-        cmp = citizenLocationLabel(a).localeCompare(citizenLocationLabel(b));
+        cmp = tr(citizenLocationLabel(a)).localeCompare(tr(citizenLocationLabel(b)));
         break;
     }
     return dir === "asc" ? cmp : -cmp;
@@ -112,6 +113,7 @@ const COLS = "minmax(0, 1fr) minmax(0, clamp(150px, 22%, 220px)) 90px minmax(0, 
 /* ─── Sub-components ─────────────────────────────────────────────── */
 
 function TypeBadge({ label, isNotable }: { label: string; isNotable: boolean }) {
+  const tr = useTranslation();
   const color = isNotable ? GOLD : "rgba(120,90,40,0.65)";
   const bg    = isNotable ? "rgba(139,106,32,0.12)" : "rgba(139,106,32,0.06)";
 
@@ -131,7 +133,7 @@ function TypeBadge({ label, isNotable }: { label: string; isNotable: boolean }) 
       borderRadius: "2px",
       whiteSpace: "normal",
     }}>
-      {label}
+      {tr(label)}
     </span>
   );
 }
@@ -147,6 +149,7 @@ function SortHeader({
   onClick: () => void;
   align?: "left" | "right";
 }) {
+  const tr = useTranslation();
   const isActive = sortKey === currentKey;
   return (
     <button
@@ -168,7 +171,7 @@ function SortHeader({
         fontWeight: isActive ? 700 : 400,
       }}
     >
-      {label}
+      {tr(label)}
       <span style={{ opacity: isActive ? 0.9 : 0.3, fontSize: "7px" }}>
         {isActive && currentDir === "desc" ? "▼" : "▲"}
       </span>
@@ -187,6 +190,7 @@ function CitizenRow({ citizen, index, compact = false, locked, actionDisabledRea
   onUnassign: () => void;
   onViewProfile: () => void;
 }) {
+  const tr = useTranslation();
   const isConcealed = citizen.concealed === 1;
   const isAway      = citizen.away === 1;
   const isNotable   = citizen.role === "notable";
@@ -252,15 +256,15 @@ function CitizenRow({ citizen, index, compact = false, locked, actionDisabledRea
             )}
           </button>
           <div style={{ fontSize: 13, color: INK_MUTED, marginTop: 1, lineHeight: 1.1 }}>
-            {isConcealed ? "??? · ?? yrs" : `${citizen.race} · ${citizen.age} yrs`}
+            {isConcealed ? tr("??? · ?? yrs") : tr.race(citizen.race) + " · " + tr.age(citizen.age)}
             {!isConcealed && citizen.spouseName && (
               <span style={{ marginLeft: 8, opacity: 0.7 }}>♥ {citizen.spouseName}</span>
             )}
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 5, alignItems: "center" }}>
-            <TypeBadge label={roleLabel} isNotable={isNotable} />
-            <CitizenStatusBadge status={citizen.status} away={citizen.away} />
-            <span className="citizen-location-label">{assignment}</span>
+            <TypeBadge label={tr.individual(roleLabel, citizen.gender)} isNotable={isNotable} />
+            <CitizenStatusBadge gender={citizen.gender} status={citizen.status} away={citizen.away} />
+            <span className="citizen-location-label">{tr(assignment)}</span>
           </div>
         </div>
         {actions}
@@ -303,7 +307,7 @@ function CitizenRow({ citizen, index, compact = false, locked, actionDisabledRea
             )}
           </button>
           <div style={{ fontSize: "11px", color: INK_MUTED, marginTop: "1px", lineHeight: 1 }}>
-            {isConcealed ? "??? · ?? yrs" : `${citizen.race} · ${citizen.age} yrs`}
+            {isConcealed ? tr("??? · ?? yrs") : tr.race(citizen.race) + " · " + tr.age(citizen.age)}
             {!isConcealed && citizen.spouseName && (
               <span style={{ marginLeft: "8px", opacity: 0.7 }}>
                 ♥ {citizen.spouseName}
@@ -315,17 +319,17 @@ function CitizenRow({ citizen, index, compact = false, locked, actionDisabledRea
 
       {/* Col 2: type badge */}
       <div style={{ minWidth: 0, display: "flex", alignItems: "center" }}>
-        <TypeBadge label={roleLabel} isNotable={isNotable} />
+        <TypeBadge label={tr.individual(roleLabel, citizen.gender)} isNotable={isNotable} />
       </div>
 
       {/* Col 3: status badge */}
       <div style={{ display: "flex", alignItems: "center" }}>
-        <CitizenStatusBadge status={citizen.status} away={citizen.away} />
+        <CitizenStatusBadge gender={citizen.gender} status={citizen.status} away={citizen.away} />
       </div>
 
       {/* Col 4: location */}
       <div style={{ minWidth: 0, display: "flex", alignItems: "center", justifyContent: "flex-end" }}>
-        <span className="citizen-location-label">{assignment}</span>
+        <span className="citizen-location-label">{tr(assignment)}</span>
       </div>
       {actions}
     </div>
@@ -335,6 +339,7 @@ function CitizenRow({ citizen, index, compact = false, locked, actionDisabledRea
 /* ─── Main overlay ───────────────────────────────────────────────── */
 
 export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
+  const tr = useTranslation();
   const isMobile = useIsMobile();
   const [citizens, setCitizens] = useState<CitizenWithDetails[]>([]);
   const [stats, setStats] = useState<CitizenStats | null>(null);
@@ -391,27 +396,27 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
   const bySearch = query
     ? byFilter.filter((c) =>
         (!c.concealed && `${c.firstName} ${c.lastName}`.toLowerCase().includes(query)) ||
-        citizenLocationLabel(c).toLowerCase().includes(query) ||
-        citizenRoleLabel(c).toLowerCase().includes(query) ||
+        tr(citizenLocationLabel(c)).toLowerCase().includes(query) ||
+        tr.individual(citizenRoleLabel(c), c.gender).toLowerCase().includes(query) ||
         (!c.concealed && [RACIAL[ancestry(c)].name, ...c.traits.filter(t => t.revealed).map(t => TRAITS[t.id].name)]
-          .some(label => label.toLowerCase().includes(query)))
+          .some(label => tr(label).toLowerCase().includes(query)))
       )
     : byFilter;
-  const visible = sortCitizens(bySearch, sortKey, sortDir, !isMobile);
+  const visible = sortCitizens(bySearch, sortKey, sortDir, tr, !isMobile);
 
   return (
-    <CivicModal navigation title="Citizens of Leilon" subtitle={stats ? `${stats.total} souls recorded · Register of Named Persons` : "Consulting the ledger…"} register="Town register" onClose={onClose}>
-        <CivicFilters<FilterKey> subject="citizens"
+    <CivicModal navigation title={tr("Citizens of Leilon")} subtitle={stats ? tr.format("{0} souls recorded · Register of Named Persons", stats.total) : tr("Consulting the ledger…")} onClose={onClose}>
+        <CivicFilters<FilterKey> subject={tr("citizens")}
           options={FILTERS.map((option) => ({ ...option, count: stats?.[option.key] }))}
           active={filter} onSelect={setFilter}
-          search={search} onSearch={setSearch} placeholder="Name, location, role or trait…" />
+          search={search} onSearch={setSearch} placeholder={tr("Name, location, role or trait…")} />
 
         <div aria-live="polite" style={{ padding: notice || error ? "8px 16px" : 0, fontSize: 12, color: INK_MUTED }}>
-          {notice && <div role="status" style={{ marginTop: 4 }}>{notice}</div>}
-          {error && <div role="alert" style={{ marginTop: 4, color: "#8b3020" }}>{error}</div>}
+          {notice && <div role="status" style={{ marginTop: 4 }}>{tr(notice)}</div>}
+          {error && <div role="alert" style={{ marginTop: 4, color: "#8b3020" }}>{tr(error)}</div>}
         </div>
 
-        {isMobile && <div className="mobile-citizen-sort"><span>{visible.length} residents</span><label>Sort <select aria-label="Sort citizens" value={`${sortKey}-${sortDir}`} onChange={(event) => { const [key, dir] = event.target.value.split("-"); setSortKey(key as SortKey); setSortDir(dir as SortDir); }}><option value="name-asc">Surname A–Z</option><option value="name-desc">Surname Z–A</option><option value="location-asc">Location</option><option value="role-asc">Role</option></select></label></div>}
+        {isMobile && <div className="mobile-citizen-sort"><span>{visible.length} {tr("residents")}</span><label>{tr("Sort")} <select aria-label={tr("Sort citizens")} value={`${sortKey}-${sortDir}`} onChange={(event) => { const [key, dir] = event.target.value.split("-"); setSortKey(key as SortKey); setSortDir(dir as SortDir); }}><option value="name-asc">{tr("Surname A–Z")}</option><option value="name-desc">{tr("Surname Z–A")}</option><option value="location-asc">{tr("Location")}</option><option value="role-asc">{tr("Role")}</option></select></label></div>}
 
         {/* ── Column headers (desktop only) ── */}
         {!isMobile && !loading && visible.length > 0 && (
@@ -424,11 +429,11 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
             background: "rgba(139,106,32,0.04)",
             flexShrink: 0,
           }}>
-            <SortHeader label="Name & Background" sortKey="name"     currentKey={sortKey} currentDir={sortDir} onClick={() => handleSort("name")}     />
-            <SortHeader label="Role"              sortKey="role"     currentKey={sortKey} currentDir={sortDir} onClick={() => handleSort("role")}     />
-            <SortHeader label="Status"            sortKey="status"   currentKey={sortKey} currentDir={sortDir} onClick={() => handleSort("status")}   />
-            <SortHeader label="Location"          sortKey="location" currentKey={sortKey} currentDir={sortDir} onClick={() => handleSort("location")} align="right" />
-            <span className="sr-only">Actions</span>
+            <SortHeader label={tr("Name & Background")} sortKey="name"     currentKey={sortKey} currentDir={sortDir} onClick={() => handleSort("name")}     />
+            <SortHeader label={tr("Role")}              sortKey="role"     currentKey={sortKey} currentDir={sortDir} onClick={() => handleSort("role")}     />
+            <SortHeader label={tr("Status")}            sortKey="status"   currentKey={sortKey} currentDir={sortDir} onClick={() => handleSort("status")}   />
+            <SortHeader label={tr("Location")}          sortKey="location" currentKey={sortKey} currentDir={sortDir} onClick={() => handleSort("location")} align="right" />
+            <span className="sr-only">{tr("Actions")}</span>
           </div>
         )}
 
@@ -443,7 +448,7 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
               marginTop: "48px",
               fontFamily: "var(--font-im-fell), Georgia, serif",
             }}>
-              Consulting the ledgers of Leilon…
+              {tr("Consulting the ledgers of Leilon…")}
             </p>
           )}
 
@@ -456,7 +461,7 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
               marginTop: "48px",
               fontFamily: "var(--font-im-fell), Georgia, serif",
             }}>
-              No citizens match these criteria.
+              {tr("No citizens match these criteria.")}
             </p>
           )}
 
@@ -492,7 +497,7 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
             background: "rgba(139,106,32,0.03)",
           }}>
             <span style={{ fontSize: "9px", color: INK_MUTED, fontStyle: "italic", fontFamily: "var(--font-im-fell), Georgia, serif" }}>
-              Showing {visible.length} of {citizens.length} citizens
+              {tr("Showing")} {visible.length} {tr("of")} {citizens.length} {tr("citizens")}
             </span>
             <span style={{
               fontSize: "9px",
@@ -501,7 +506,7 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
               letterSpacing: "0.08em",
               textTransform: "uppercase",
             }}>
-              Town Registrar · Leilon
+              {tr("Town Registrar · Leilon")}
             </span>
           </div>
         )}

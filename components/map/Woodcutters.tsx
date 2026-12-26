@@ -1,5 +1,6 @@
 "use client";
 
+import type { AudioScene } from "@/lib/city-audio";
 import { workerTrips } from "./workerTrips";
 import { useEffect, useRef } from "react";
 
@@ -22,7 +23,7 @@ const walk = [1, 2, 3, 2];
 // Hold the raised axe, strike quickly, then recover.
 const swing = [3, 6, 4, 4, 4, 5, 5, 6, 3, 3];
 
-function Woodcutter({ trail, index }: { trail: string; index: number }) {
+function Woodcutter({ scene, trail, index }: { scene: AudioScene; trail: string; index: number }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const worker = ref.current;
@@ -36,7 +37,8 @@ function Woodcutter({ trail, index }: { trail: string; index: number }) {
     let previousFrame = -1;
 
     return workerTrips(worker, (_now, seconds) => {
-      time += seconds;
+      const walking = time < travel || (time >= travel + 10 && time < cycle - 2);
+      time += seconds * (walking && worker.hasAttribute("data-exhausted") ? 0.25 : 1);
       const returning = time >= travel + 10;
       const chopping = time >= travel && !returning;
       const distance = Math.max(0, Math.min(1, returning ? 1 - (time - travel - 10) / travel : time / travel)) * length;
@@ -50,6 +52,7 @@ function Woodcutter({ trail, index }: { trail: string; index: number }) {
       if (chopping) frame = swing[Math.floor((time - travel) * 8) % swing.length];
       if (time >= cycle - 2) frame = 7;
       if (frame !== previousFrame) {
+        if (chopping && frame === 5) scene.strike?.("wood", {x,y});
         // The impact pose extends 25px into the previous 100px cell.
         // Cut around the raised pose's boot and keep the axe with its handle.
         const clip = frame === 4 ? "polygon(25px 0,100% 0,100% 75px,99px 75px,99px 110px,100% 110px,100% 100%,25px 100%)"
@@ -63,21 +66,21 @@ function Woodcutter({ trail, index }: { trail: string; index: number }) {
       time -= cycle;
       return true;
     }, 10, 25);
-  }, [trail, index]);
+  }, [scene, trail, index]);
 
   const pose = {
     position: "absolute", left: -75, top: -167, width: 125, height: 170,
     background: "url(/sprites/buildings-workers/lumberyard.png) no-repeat var(--cell) -135px",
     clipPath: "var(--clip)", transformOrigin: "75px 167px", transform: "scale(.26)",
   } as const;
-  return <div ref={ref} aria-hidden="true" className="pointer-events-none absolute left-0 top-0 transition-opacity duration-700 motion-reduce:hidden"
+  return <div ref={ref} data-pedestrian aria-hidden="true" className="pointer-events-none absolute left-0 top-0 transition-opacity duration-700 motion-reduce:hidden"
     style={{ transform: "translateX(-200px)" }}>
     <div style={{ ...pose, transform: "matrix(1, 0, var(--shadow-x), -0.4, 0, 0) scale(.26)",
       filter: "brightness(0) blur(4px)", opacity: 0.28 }} />
-    <div className="sprite-outline woodcutter" style={pose} />
+    <div data-resident="lumberyard" className="sprite-outline woodcutter" style={pose} />
   </div>;
 }
 
-export default function Woodcutters({ count }: { count: number }) {
-  return trails.slice(0, count).map((trail, index) => <Woodcutter key={trail} trail={trail} index={index} />);
+export default function Woodcutters({ count, scene }: { scene: AudioScene; count: number }) {
+  return trails.slice(0, count).map((trail, index) => <Woodcutter scene={scene} key={trail} trail={trail} index={index} />);
 }

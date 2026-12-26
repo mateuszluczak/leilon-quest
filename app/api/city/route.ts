@@ -1,4 +1,4 @@
-import { daytimeWalkers, residentialPool } from "@/lib/walkers";
+import { daytimeWalkers, residentialPool, walkerCandidates } from "@/lib/walkers";
 import { workplaces } from "@/lib/gates";
 import { linkQuests } from "@/lib/quest-mentions";
 import { roster } from "@/lib/roster";
@@ -45,6 +45,8 @@ export async function GET() {
       name: `${c.firstName} ${c.lastName}`,
       npcRole: c.npcRole ?? null,
       description: c.description ?? null,
+      descriptionPl: c.descriptionPl ?? null,
+      gender: c.gender,
       portrait: c.portrait ?? null,
       concealed: c.concealed,
     });
@@ -98,6 +100,7 @@ export async function GET() {
   const mapSettings = {
     hiddenBuildings,
     concealedBuildings,
+    walkerCandidates: walkerCandidates(residents, hiddenBuildings, concealedBuildings),
     residential: cityRow.showWalkers ? residentialPool(residents) : undefined,
     ...(cityRow.showWalkers ? daytimeWalkers(residents, hiddenBuildings, concealedBuildings) : { walkers: [] }),
     stormActive,

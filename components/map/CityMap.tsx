@@ -1,6 +1,7 @@
 "use client";
 
-import { useRef, useState, useCallback, useEffect, useLayoutEffect } from "react";
+import { useTranslation } from "@/lib/i18n";
+import { useRef, useState, useCallback, useMemo, useEffect, useLayoutEffect } from "react";
 import { POINTS_OF_INTEREST, type PointOfInterest } from "@/lib/points-of-interest";
 import CivicModal from "@/components/hud/CivicModal";
 import type { BuildingWithNpcs, MapSettings } from "@/lib/types";
@@ -8,8 +9,13 @@ import BuildingSpot, { BuildingNameplate } from "./BuildingSpot";
 import { builderRoute } from "./builderRoutes";
 import { isBuildingClosed } from "@/lib/game-data";
 import WalkerTooltip from "./WalkerTooltip";
-import Walkers, { Builders, Patrols, TavernGuests, Neighbors } from "./Walkers";
+import Walkers, { FootstepContext, Builders, Patrols, TavernGuests, Neighbors } from "./Walkers";
+import BayDepth from "./BayDepth";
 import BayWaves from "./BayWaves";
+import SelectionArrow from "./SelectionArrow";
+import ConstructionDust from "./ConstructionDust";
+import TerrainWeather from "./TerrainWeather";
+import { citySources, type AudioScene } from "@/lib/city-audio";
 import MarketCart from "./MarketCart";
 import FishingFleet from "./FishingBoat";
 import Woodcutters from "./Woodcutters";
@@ -61,6 +67,7 @@ function clampOffset(
 }
 
 interface CityMapProps {
+  scene: AudioScene;
   immersive: boolean;
   buildings: BuildingWithNpcs[];
   palisadeBuilding?: boolean;
@@ -76,7 +83,9 @@ interface CityMapProps {
   concealedBuildings?: string[];
   residential?: MapSettings["residential"];
   walkers?: Walker[];
-  walkerNames?: MapSettings["walkerNames"];
+  walkerCandidates?: MapSettings["walkerCandidates"];
+  walkerLines?: MapSettings["walkerLines"];
+  walkerProfiles?: MapSettings["walkerProfiles"];
   weather?: Weather;
   stormActive?: boolean;
   stormMessage?: string;
@@ -84,6 +93,7 @@ interface CityMapProps {
 }
 
 export default function CityMap({
+  scene,
   immersive,
   buildings,
   palisadeBuilding,
@@ -98,18 +108,24 @@ export default function CityMap({
   hiddenBuildings = [],
   concealedBuildings = [],
   walkers,
-  walkerNames,
+  walkerProfiles,
+  walkerCandidates,
+  walkerLines,
   residential,
   weather = "clear",
   stormActive = false,
   stormMessage = "",
   nightMode = false,
 }: CityMapProps) {
+  const tr = useTranslation();
   const [stormModalOpen, setStormModalOpen] = useState(false);
   const [bgError, setBgError] = useState(false);
   const [highlight, setHighlight] = useState<string | null>(null);
   const guild = buildings.find(b => b.id === "builders_guild");
   const project = buildings.find(b => b.upgradeEndDate && !hiddenBuildings.includes(b.id) && !concealedBuildings.includes(b.id));
+  const constructionPath = useMemo(() => guild && (project || palisadeBuilding)
+    ? builderRoute(guild, project ?? null, palisadeMapX, palisadeMapY) : null,
+    [guild, project, palisadeBuilding, palisadeMapX, palisadeMapY]);
   function workerPairs(id: string) {
     if ((nightMode && id !== "barracks") || hiddenBuildings.includes(id) || concealedBuildings.includes(id)) return 0;
     const site = buildings.find(b => b.id === id);
@@ -123,11 +139,20 @@ export default function CityMap({
     return site && !hiddenBuildings.includes(id) && !concealedBuildings.includes(id)
       && site.level !== "ruined" && !site.upgradeEndDate && !isBuildingClosed(site);
   });
+  const selected = immersive && selectedBuildingId
+    ? buildings.find(b => b.id === selectedBuildingId && !hiddenBuildings.includes(b.id))
+    : undefined;
+  const selectedPoi = immersive && selectedPoiId ? POINTS_OF_INTEREST.find(p => p.id === selectedPoiId) : undefined;
+  const marker = selectedPoi ? { x:selectedPoi.x, y:selectedPoi.y - selectedPoi.height/2 }
+    : selected ? { x:selected.mapX + selected.spriteSize/2, y:selected.mapY }
+    : immersive && selectedBuildingId === "palisade" ? {x:palisadeMapX + 55, y:palisadeMapY}
+    : null;
   const boatCount = workerPairs("fishery");
   const [scale, setScale] = useState(0.3);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const terrainRef = useRef<HTMLImageElement>(null);
   const dragging = useRef(false);
   const lastMouse = useRef({ x: 0, y: 0 });
 
@@ -138,6 +163,24 @@ export default function CityMap({
     scaleRef.current = scale;
     offsetRef.current = offset;
   }, [scale, offset]);
+
+  useLayoutEffect(() => {
+    scene.setWeather(weather);
+    return () => scene.setWeather("clear");
+  }, [scene, weather]);
+
+  useLayoutEffect(() => {
+    scene.setSources(citySources(buildings, [...hiddenBuildings, ...concealedBuildings], nightMode,
+      palisadeBuilding ? { x:palisadeMapX, y:palisadeMapY } : undefined));
+  }, [scene, buildings, hiddenBuildings, concealedBuildings, nightMode, palisadeBuilding, palisadeMapX, palisadeMapY]);
+
+  useLayoutEffect(() => {
+    const element = containerRef.current;
+    if (!element) return;
+    const width=element.clientWidth, height=element.clientHeight;
+    scene.setCamera({...offset,scale,width,height,fit:Math.max(width/MAP_W,height/MAP_H)});
+    return () => { scene.setCamera(); };
+  }, [scene, scale, offset]);
 
   /** Minimum scale: map fills the container (no exposed background). */
   const getMinScale = useCallback(() => {
@@ -166,6 +209,24 @@ export default function CityMap({
 
     setScale(newScale);
     setOffset(clampOffset(newOx, newOy, c.clientWidth, c.clientHeight, MAP_W * newScale, MAP_H * newScale));
+  }, []);
+
+  // The target may be inside a scaled building (Brina, Torver) or a boat.
+  // Read its rendered centre so all sprites share one tracking camera.
+  const follow = useCallback((dx: number, dy: number, elapsed: number, dt: number) => {
+    const viewport = containerRef.current;
+    if (!viewport) return;
+    const {clientWidth:w, clientHeight:h} = viewport;
+    const current = scaleRef.current;
+    const offset = offsetRef.current;
+    const ease = 1 - Math.exp(-dt / (elapsed < 550 ? 110 : 55));
+    const scale = elapsed < 550 && current < 1.6 ? current + (1.6-current)*ease : current;
+    const x = (w/2 + dx - offset.x) / current;
+    const y = (h/2 + dy - offset.y) / current;
+    const next = clampOffset(w/2 - x*scale + dx*(1-ease), h/2 - y*scale + dy*(1-ease),
+      w, h, MAP_W*scale, MAP_H*scale);
+    if (scale !== current) setScale(scale);
+    if (Math.hypot(next.x-offset.x, next.y-offset.y) > .25) setOffset(next);
   }, []);
 
   // ── Mouse pan ────────────────────────────────────────────────────────────
@@ -325,6 +386,8 @@ export default function CityMap({
     >
       {/* ── Map world ── always MAP_W×MAP_H; buildings use % coords inside */}
       <div
+        data-map-world
+        data-storm-wind={weather === "storm" ? "" : undefined}
         className="absolute top-0 left-0"
         style={{
           width: MAP_W,
@@ -336,8 +399,9 @@ export default function CityMap({
       >
         {!bgError ? (
           <img
+            ref={terrainRef}
             src="/sprites/map-background.webp"
-            alt="City of Leilon"
+            alt={tr("City of Leilon")}
             className="absolute inset-0 h-full w-full"
             draggable={false}
             onError={() => setBgError(true)}
@@ -349,6 +413,8 @@ export default function CityMap({
           />
         )}
 
+        {!bgError && <BayDepth terrain={terrainRef}
+          sunlight={nightMode ? 0 : weather === "storm" ? .2 : weather === "clear" ? 1 : .55} />}
         {weather === "snow" && !bgError && (
           <img
             src="/sprites/terrain-snow.webp"
@@ -357,7 +423,8 @@ export default function CityMap({
             draggable={false}
           />
         )}
-        {!bgError && <BayWaves />}
+        {!bgError && <TerrainWeather weather={weather} />}
+        {!bgError && <BayWaves scene={scene} />}
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 transition-opacity duration-1000"
           style={{ background: "rgba(7, 7, 10, .73)", opacity: nightMode ? 1 : 0 }} />
         <div className="absolute inset-0 isolate pointer-events-none">
@@ -375,21 +442,27 @@ export default function CityMap({
                 style={{ background: "rgba(7, 7, 10, .73)", opacity: nightMode ? 1 : 0 }} />
             </div>
           ))}
-          {guild && (project || palisadeBuilding) && (
-            <Builders path={builderRoute(guild, project ?? null, palisadeMapX, palisadeMapY)} count={workerPairs("builders_guild")} />
+          {palisadeBuilding && <div className="absolute pointer-events-none"
+            style={{left:palisadeMapX-112,top:palisadeMapY+70,width:334,height:100,zIndex:palisadeMapY+160}}>
+            <ConstructionDust id="palisade" night={nightMode} />
+          </div>}
+          <FootstepContext.Provider value={scene}>
+          {constructionPath && (
+            <Builders path={constructionPath} count={workerPairs("builders_guild")} />
           )}
-          {!nightMode && residential && <Neighbors {...residential} homes={visitable("residential")} camp={visitable("settlers_camp")} />}
-          {!nightMode && visitable("market") && <MarketCart />}
+          {!nightMode && residential && <Neighbors {...residential} adult={walkerCandidates?.adult?.length ? residential.adult : 0} homes={visitable("residential")} camp={visitable("settlers_camp")} />}
+          {!nightMode && visitable("market") && <MarketCart scene={scene} />}
           {guests && <TavernGuests />}
           <Patrols count={workerPairs("barracks")} night={nightMode} />
-          <Woodcutters count={workerPairs("lumberyard")} />
-          {boatCount > 0 && <FishingFleet count={boatCount} />}
-          {!nightMode && walkers?.length ? <Walkers names={walkers.filter(name => name !== "brina" && name !== "torver")} /> : null}
+          <Woodcutters scene={scene} count={workerPairs("lumberyard")} />
+          {boatCount > 0 && <FishingFleet scene={scene} count={boatCount} />}
+          {!nightMode && walkers?.length ? <Walkers names={walkers.filter(name => name !== "brina" && name !== "torver" && name !== "ailon")} constructionPath={constructionPath} /> : null}
           {buildings
             .filter((b) => !hiddenBuildings.includes(b.id))
             .map((building) => (
-              <BuildingSpot
+              <BuildingSpot scene={scene}
                 onHighlight={immersive ? setHighlight : undefined}
+                ailon={building.id === "tavern" && walkers?.includes("ailon")}
                 torver={building.id === "smithy" && walkers?.includes("torver")}
                 brina={building.id === "market" && walkers?.includes("brina")}
                 key={building.id}
@@ -401,6 +474,7 @@ export default function CityMap({
                 concealed={concealedBuildings.includes(building.id)}
               />
             ))}
+          </FootstepContext.Provider>
         </div>
 
         {stormActive && (
@@ -408,7 +482,7 @@ export default function CityMap({
         )}
 
         {weather !== "clear" && (
-          <WeatherLayer key={weather} weather={weather} nightMode={nightMode} viewport={containerRef}
+          <WeatherLayer scene={scene} key={weather} weather={weather} nightMode={nightMode} viewport={containerRef}
             scale={scale} offset={offset} />
         )}
 
@@ -440,12 +514,12 @@ export default function CityMap({
             style={{
               left: point.x - point.width / 2, top: point.y - point.height / 2,
               width: point.width, height: point.height,
-              boxShadow: selectedPoiId === point.id ? "0 0 0 2px #d4b460, 0 0 14px rgba(212,180,96,0.55)" : undefined,
+              boxShadow: !immersive && selectedPoiId === point.id ? "0 0 0 2px #d4b460, 0 0 14px rgba(212,180,96,0.55)" : undefined,
             }}
           >
             <span className={`${immersive ? "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" : ""} absolute left-1/2 top-[80%] whitespace-nowrap rounded-sm border border-[#c8a84b]/45 bg-[#0c0700]/85 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-[#d0bc88]`}
               style={{ transform: `translateX(-50%) scale(${1 / scale})`, transformOrigin: "top center", fontFamily: "var(--font-cinzel), Georgia, serif" }}>
-              {point.name}
+              {tr(point.name)}
             </span>
           </button>
         ))}
@@ -462,7 +536,12 @@ export default function CityMap({
         />
       </div>
 
-      {!nightMode && walkerNames && <WalkerTooltip names={walkerNames} />}
+      {marker && <div aria-hidden="true" className="absolute pointer-events-none z-20"
+        style={{left:offset.x + marker.x*scale - 10, top:Math.max(4,offset.y + marker.y*scale - 24)}}>
+        <SelectionArrow />
+      </div>}
+
+      <WalkerTooltip profiles={walkerProfiles} follow={follow} candidates={walkerCandidates} lines={walkerLines} scene={scene} />
 
       {/* ── Storm modal — outside the scaled world so fixed positioning works correctly ── */}
       {stormActive && stormModalOpen && (
@@ -475,7 +554,7 @@ export default function CityMap({
           onClick={() => onZoomButton(1)}
           onMouseDown={(e) => e.stopPropagation()}
           className="flex size-8 items-center justify-center rounded border border-stone-700/60 bg-stone-950/85 text-xl leading-none text-stone-300 transition hover:bg-stone-800 hover:text-white"
-          title="Zoom in"
+          title={tr("Zoom in")}
         >
           +
         </button>
@@ -483,7 +562,7 @@ export default function CityMap({
           onClick={() => onZoomButton(-1)}
           onMouseDown={(e) => e.stopPropagation()}
           className="flex size-8 items-center justify-center rounded border border-stone-700/60 bg-stone-950/85 text-xl leading-none text-stone-300 transition hover:bg-stone-800 hover:text-white"
-          title="Zoom out"
+          title={tr("Zoom out")}
         >
           −
         </button>
@@ -497,6 +576,7 @@ export default function CityMap({
 // Badge is counter-scaled so it always appears the same size on screen.
 
 function StormSprite({ mapScale, onOpen }: { mapScale: number; onOpen: () => void }) {
+  const tr = useTranslation();
   const [spriteErr, setSpriteErr] = useState(false);
   const badgePx = 44; // on-screen size in pixels
 
@@ -507,7 +587,7 @@ function StormSprite({ mapScale, onOpen }: { mapScale: number; onOpen: () => voi
           <img
             className="storm-bank"
             src={STORM_SPRITE}
-            alt="Storm"
+            alt={tr("Storm")}
             draggable={false}
             onError={() => setSpriteErr(true)}
           />
@@ -530,7 +610,7 @@ function StormSprite({ mapScale, onOpen }: { mapScale: number; onOpen: () => voi
         onClick={onOpen}
         onMouseDown={(e) => e.stopPropagation()}
         className="pointer-events-auto"
-        title="Storm warning"
+        title={tr("Storm warning")}
         style={{
           position: "absolute",
           right: "9%",
@@ -564,8 +644,9 @@ function StormSprite({ mapScale, onOpen }: { mapScale: number; onOpen: () => voi
 // Rendered OUTSIDE the scaled world div so fixed positioning works correctly.
 
 function StormModal({ message, onClose }: { message: string; onClose: () => void }) {
-  return <CivicModal title="Storm Warning" subtitle="Weather & production" register="City conditions" className="civic-notice-modal" onClose={onClose}>
-    <div className="civic-notice-body"><p>{message || "A storm is raging over Leilon."}</p></div>
-    <footer className="civic-modal-footer civic-modal-footer-actions"><button type="button" className="civic-filter" onClick={onClose}>Dismiss</button></footer>
+  const tr = useTranslation();
+  return <CivicModal title={tr("Storm Warning")} subtitle={tr("Weather & production")} className="civic-notice-modal" onClose={onClose}>
+    <div className="civic-notice-body"><p>{tr(message || "A storm is raging over Leilon.")}</p></div>
+    <footer className="civic-modal-footer civic-modal-footer-actions"><button type="button" className="civic-filter" onClick={onClose}>{tr("Dismiss")}</button></footer>
   </CivicModal>;
 }

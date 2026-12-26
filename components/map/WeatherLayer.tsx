@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+import type { AudioScene } from "@/lib/city-audio";
 import type { Weather } from "@/lib/weather";
 
 type Props = {
+  scene: AudioScene;
   nightMode: boolean;
   weather: Exclude<Weather, "clear">;
   viewport: RefObject<HTMLDivElement | null>;
@@ -13,7 +15,7 @@ type Props = {
 
 const wrap = (value: number, period: number) => value - Math.floor(value / period) * period;
 
-export default function WeatherLayer({ weather, nightMode, viewport, scale, offset }: Props) {
+export default function WeatherLayer({ scene, weather, nightMode, viewport, scale, offset }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const camera = useRef({ scale, offset, nightMode });
   const repaint = useRef<(() => void) | null>(null);
@@ -58,6 +60,7 @@ export default function WeatherLayer({ weather, nightMode, viewport, scale, offs
           ctx.fillRect(0, 0, w, h);
           ctx.globalAlpha = 1;
         } else if (age >= .5) {
+          scene.thunder?.(flashX);
           flashAt = elapsed + 7 + Math.random() * 10;
           flashX = Math.random();
         }
@@ -67,7 +70,9 @@ export default function WeatherLayer({ weather, nightMode, viewport, scale, offs
       ctx.scale(zoom, zoom);
       const left = -origin.x / zoom - 32, top = -origin.y / zoom - 32;
       const right = left + w / zoom + 64, bottom = top + h / zoom + 64;
-      const wind = snow ? 13 : storm ? 280 : 115;
+      // Integrate gust speed, so particles never jump when the wind changes.
+      const wind = snow ? 13 : storm ? 580 + 165 * Math.sin(elapsed * 2.6) : 115;
+      const drift = storm ? 580 * elapsed + (165 / 2.6) * (1 - Math.cos(elapsed * 2.6)) : wind * elapsed;
       const speed = snow ? 58 : storm ? 940 : 690;
       ctx.strokeStyle = storm ? "rgba(194,219,249,.42)" : "rgba(199,226,250,.50)";
       ctx.fillStyle = "rgba(246,250,255,.84)";
@@ -76,7 +81,7 @@ export default function WeatherLayer({ weather, nightMode, viewport, scale, offs
       for (const p of particles) {
         const t = elapsed * p.depth;
         const sway = snow ? 18 * Math.sin(t * 1.4 + p.phase) : 0;
-        const x0 = left + wrap(p.x - wind * t + sway - left, tile);
+        const x0 = left + wrap(p.x - drift * p.depth + sway - left, tile);
         const y0 = top + wrap(p.y + speed * t - top, tile);
         for (let x = x0; x < right; x += tile) {
           for (let y = y0; y < bottom; y += tile) {
@@ -132,7 +137,7 @@ export default function WeatherLayer({ weather, nightMode, viewport, scale, offs
       motion.removeEventListener("change", restart);
       document.removeEventListener("visibilitychange", restart);
     };
-  }, [weather, viewport]);
+  }, [scene, weather, viewport]);
 
   // At night the terrain and sprites are already dimmed. Keep window lights visible.
   const stormSky = nightMode

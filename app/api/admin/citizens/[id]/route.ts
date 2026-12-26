@@ -54,6 +54,7 @@ export async function PATCH(
     notes?: string | null;
     npcRole?: string | null;
     description?: string | null;
+    descriptionPl?: string | null;
     portrait?: string | null;
     walkingSprite?: Walker | null;
     draft?: boolean;
@@ -237,6 +238,7 @@ export async function PATCH(
       // Clear notable fields when demoting
       updates.npcRole = null;
       updates.description = null;
+      updates.descriptionPl = null;
       updates.portrait = null;
       updates.walkingSprite = null;
     }
@@ -259,6 +261,7 @@ export async function PATCH(
     if (typeof body.age === "number" && body.age >= 0 && body.age <= 500) updates.age = body.age;
     if (body.notes !== undefined)       updates.notes       = body.notes ?? null;
     if (body.npcRole !== undefined)     updates.npcRole     = body.npcRole?.trim() || null;
+    if (body.descriptionPl !== undefined) updates.descriptionPl = body.descriptionPl?.trim() || null;
     if (body.description !== undefined) updates.description = body.description?.trim() || null;
     if (body.portrait !== undefined)    updates.portrait    = body.portrait?.trim() || null;
     if (body.walkingSprite !== undefined) {

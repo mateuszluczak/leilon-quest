@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslation } from "@/lib/i18n";
 import { useState } from "react";
 import { Dices, X } from "lucide-react";
 import { ancestry, compatibleTraits, DISCOVERY_DAYS, MAX_TRAITS, RACIAL, RACES, TRAIT_IDS, TRAITS, type TraitId } from "@/lib/traits";
@@ -11,6 +12,7 @@ const selectStyle = "max-w-full rounded border border-stone-700 bg-stone-900 px-
 export default function CitizenTraitsEditor({ citizen, onSaved, onClose }: {
   citizen: Subject; onSaved: () => Promise<void>; onClose: () => void;
 }) {
+  const tr = useTranslation();
   const [original] = useState(citizen);
   const [override, setOverride] = useState(original.racialOverride);
   const [selected, setSelected] = useState(original.traits);
@@ -50,38 +52,38 @@ export default function CitizenTraitsEditor({ citizen, onSaved, onClose }: {
     } finally { setBusy(false); }
   }
   return <fieldset disabled={busy} className="mt-3 space-y-3 rounded-lg border border-stone-700 bg-stone-950/50 p-4 text-sm">
-    <label className="flex flex-wrap items-center gap-2">Racial trait
+    <label className="flex flex-wrap items-center gap-2">{tr("Racial trait")}
       <select className={selectStyle} value={override ?? ""} onChange={e => setOverride((e.target.value || null) as Citizen["racialOverride"])}>
-        <option value="">Default · {citizen.race}</option>
-        {RACES.map(r => <option key={r} value={r}>{RACIAL[r].name} · {r}</option>)}
+        <option value="">{tr("Default ·")} {tr.race(citizen.race)}</option>
+        {RACES.map(r => <option key={r} value={r}>{tr(RACIAL[r].name)} · {tr(r)}</option>)}
       </select>
     </label>
-    <p className="text-xs text-stone-400">{racial.name} · {racial.effect} Food portions still follow the citizen’s race.</p>
-    <p className="text-xs text-amber-300">Hidden traits apply immediately. Players discover them after 3, 7 and 14 working days. Re-hiding a revealed trait restarts its discovery.</p>
+    <p className="text-xs text-stone-400">{tr(racial.name)} · {tr(racial.effect)} {tr("Food portions still follow the citizen’s race.")}</p>
+    <p className="text-xs text-amber-300">{tr("Hidden traits apply immediately. Players discover them after 3, 7 and 14 working days. Re-hiding a revealed trait restarts its discovery.")}</p>
     {DISCOVERY_DAYS.map((days, slot) => {
       if (slot > selected.length) return null;
       const item = selected[slot];
       return <div key={slot} className="space-y-2 border-t border-stone-800 pt-3">
         <div className="flex flex-wrap items-center gap-3">
-          <label>Trait {slot + 1} <select className={selectStyle} value={item?.id ?? ""} onChange={e => change(slot, e.target.value as TraitId)}>
-            <option value="" disabled>Choose a trait…</option>
-            {choices(slot).map(id => <option key={id} value={id}>{TRAITS[id].name}</option>)}
+          <label>{tr("Trait")} {slot + 1} <select className={selectStyle} value={item?.id ?? ""} onChange={e => change(slot, e.target.value as TraitId)}>
+            <option value="" disabled>{tr("Choose a trait…")}</option>
+            {choices(slot).map(id => <option key={id} value={id}>{tr(TRAITS[id].name)}</option>)}
           </select></label>
-          <button type="button" className="flex items-center gap-1 text-amber-400" onClick={() => roll(slot)}><Dices size={16}/> Roll</button>
+          <button type="button" className="flex items-center gap-1 text-amber-400" onClick={() => roll(slot)}><Dices size={16}/> {tr("Roll")}</button>
           {item && <>
-            <label className="flex items-center gap-2"><input type="checkbox" checked={item.revealed} onChange={e => setSelected(selected.map((t, i) => i === slot ? { ...t, revealed: e.target.checked, days: 0 } : t))} /> Revealed</label>
-            {!item.revealed && <span className="text-xs text-stone-400">{item.days >= days ? "Reveals on save" : `${item.days} / ${days} work days`}</span>}
-            <button type="button" className="ml-auto text-red-400" aria-label={`Remove trait ${slot+1}`} onClick={() => setSelected(selected.filter((_, i) => slot !== i))}><X size={16}/></button>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={item.revealed} onChange={e => setSelected(selected.map((t, i) => i === slot ? { ...t, revealed: e.target.checked, days: 0 } : t))} /> {tr("Revealed")}</label>
+            {!item.revealed && <span className="text-xs text-stone-400">{item.days >= days ? tr("Reveals on save") : tr.format("{0} / {1} work days", item.days, days)}</span>}
+            <button type="button" className="ml-auto text-red-400" aria-label={tr.format("Remove trait {0}", slot+1)} onClick={() => setSelected(selected.filter((_, i) => slot !== i))}><X size={16}/></button>
           </>}
         </div>
-        {item && <p className="text-xs text-stone-300">{TRAITS[item.id].effect}</p>}
+        {item && <p className="text-xs text-stone-300">{tr(TRAITS[item.id].effect)}</p>}
       </div>;
     })}
-    {error && <p role="alert" className="text-red-400">{error}</p>}
+    {error && <p role="alert" className="text-red-400">{tr(error)}</p>}
     <div className="flex items-center gap-4">
-      <button type="button" className="text-emerald-400" onClick={save}>{busy ? "Saving…" : "Save traits"}</button>
-      <button type="button" onClick={onClose}>Cancel</button>
-      <span className="text-xs text-stone-400">{selected.length} / {MAX_TRAITS} personal traits</span>
+      <button type="button" className="text-emerald-400" onClick={save}>{busy ? tr("Saving…") : tr("Save traits")}</button>
+      <button type="button" onClick={onClose}>{tr("Cancel")}</button>
+      <span className="text-xs text-stone-400">{selected.length} / {MAX_TRAITS} {tr("personal traits")}</span>
     </div>
   </fieldset>;
 }

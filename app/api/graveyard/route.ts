@@ -20,6 +20,8 @@ export async function GET() {
       name: `${c.firstName} ${c.lastName}`,
       role: c.npcRole ?? null,
       description: c.description ?? null,
+      descriptionPl: c.descriptionPl ?? null,
+      gender: c.gender,
       portrait: c.portrait ?? null,
       deceasedDate: c.deceasedDate ?? null,
     }));

@@ -1,6 +1,6 @@
 import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import * as schema from "../lib/schema";
 import {
@@ -140,7 +140,7 @@ db.update(schema.npcs)
   .run();
 
 // ── Add Sylla Scalesweep (Notable, Fishery) ─────────────────────────────────
-const syllaNpc = db.select().from(schema.npcs).where(eq(schema.npcs.name, "Sylla Scalesweep")).get();
+const syllaNpc = db.select().from(schema.npcs).where(inArray(schema.npcs.name, ["Silla Scalesweep", "Sylla Scalesweep"])).get();
 if (!syllaNpc) {
   const npcResult = db.insert(schema.npcs)
     .values({
@@ -158,6 +158,7 @@ if (!syllaNpc) {
     .values({
       firstName: "Sylla",
       lastName: "Scalesweep",
+      walkingSprite: "silla",
       race: "gnome",
       gender: "female",
       age: 31,

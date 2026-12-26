@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslation } from "@/lib/i18n";
 import { ScrollText, Users, Swords, ChartColumn, DraftingCompass } from "lucide-react";
 
 interface ActionBannersProps {
@@ -11,6 +12,7 @@ interface ActionBannersProps {
 }
 
 export default function ActionBanners({ onGazetteOpen, onCitizensOpen, onQuestsOpen, onEconomyOpen, onTechOpen }: ActionBannersProps) {
+  const tr = useTranslation();
   return (
     <div
       style={{
@@ -24,11 +26,11 @@ export default function ActionBanners({ onGazetteOpen, onCitizensOpen, onQuestsO
         pointerEvents: "none",
       }}
     >
-      <Banner icon={<ScrollText size={14} />} label="Gazette"  onClick={onGazetteOpen}  />
-      <Banner icon={<Users size={14} />}      label="Citizens" onClick={onCitizensOpen} />
-      <Banner icon={<ChartColumn size={14} />} label="Economy" onClick={onEconomyOpen} />
-      <Banner icon={<DraftingCompass size={14} />} label="Guild" onClick={onTechOpen} />
-      <Banner icon={<Swords size={14} />}     label="Quests"   onClick={onQuestsOpen}   />
+      <Banner icon={<ScrollText size={14} />} label={tr("Gazette")}  onClick={onGazetteOpen}  />
+      <Banner icon={<Users size={14} />}      label={tr.nav("Citizens")} onClick={onCitizensOpen} />
+      <Banner icon={<ChartColumn size={14} />} label={tr.nav("Economy")} onClick={onEconomyOpen} />
+      <Banner icon={<DraftingCompass size={14} />} label={tr("Guild")} onClick={onTechOpen} />
+      <Banner icon={<Swords size={14} />}     label={tr("Quests")}   onClick={onQuestsOpen}   />
     </div>
   );
 }
@@ -42,6 +44,7 @@ function Banner({
   label: string;
   onClick: () => void;
 }) {
+  const tr = useTranslation();
   return (
     <div style={{ display: "flex", flexDirection: "column", alignItems: "center", pointerEvents: "all" }}>
       {/* Hanging pin / attachment to the bar */}
@@ -74,7 +77,7 @@ function Banner({
           e.currentTarget.style.filter = "drop-shadow(0 2px 6px rgba(0,0,0,0.7)) drop-shadow(0 0 1px rgba(200,168,75,0.4))";
           e.currentTarget.style.transform = "translateY(0)";
         }}
-        title={label}
+        title={tr(label)}
       >
         <div style={{
           width: "100%",
@@ -107,7 +110,7 @@ function Banner({
             fontWeight: 600,
             lineHeight: 1,
           }}>
-            {label}
+            {tr(label)}
           </span>
         </div>
       </button>

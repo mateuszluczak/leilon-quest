@@ -10,7 +10,7 @@ export type NotableCitizen = {
   id: number;
   name: string;
   npcRole: string | null;
-  description: string | null;
+  description: string | null; descriptionPl?: string | null; gender?: string;
   portrait: string | null;
   concealed: number;
 };
@@ -22,7 +22,9 @@ export type BuildingWithNpcs = import("./trades").WorkforceBuilding & {
 
 export type MapSettings = {
   residential?: ReturnType<typeof import("./walkers").residentialPool>;
-  walkerNames?: Record<string, string>;
+  walkerCandidates?: Record<string, import("./walkers").WalkerProfile[]>;
+  walkerLines?: Record<string, string[]>;
+  walkerProfiles?: Record<string, import("./walkers").WalkerProfile>;
   walkers?: import("./walkers").Walker[];
   hiddenBuildings: string[];
   concealedBuildings: string[];

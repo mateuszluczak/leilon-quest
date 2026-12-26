@@ -288,6 +288,34 @@
       "when": 2150000000000,
       "tag": "0040_torver_walking_sprite",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "6",
+      "when": 2160000000000,
+      "tag": "0041_silla_walking_sprite",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "6",
+      "when": 2170000000000,
+      "tag": "0042_ailon_walking_sprite",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "6",
+      "when": 2180000000000,
+      "tag": "0043_npc_polish_description",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "6",
+      "when": 2190000000000,
+      "tag": "0044_known_npc_descriptions",
+      "breakpoints": true
     }
   ]
 }

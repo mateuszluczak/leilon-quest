@@ -1,10 +1,21 @@
 import { citizenTypeLabel, hasWorkingHealth } from "./names";
+import { citizenRoleLabel } from "./trades";
 import type { Citizen } from "./schema";
 
-import { readdirSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 export type Walker = string;
+
+// Explicit public fields only. Never pass a full citizen record to the map.
+function profile(c: Citizen) {
+  return {
+    id: c.id, name: [c.firstName, c.lastName].filter(Boolean).join(" "),
+    age: c.age, gender: c.gender, race: c.race, portrait: c.portrait, status: c.status,
+    role: citizenRoleLabel(c), buildingId: c.buildingId,
+  };
+}
+export type WalkerProfile = ReturnType<typeof profile>;
 
 export function availableWalkers() {
   return readdirSync(join(process.cwd(), "public/sprites/walking"), { withFileTypes: true })
@@ -15,7 +26,8 @@ export function availableWalkers() {
 
 export function daytimeWalkers(residents: Citizen[], hidden: string[], concealed: string[]) {
   const sprites = new Set(availableWalkers());
-  const walkerNames: Record<string, string> = {};
+  const walkerProfiles: Record<string, WalkerProfile> = {};
+  const walkerLines: Record<string, string[]> = {};
   for (const c of residents) {
     const name = c.walkingSprite;
     if (name && sprites.has(name) &&
@@ -23,10 +35,42 @@ export function daytimeWalkers(residents: Citizen[], hidden: string[], concealed
       hasWorkingHealth(c.status) &&
       (!c.buildingId || (!hidden.includes(c.buildingId) && !concealed.includes(c.buildingId))) &&
       (name !== "brina" || c.buildingId === "market") &&
+      (name !== "ailon" || c.buildingId === "tavern") &&
       (name !== "torver" || c.buildingId === "smithy")
-    ) walkerNames[name] = [c.firstName, c.lastName].filter(Boolean).join(" ");
+    ) {
+      walkerProfiles[name] = profile(c);
+    }
   }
-  return { walkers: Object.keys(walkerNames), walkerNames };
+  for (const folder of ["notable", "notables"]) {
+    const dir = join(process.cwd(), "public/audio", folder);
+    if (!existsSync(dir)) continue;
+    for (const file of readdirSync(dir).sort()) {
+      const match = /^([a-z0-9_-]+)_[1-5]\.mp3$/i.exec(file);
+      if (!match || !Object.hasOwn(walkerProfiles, match[1])) continue;
+      const lines = walkerLines[match[1]] ??= [];
+      if (!lines.some(path => path.endsWith("/"+file))) lines.push(folder+"/"+file);
+    }
+  }
+  return { walkers: Object.keys(walkerProfiles), walkerProfiles, walkerLines };
+}
+
+export function walkerCandidates(residents: Citizen[], hidden: string[], concealed: string[]) {
+  const pools: Record<string, WalkerProfile[]> = {};
+  const workplaces = ["fishery", "lumberyard", "barracks", "builders_guild", "market"];
+  for (const c of residents) {
+    if (c.role !== "citizen" || c.draft || c.concealed || c.away || !hasWorkingHealth(c.status)) continue;
+    const type = citizenTypeLabel(c);
+    const key = c.buildingId;
+    if (key && (hidden.includes(key) || concealed.includes(key))) continue;
+    const person = profile(c);
+    if (type === "Citizen" && c.age >= 18 && key !== "barracks") (pools.tavern ??= []).push(person);
+    if (key) {
+      if (type === "Citizen" && workplaces.includes(key)) (pools[key] ??= []).push(person);
+    } else if (type === "Child") (pools.child ??= []).push(person);
+    else if (type === "Elder") (pools.elder ??= []).push(person);
+    else if (c.gender === "female") (pools.adult ??= []).push(person);
+  }
+  return pools;
 }
 
 export function residentialPool(residents: Citizen[]) {

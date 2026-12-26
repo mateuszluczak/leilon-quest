@@ -15,7 +15,7 @@ const filters = {
   All: () => true,
   Unbuilt: (b: Branch) => !b.concealed && !b.current && !b.finish,
   Upgrades: (b: Branch) => b.current > 0 && b.current < b.steps.length && !b.finish,
-  Construction: (b: Branch) => !!b.finish,
+  "Under construction": (b: Branch) => !!b.finish,
   Completed: (b: Branch) => b.current > 0 && b.current >= b.steps.length,
 };
 type Filter = keyof typeof filters;

@@ -64,9 +64,12 @@ export default function CityView({ initial, loadingLine, assets }: CityViewProps
   const [settingsOpen, setSettingsOpen] = useState(false);
   const season = snapshot.city.seasonOverride ?? forecast(snapshot.city.currentDate).start;
   const weather = snapshot.city.weather;
+  const [graphics, setGraphics] = useState<"Low" | "Medium" | "High">("High");
   const [immersive, setImmersive] = useState(true);
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
+      const saved = localStorage.getItem("leilon_graphics");
+      if (saved === "Low" || saved === "Medium") setGraphics(saved);
       setImmersive(localStorage.getItem("leilon_map_mode") !== "classic");
     });
     return () => cancelAnimationFrame(frame);
@@ -185,7 +188,7 @@ export default function CityView({ initial, loadingLine, assets }: CityViewProps
             {!ready && <CityLoader line={loadingLine} />}
             <div inert={!ready} className="isolate flex flex-1 flex-col">
               <CityMap scene={scene} sprites={sprites}
-                immersive={immersive}
+                immersive={immersive} graphics={graphics}
                 buildings={snapshot.buildings.filter(b => b.id !== PALISADE_PROJECT)}
                 palisadeBuilding={!!palisadeDue}
                 palisadeLevel={snapshot.city.palisadeLevel}
@@ -266,6 +269,21 @@ export default function CityView({ initial, loadingLine, assets }: CityViewProps
                 }}
                 className="flex-1 rounded-sm py-1 text-sm hover:bg-white/10 aria-pressed:bg-[#ead299] aria-pressed:text-[#24180e]">
                 {tr(mode)}
+              </button>
+            ))}
+          </div>
+        </fieldset>}
+        {!isMobile && <fieldset>
+          <legend>{tr("Graphics quality")}</legend>
+          <div className="flex rounded border border-[#c8a84b]/40 p-0.5">
+            {(["Low", "Medium", "High"] as const).map(level => (
+              <button type="button" key={level} aria-pressed={graphics === level}
+                onClick={() => {
+                  setGraphics(level);
+                  localStorage.setItem("leilon_graphics", level);
+                }}
+                className="flex-1 rounded-sm py-1 text-sm hover:bg-white/10 aria-pressed:bg-[#ead299] aria-pressed:text-[#24180e]">
+                {tr(level)}
               </button>
             ))}
           </div>

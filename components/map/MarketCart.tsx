@@ -9,7 +9,7 @@ import { useEffect, useRef } from "react";
 const road = "M1535 960 C1478 913 1440 914 1426 855 S1366 770 1332 737 Q1283 687 1262 660 C1245 638 1225 632 1205 625";
 const scale = 4096 / 1500;
 
-export default function MarketCart({scene}:{scene:AudioScene}) {
+export default function MarketCart({scene,dust}:{dust:boolean;scene:AudioScene}) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -47,7 +47,7 @@ export default function MarketCart({scene}:{scene:AudioScene}) {
       }
       distance = Math.min(length, distance + speed * dt);
       const point = curve.getPointAtLength(inbound ? distance : length - distance);
-      if (Math.floor(distance*scale/10) !== Math.floor((distance-speed*dt)*scale/10) && dt>0) {
+      if (dust && Math.floor(distance*scale/10) !== Math.floor((distance-speed*dt)*scale/10) && dt>0) {
         const rear = curve.getPointAtLength(inbound ? distance-9 : length-distance+9);
         leaveMark(cart!,rear.x*scale,rear.y*scale,0,Math.random()*10-5,true);
       }
@@ -82,7 +82,7 @@ export default function MarketCart({scene}:{scene:AudioScene}) {
       motion.removeEventListener("change", sync);
       stop();
     };
-  }, [scene]);
+  }, [scene,dust]);
 
   return (
     <div ref={ref} data-resident="market" aria-hidden="true" className="sprite-outline absolute pointer-events-none motion-reduce:hidden"

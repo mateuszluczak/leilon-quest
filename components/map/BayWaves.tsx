@@ -21,25 +21,27 @@ const bay = `M0 148 L37 119 L37 104 L73 104 L87 122 L78 156 L25 194
 const cropTop = 90;
 const cropHeight = 617 - cropTop;
 
-export default function BayWaves({scene}:{scene:AudioScene}) {
+export default function BayWaves({scene,animated=true}:{animated?:boolean;scene:AudioScene}) {
 
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current;
-    const ctx = canvas?.getContext("2d");
-    if (!canvas || !ctx) return;
-    // Spend fewer fill pixels on the translucent crests on touch devices.
-    const density = window.matchMedia("(pointer: coarse)").matches ? 1.5 : 2;
-    canvas.width = 800*density;
-    canvas.height = Math.ceil(cropHeight*density);
-    ctx.save();
-    ctx.resetTransform();
+    // Spatial audio still needs the shoreline when the wave canvas is disabled.
+    const ctx = (canvas ?? document.createElement("canvas")).getContext("2d");
+    if (!ctx) return;
     const water = new Path2D(bay);
     const waterPoints = [];
     for(let y=105;y<617;y+=24) for(let x=10;x<800;x+=24) {
       if(ctx.isPointInPath(water,x,y,"evenodd")) waterPoints.push({x:x*4096/900,y:y*2806/617});
     }
     scene.setWater(waterPoints);
+    if (!canvas) return () => scene.setWater([]);
+    // Spend fewer fill pixels on the translucent crests on touch devices.
+    const density = window.matchMedia("(pointer: coarse)").matches ? 1.5 : 2;
+    canvas.width = 800*density;
+    canvas.height = Math.ceil(cropHeight*density);
+    ctx.save();
+    ctx.resetTransform();
     const waves: { x: number; y: number; size: number; phase: number; speed: number }[] = [];
     for (let y = 100; y < 617; y += 14) {
       for (let x = 0; x < 800; x += 30) {
@@ -155,8 +157,9 @@ export default function BayWaves({scene}:{scene:AudioScene}) {
       motion.removeEventListener("change", sync);
       document.removeEventListener("visibilitychange", sync);
     };
-  }, [scene]);
+  }, [scene,animated]);
 
+  if (!animated) return null;
   return <canvas ref={ref} aria-hidden="true" width={1600} height={2 * cropHeight}
     className="pointer-events-none absolute left-0 motion-reduce:hidden"
     style={{ top: cropTop / 617 * 100 + "%", height: cropHeight / 617 * 100 + "%", width: 800 / 900 * 100 + "%" }} />;

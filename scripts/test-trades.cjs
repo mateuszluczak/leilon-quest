@@ -678,6 +678,28 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
       assert.equal((html.match(/lucide-chevron-down/g) ?? []).length, 1);
     }
   });
+  test('map quality progressively removes visual effects and keeps the storm alert', () => {
+    const CityMap = require('../components/map/CityMap.tsx').default;
+    const render = (graphics, weather = 'rain') => renderToStaticMarkup(React.createElement(CityMap, {
+      graphics, weather, season: 'Kythorn', stormActive: true, palisadeBuilding: true,
+      buildings: [{ ...snapshot().buildings[0], id: 'fishery', level: 'level_1', workers: 2, upgradeEndDate: null }],
+      showWalkers: true, palisadeLevel: 0, palisadeMapX: 0, palisadeMapY: 0,
+    }));
+    const high = render(), medium = render('Medium'), low = render('Low');
+    for (const token of ['tree-crown', 'work-dust', 'cloud-shadows', 'storm-bank', 'puddle-ring', 'viewBox="-220 -220 440 440"']) {
+      assert(high.includes(token), token);
+      assert(!medium.includes(token) && !low.includes(token), token);
+    }
+    for (const token of ['quay-cat', 'bay-gull', 'road-puddles', 'data-weather="rain"']) {
+      assert(high.includes(token) && medium.includes(token) && !low.includes(token), token);
+    }
+    for (const html of [high, medium, low]) {
+      assert(html.includes('data-resident="fishery"'));
+      assert(html.includes('title="Storm warning"'));
+    }
+    assert(render('Medium','snow').includes('terrain-snow.webp'));
+    assert(!render('Low','snow').includes('terrain-snow.webp'));
+  });
   test('construction dust follows daylight at building sites and the palisade', () => {
     const CityMap = require('../components/map/CityMap.tsx').default;
     const building = { ...snapshot().buildings[0], upgradeEndDate: '1491-05-01' };

@@ -46,7 +46,8 @@ export default function WeatherLayer({ scene, weather, nightMode, viewport, scal
 
     function draw() {
       if (!ctx || !w || !h) return;
-      const { scale: zoom, offset: origin } = camera.current;
+      const origin = scene.camera ?? camera.current.offset;
+      const zoom = scene.camera?.scale ?? camera.current.scale;
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       ctx.clearRect(0, 0, w, h);
       if (storm && !motion.matches) {

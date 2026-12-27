@@ -89,6 +89,7 @@ interface CityMapProps {
   walkerCandidates?: MapSettings["walkerCandidates"];
   walkerLines?: MapSettings["walkerLines"];
   walkerProfiles?: MapSettings["walkerProfiles"];
+  graphics?: "Low" | "Medium" | "High";
   weather?: Weather;
   stormActive?: boolean;
   stormMessage?: string;
@@ -118,7 +119,8 @@ export default function CityMap({
   walkerCandidates,
   walkerLines,
   residential,
-  weather = "clear",
+  graphics = "High",
+  weather: actualWeather = "clear",
   stormActive = false,
   stormMessage = "",
   nightMode = false,
@@ -143,8 +145,13 @@ export default function CityMap({
   const [scale, setScale] = useState(0.3);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
 
+  const worldRef = useRef<HTMLDivElement>(null);
+  const markerRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  const winter = season === "Nightal" || weather === "snow";
+  const animated = graphics === "High";
+  const detailed = graphics !== "Low";
+  const weather = detailed ? actualWeather : "clear";
+  const winter = detailed && (season === "Nightal" || weather === "snow");
   const trailSurface = winter ? "snow" : weather;
   const autumn = season === "Eleint" && !winter;
   const spring = season === "Ches" && !winter;
@@ -154,31 +161,60 @@ export default function CityMap({
   const dragging = useRef(false);
   const lastMouse = useRef({ x: 0, y: 0 });
 
-  // Keep refs in sync so event-handler closures always see current values
+  // Input can arrive faster than Safari paints. Never derive a gesture from
+  // the last React render: accumulate every delta and paint just once per frame.
   const scaleRef = useRef(scale);
   const offsetRef = useRef(offset);
-  useLayoutEffect(() => {
-    scaleRef.current = scale;
-    offsetRef.current = offset;
-  }, [scale, offset]);
+  const size = useRef({width:0, height:0});
+  const pending = useRef(0);
+  const paint = useCallback(() => {
+    pending.current = 0;
+    const world = worldRef.current;
+    if (!world) return;
+    const {x,y} = offsetRef.current;
+    const zoom = scaleRef.current;
+    const {width,height} = size.current;
+    const resized = scene.camera?.scale !== zoom;
+    world.style.transform = `translate3d(${x}px,${y}px,0) scale(${zoom})`;
+    scene.setCamera({x,y,scale:zoom,width,height,fit:Math.max(width/MAP_W,height/MAP_H)});
+    if (resized) {
+      world.querySelectorAll<HTMLElement>("[data-counter-scale]").forEach(label => {
+        label.style.setProperty("--inverse-zoom", String(1/zoom));
+      });
+    }
+    const arrow = markerRef.current;
+    if (arrow) {
+      arrow.style.left = (x + Number(arrow.dataset.x)*zoom - 10)+"px";
+      arrow.style.top = Math.max(4,y + Number(arrow.dataset.y)*zoom - 24)+"px";
+    }
+    const canvas = world.hasAttribute("data-precipitation") && world.querySelector<HTMLElement>("[data-weather]");
+    if (canvas) canvas.style.transform = `scale(${1/zoom}) translate(${-x}px,${-y}px)`;
+  }, [scene]);
+  const moveCamera = useCallback((zoom:number, position:{x:number;y:number}) => {
+    scaleRef.current = zoom;
+    offsetRef.current = position;
+    if (!pending.current) pending.current = requestAnimationFrame(paint);
+  }, [paint]);
+  // Sync declarative labels, selection and reduced-motion weather at rest.
+  const settle = useCallback(() => {
+    setScale(scaleRef.current);
+    setOffset(offsetRef.current);
+  }, []);
+  useLayoutEffect(() => () => {
+    cancelAnimationFrame(pending.current);
+    pending.current = 0;
+    scene.setCamera();
+  }, [scene]);
 
   useLayoutEffect(() => {
-    scene.setWeather(weather);
+    scene.setWeather(actualWeather);
     return () => scene.setWeather("clear");
-  }, [scene, weather]);
+  }, [scene, actualWeather]);
 
   useLayoutEffect(() => {
     scene.setSources(citySources(buildings, [...hiddenBuildings, ...concealedBuildings], nightMode,
       palisadeBuilding ? { x:palisadeMapX, y:palisadeMapY } : undefined));
   }, [scene, buildings, hiddenBuildings, concealedBuildings, nightMode, palisadeBuilding, palisadeMapX, palisadeMapY]);
-
-  useLayoutEffect(() => {
-    const element = containerRef.current;
-    if (!element) return;
-    const width=element.clientWidth, height=element.clientHeight;
-    scene.setCamera({...offset,scale,width,height,fit:Math.max(width/MAP_W,height/MAP_H)});
-  }, [scene, scale, offset]);
-  useLayoutEffect(()=>()=>scene.setCamera(),[scene]);
 
   /** Minimum scale: map fills the container (no exposed background). */
   const getMinScale = useCallback(() => {
@@ -198,14 +234,12 @@ export default function CityMap({
   useEffect(() => brake, [brake]);
 
   const shift = useCallback((dx:number, dy:number) => {
-    const c = containerRef.current;
-    if (!c) return;
-    const w = c.clientWidth, h = c.clientHeight, s = scaleRef.current;
-    setOffset(prev => {
-      const next = clampOffset(prev.x+dx, prev.y+dy, w, h, MAP_W*s, MAP_H*s);
-      return next.x===prev.x && next.y===prev.y ? prev : next;
-    });
-  }, []);
+    const {width:w,height:h} = size.current;
+    const s = scaleRef.current;
+    const prev = offsetRef.current;
+    const next = clampOffset(prev.x+dx, prev.y+dy, w, h, MAP_W*s, MAP_H*s);
+    if (next.x!==prev.x || next.y!==prev.y) moveCamera(s,next);
+  }, [moveCamera]);
   const movePan = useCallback((dx:number, dy:number) => {
     const p = pan.current;
     const now = performance.now();
@@ -219,9 +253,11 @@ export default function CityMap({
   const coast = useCallback(() => {
     const p = pan.current;
     let last = performance.now();
-    if (last-p.time > 80 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const speed = Math.hypot(p.vx,p.vy);
-    if (speed < .12) return;
+    if (speed < .12 || last-p.time > 80 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      settle();
+      return;
+    }
     const factor = Math.min(1,2.4/speed);
     let vx = p.vx*factor, vy = p.vy*factor;
     function tick(now:number) {
@@ -231,9 +267,10 @@ export default function CityMap({
       vx *= decay;
       vy *= decay;
       p.frame = Math.hypot(vx,vy) > .025 ? requestAnimationFrame(tick) : 0;
+      if (!p.frame) settle();
     }
     p.frame = requestAnimationFrame(tick);
-  }, [shift]);
+  }, [shift, settle]);
 
   /**
    * Zoom to newScale, keeping the map point that is under screen point
@@ -254,9 +291,9 @@ export default function CityMap({
     const newOx = cx - mapX * newScale;
     const newOy = cy - mapY * newScale;
 
-    setScale(newScale);
-    setOffset(clampOffset(newOx, newOy, c.clientWidth, c.clientHeight, MAP_W * newScale, MAP_H * newScale));
-  }, [brake]);
+    moveCamera(newScale, clampOffset(newOx, newOy, c.clientWidth, c.clientHeight, MAP_W * newScale, MAP_H * newScale));
+    settle();
+  }, [brake, moveCamera, settle]);
 
   // The target may be inside a scaled building (Brina, Torver) or a boat.
   // Read its rendered centre so all sprites share one tracking camera.
@@ -273,9 +310,11 @@ export default function CityMap({
     const y = (h/2 + dy - offset.y) / current;
     const next = clampOffset(w/2 - x*scale + dx*(1-ease), h/2 - y*scale + dy*(1-ease),
       w, h, MAP_W*scale, MAP_H*scale);
-    if (scale !== current) setScale(scale);
-    if (Math.hypot(next.x-offset.x, next.y-offset.y) > .25) setOffset(next);
-  }, [brake]);
+    if (scale !== current || Math.hypot(next.x-offset.x, next.y-offset.y) > .25) {
+      moveCamera(scale,next);
+      settle();
+    }
+  }, [brake, moveCamera, settle]);
 
   // ── Mouse pan ────────────────────────────────────────────────────────────
   const onMouseDown = useCallback((e: React.MouseEvent) => {
@@ -329,7 +368,9 @@ export default function CityMap({
     const c = containerRef.current;
     if (!c) return;
 
+    let left = 0, top = 0;
     function onTouchStart(e: TouchEvent) {
+      ({left,top} = c!.getBoundingClientRect());
       brake();
       lastTouches.current = Array.from(e.touches);
     }
@@ -354,13 +395,16 @@ export default function CityMap({
         );
         if (prevDist === 0) { lastTouches.current = touches; return; }
 
-        const minS = Math.max(c.clientWidth / MAP_W, c.clientHeight / MAP_H);
-        const newScale = Math.max(minS, Math.min(MAX_SCALE, scaleRef.current * (newDist / prevDist)));
-
-        const rect = c.getBoundingClientRect();
-        const cx = (touches[0].clientX + touches[1].clientX) / 2 - rect.left;
-        const cy = (touches[0].clientY + touches[1].clientY) / 2 - rect.top;
-        zoomAt(newScale, cx, cy);
+        const {width, height} = size.current;
+        const fit = Math.max(width/MAP_W, height/MAP_H);
+        const old = scaleRef.current;
+        const zoom = Math.max(fit, Math.min(MAX_SCALE, old * (newDist / prevDist) ** 1.35));
+        const [a,b] = lastTouches.current;
+        const [u,v] = touches;
+        const prev = offsetRef.current;
+        const x = (u.clientX+v.clientX)/2-left - ((a.clientX+b.clientX)/2-left-prev.x)*zoom/old;
+        const y = (u.clientY+v.clientY)/2-top - ((a.clientY+b.clientY)/2-top-prev.y)*zoom/old;
+        moveCamera(zoom,clampOffset(x,y,width,height,MAP_W*zoom,MAP_H*zoom));
       }
 
       lastTouches.current = touches;
@@ -368,7 +412,7 @@ export default function CityMap({
 
     function onTouchEnd(e: TouchEvent) {
       if (e.type === "touchend" && !e.touches.length && lastTouches.current.length === 1) coast();
-      else brake();
+      else { brake(); settle(); }
       lastTouches.current = Array.from(e.touches);
     }
 
@@ -382,7 +426,7 @@ export default function CityMap({
       c.removeEventListener("touchmove",  onTouchMove);
       c.removeEventListener("touchend",   onTouchEnd);
     };
-  }, [zoomAt, movePan, coast, brake]);
+  }, [moveCamera, settle, movePan, coast, brake]);
 
   // ── Zoom buttons ─────────────────────────────────────────────────────────
   const onZoomButton = useCallback((direction: 1 | -1) => {
@@ -412,16 +456,19 @@ export default function CityMap({
       const zoom = previous ? oldScale / previous.fit : 1;
       const next = Math.max(fit, Math.min(MAX_SCALE, fit * zoom));
       previous = { width, height, fit };
-      setScale(next);
-      setOffset(clampOffset(width / 2 - centreX * next, height / 2 - centreY * next,
+      size.current = {width,height};
+      moveCamera(next,clampOffset(width / 2 - centreX * next, height / 2 - centreY * next,
         width, height, MAP_W * next, MAP_H * next));
+      cancelAnimationFrame(pending.current);
+      paint();
+      settle();
     }
 
     resize();
     const observer = new ResizeObserver(resize);
     observer.observe(container);
     return () => observer.disconnect();
-  }, []);
+  }, [moveCamera,paint,settle]);
 
   // Panning and tracking only move the world container. Preserve the subtree
   // (and its sprite timers) until the actual contents of the map change.
@@ -467,8 +514,8 @@ export default function CityMap({
             draggable={false}
           />
         )}
-        {!bgError && <TerrainWeather spring={spring} winter={winter} autumn={autumn} weather={weather} />}
-        {!bgError && <BayWaves scene={scene} />}
+        {!bgError && <TerrainWeather animated={animated} spring={spring} winter={winter} autumn={autumn} weather={weather} />}
+        {!bgError && <BayWaves animated={animated} scene={scene} />}
         <div key={`trails-${trailSurface}`} data-trails={trailSurface} aria-hidden="true" className="absolute inset-0 pointer-events-none overflow-hidden" />
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 transition-opacity duration-1000"
           style={{ background: "rgba(7, 7, 10, .73)", opacity: nightMode ? 1 : 0 }} />
@@ -487,11 +534,11 @@ export default function CityMap({
                 style={{ background: "rgba(7, 7, 10, .73)", opacity: nightMode ? 1 : 0 }} />
             </div>
           ))}
-          {palisadeBuilding && <div className="absolute pointer-events-none"
+          {animated && palisadeBuilding && <div className="absolute pointer-events-none"
             style={{left:palisadeMapX-112,top:palisadeMapY+70,width:334,height:100,zIndex:palisadeMapY+160}}>
             <ConstructionDust id="palisade" night={nightMode} />
           </div>}
-          {!nightMode && weather !== "storm" && visitable("fishery") &&
+          {detailed && !nightMode && weather !== "storm" && visitable("fishery") &&
             <div className="quay-cat absolute motion-reduce:hidden" aria-hidden="true">
               <i /><i />
             </div>}
@@ -501,17 +548,17 @@ export default function CityMap({
               <Builders path={constructionPath} count={workerPairs("builders_guild")} />
             )}
             {!nightMode && residential && <Neighbors {...residential} adult={walkerCandidates?.adult?.length ? residential.adult : 0} homes={visitable("residential")} camp={visitable("settlers_camp")} />}
-            {!nightMode && visitable("market") && <MarketCart scene={scene} />}
+            {!nightMode && visitable("market") && <MarketCart dust={animated} scene={scene} />}
             {guests && <TavernGuests />}
             <Patrols count={workerPairs("barracks")} night={nightMode} />
             <Woodcutters scene={scene} count={workerPairs("lumberyard")} />
-            {boatCount > 0 && <FishingFleet scene={scene} count={boatCount} />}
+            {boatCount > 0 && <FishingFleet showWake={animated} scene={scene} count={boatCount} />}
             {!nightMode && walkers?.length ? <Walkers galioLoft={galioLoft} names={walkers.filter(name => name !== "brina" && name !== "torver" && name !== "ailon")} constructionPath={constructionPath} /> : null}
           </>}
           {buildings
             .filter((b) => !hiddenBuildings.includes(b.id))
             .map((building) => (
-              <BuildingSpot scene={scene} assets={sprites}
+              <BuildingSpot animated={animated} scene={scene} assets={sprites}
                 galioLoft={building.id === "tower_of_talivar" && showWalkers && !nightMode && walkers?.includes("galio") ? galioLoft : undefined}
                 onHighlight={immersive ? setHighlight : undefined}
                 ailon={showWalkers && building.id === "tavern" && walkers?.includes("ailon")}
@@ -522,7 +569,7 @@ export default function CityMap({
                 nightMode={nightMode}
                 snow={winter}
                 cropStorm={weather === "storm"}
-                crops={spring ? "seedlings" : season === "Kythorn" ? "grain" : undefined}
+                crops={spring ? "seedlings" : detailed && season === "Kythorn" ? "grain" : undefined}
                 onClick={onBuildingClick}
                 isSelected={selectedBuildingId === building.id}
                 concealed={concealedBuildings.includes(building.id)}
@@ -531,18 +578,18 @@ export default function CityMap({
           </FootstepContext.Provider>
         </div>
 
-        {!nightMode && weather !== "storm" && (
+        {detailed && !nightMode && weather !== "storm" && (
           <div className="city-sky absolute inset-0 overflow-hidden pointer-events-none motion-reduce:hidden" aria-hidden="true">
-            <div className="cloud-shadows" style={{ opacity: weather === "clear" ? 1 : .55 }}>
+            {animated && <div className="cloud-shadows" style={{ opacity: weather === "clear" ? 1 : .55 }}>
               <i /><i /><i /><i />
-            </div>
+            </div>}
             <div className="bay-gull"><i /></div>
             <div className="bay-gull returning"><i /></div>
           </div>
         )}
 
     </>;
-  }, [autumn, bgError, buildings, concealedBuildings, constructionPath, hiddenBuildings,
+  }, [animated, detailed, autumn, bgError, buildings, concealedBuildings, constructionPath, hiddenBuildings,
     immersive, nightMode, onBuildingClick, palisadeBuilding, palisadeMapX, palisadeMapY,
     residential, scene, season, selectedBuildingId, showWalkers, spring, sprites, tr,
     trailSurface, walkerCandidates, walkers, weather, winter]);
@@ -559,20 +606,21 @@ export default function CityMap({
     >
       {/* ── Map world ── always MAP_W×MAP_H; buildings use % coords inside */}
       <div
+        ref={worldRef}
+        data-precipitation={weather !== "clear" ? "" : undefined}
         data-map-world
-        data-storm-wind={weather === "storm" ? "" : undefined}
+        data-storm-wind={animated && weather === "storm" ? "" : undefined}
         className="absolute top-0 left-0"
         style={{
           width: MAP_W,
           height: MAP_H,
           transformOrigin: "0 0",
-          transform: `translate(${offset.x}px, ${offset.y}px) scale(${scale})`,
           willChange: "transform",
         }}
       >
         {worldLayers}
         {stormActive && (
-          <StormSprite mapScale={scale} onOpen={() => setStormModalOpen(true)} />
+          <StormSprite showCloud={animated} mapScale={scale} onOpen={() => setStormModalOpen(true)} />
         )}
 
         {weather !== "clear" && (
@@ -611,8 +659,8 @@ export default function CityMap({
               boxShadow: !immersive && selectedPoiId === point.id ? "0 0 0 2px #d4b460, 0 0 14px rgba(212,180,96,0.55)" : undefined,
             }}
           >
-            <span className={`${immersive ? "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" : ""} absolute left-1/2 top-[80%] whitespace-nowrap rounded-sm border border-[#c8a84b]/45 bg-[#0c0700]/85 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-[#d0bc88]`}
-              style={{ transform: `translateX(-50%) scale(${1 / scale})`, transformOrigin: "top center", fontFamily: "var(--font-cinzel), Georgia, serif" }}>
+            <span data-counter-scale className={`${immersive ? "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" : ""} absolute left-1/2 top-[80%] whitespace-nowrap rounded-sm border border-[#c8a84b]/45 bg-[#0c0700]/85 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-[#d0bc88]`}
+              style={{ transform: `translateX(-50%) scale(var(--inverse-zoom, ${1 / scale}))`, transformOrigin: "top center", fontFamily: "var(--font-cinzel), Georgia, serif" }}>
               {tr(point.name)}
             </span>
           </button>
@@ -635,7 +683,7 @@ export default function CityMap({
           ? { background: "linear-gradient(145deg,#ffedbb,#e6a862)", opacity: .13 }
           : { background: "linear-gradient(145deg,#ffa43a,#a13920)", opacity: nightMode ? .05 : weather === "clear" ? .2 : .11 }
         } />}
-      {marker && <div aria-hidden="true" className="absolute pointer-events-none z-20"
+      {marker && <div ref={markerRef} data-x={marker.x} data-y={marker.y} aria-hidden="true" className="absolute pointer-events-none z-20"
         style={{left:offset.x + marker.x*scale - 10, top:Math.max(4,offset.y + marker.y*scale - 24)}}>
         <SelectionArrow />
       </div>}
@@ -674,7 +722,7 @@ export default function CityMap({
 // Rendered inside the scaled world div — scales/pans with buildings.
 // Badge is counter-scaled so it always appears the same size on screen.
 
-function StormSprite({ mapScale, onOpen }: { mapScale: number; onOpen: () => void }) {
+function StormSprite({ showCloud, mapScale, onOpen }: { showCloud: boolean; mapScale: number; onOpen: () => void }) {
   const tr = useTranslation();
   const [spriteErr, setSpriteErr] = useState(false);
   const badgePx = 44; // on-screen size in pixels
@@ -682,7 +730,7 @@ function StormSprite({ mapScale, onOpen }: { mapScale: number; onOpen: () => voi
   return (
     // Only the viewport should clip the drifting layers, not the sprite bounds.
     <div className="pointer-events-none absolute z-10 select-none" style={{ bottom: 0, right: 0, width: STORM_W, height: STORM_H }}>
-      {!spriteErr ? (
+      {showCloud && (!spriteErr ? (
         <div className="absolute inset-0">
           <img
             className="storm-bank"
@@ -703,10 +751,10 @@ function StormSprite({ mapScale, onOpen }: { mapScale: number; onOpen: () => voi
         }}>
           ⛈
         </div>
-      )}
+      ))}
 
       {/* Badge — red urgency tone, bottom-right of sprite */}
-      <button
+      <button data-counter-scale
         onClick={onOpen}
         onMouseDown={(e) => e.stopPropagation()}
         className="pointer-events-auto"
@@ -728,7 +776,7 @@ function StormSprite({ mapScale, onOpen }: { mapScale: number; onOpen: () => voi
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          transform: `scale(${1 / mapScale})`,
+          transform: `scale(var(--inverse-zoom, ${1 / mapScale}))`,
           transformOrigin: "bottom right",
           cursor: "pointer",
           letterSpacing: "-0.02em",

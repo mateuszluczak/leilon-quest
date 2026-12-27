@@ -49,7 +49,7 @@ function drawField(ctx:CanvasRenderingContext2D, ripe:boolean, phase:number) {
   }
 }
 
-export default function FarmCrops({ripe,night,storm}:{ripe:boolean;night:boolean;storm:boolean}) {
+export default function FarmCrops({animated,ripe,night,storm}:{animated:boolean;ripe:boolean;night:boolean;storm:boolean}) {
   const ref=useRef<HTMLCanvasElement>(null);
   useEffect(()=>{
     const canvas=ref.current;
@@ -83,7 +83,7 @@ export default function FarmCrops({ripe,night,storm}:{ripe:boolean;night:boolean
       },storm ? 50 : 100);
     };
     paint(0);
-    if(!ripe) return;
+    if (!animated || !ripe) return;
     const observer=new IntersectionObserver(([entry])=>{
       visible=entry.isIntersecting;
       sync();
@@ -95,7 +95,7 @@ export default function FarmCrops({ripe,night,storm}:{ripe:boolean;night:boolean
       motion.removeEventListener("change",sync);
       window.clearInterval(timer);
     };
-  },[ripe,storm]);
+  },[animated,ripe,storm]);
   return <canvas ref={ref} aria-hidden width={666} height={392}
     className="pointer-events-none absolute inset-0 h-full w-full object-contain"
     style={{opacity:.88,filter:night?"brightness(.32) saturate(.65)":"saturate(.84)",transition:"filter 1s"}} />;

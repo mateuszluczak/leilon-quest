@@ -56,11 +56,12 @@ export default function PalisadeNameplate({ immersive, underConstruction, level,
         type="button"
         onClick={(e) => { e.stopPropagation(); onClick(e.currentTarget.getBoundingClientRect()); }}
         onMouseDown={(e) => e.stopPropagation()}
+        data-counter-scale
         className={`absolute flex flex-col items-center px-1.5 py-0.5 cursor-pointer ${immersive ? "opacity-0 hover:opacity-100 focus-visible:opacity-100" : ""}`}
         style={{
           top: 0,
           left: "50%",
-          transform: `translateX(-50%) scale(${1 / mapScale})`,
+          transform: `translateX(-50%) scale(var(--inverse-zoom, ${1 / mapScale}))`,
           transformOrigin: "top center",
           background: "rgba(12, 7, 0, 0.85)",
           border: `1px solid rgba(200,168,75,0.45)`,

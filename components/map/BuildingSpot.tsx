@@ -122,6 +122,7 @@ interface BuildingSpotProps {
   onClick: (building: BuildingWithNpcs, rect: DOMRect) => void;
   isSelected: boolean;
   nightMode: boolean;
+  animated?: boolean;
   snow: boolean;
   cropStorm?: boolean;
   crops?: "seedlings" | "grain";
@@ -140,6 +141,7 @@ export default function BuildingSpot({
   onClick,
   isSelected,
   nightMode,
+  animated = true,
   snow,
   crops,
   cropStorm,
@@ -221,7 +223,7 @@ export default function BuildingSpot({
           </div>
         )}
         {crops && !snow && !concealed && sprite === "pinchwit_farm-level_1" && (
-          <FarmCrops storm={!!cropStorm} ripe={crops === "grain"} night={nightMode} />
+          <FarmCrops animated={animated} storm={!!cropStorm} ripe={crops === "grain"} night={nightMode} />
         )}
         {snow && sprite && (
           <img aria-hidden="true" alt="" draggable={false}
@@ -245,7 +247,7 @@ export default function BuildingSpot({
             })} />
           </div>
         )}
-        {sprite === "market-level_1" && !concealed && !building.upgradeEndDate && (
+        {animated && sprite === "market-level_1" && !concealed && !building.upgradeEndDate && (
           <MarketFountain night={nightMode} />
         )}
         {brina && !nightMode && !concealed && !building.upgradeEndDate && building.level !== "ruined" && sprite === "market-level_1" && (
@@ -256,7 +258,7 @@ export default function BuildingSpot({
         )}
         {!concealed && lit && <BuildingLight id={building.id} sprite={nightMode ? sprite : `${sprite}-day`} />}
 
-        {building.upgradeEndDate && !concealed && <ConstructionDust id={building.id} night={!!nightMode} />}
+        {animated && building.upgradeEndDate && !concealed && <ConstructionDust id={building.id} night={!!nightMode} />}
 
         {/* Selection glow */}
         {isSelected && !onHighlight && (
@@ -297,11 +299,12 @@ export function BuildingNameplate({
       }}
     >
       <div
+        data-counter-scale
         className="absolute flex flex-col items-center px-1.5 py-0.5"
         style={{
           top: "85%",
           left: "50%",
-          transform: `translateX(-50%) scale(${1 / mapScale})`,
+          transform: `translateX(-50%) scale(var(--inverse-zoom, ${1 / mapScale}))`,
           transformOrigin: "top center",
           background: building.upgradeEndDate ? "rgba(24, 16, 0, 0.92)" : "rgba(12, 7, 0, 0.85)",
           border: `1px solid ${building.upgradeEndDate ? "rgba(200,160,40,0.55)" : "rgba(200,168,75,0.35)"}`,

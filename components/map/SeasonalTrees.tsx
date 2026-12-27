@@ -205,7 +205,7 @@ function litter(canvas:HTMLCanvasElement) {
   }
 }
 
-export default memo(function SeasonalTrees({weather,spring}:{weather:Weather;spring:boolean}) {
+export default memo(function SeasonalTrees({animated,weather,spring}:{animated:boolean;weather:Weather;spring:boolean}) {
   const storm=weather==="storm";
   // Keep the displacement in map pixels comparable on short and tall groves.
   const drift=storm ? -178 : weather==="rain" ? -114 : spring ? 76 : 94;
@@ -230,11 +230,11 @@ export default memo(function SeasonalTrees({weather,spring}:{weather:Weather;spr
   return <div ref={ref} aria-hidden className="absolute inset-0 pointer-events-none overflow-hidden">
     <canvas key={spring?"flowers":"leaves"} width={2700} height={1850} className="absolute inset-0 h-full w-full" />
     {groves.map(([x,y,w,h],i)=><canvas key={i} data-grove="" width={Math.ceil(w*4096/1350)} height={Math.ceil(h*2806/925)}
-      className="tree-crown absolute origin-bottom"
+      className={animated ? "tree-crown absolute origin-bottom" : "absolute"}
       style={{left:x/13.5+"%",top:y/9.25+"%",width:w/13.5+"%",height:h/9.25+"%",
         animationDuration:(storm?1.8:spring?4.7:4)+i%4*.21+"s",animationDelay:-i*.83+"s",
         "--gust":drift/h+"deg"} as React.CSSProperties}/>)}
-    {!spring && landings.map(([x,y],i)=><i key={i} className="leilon-leaf absolute motion-reduce:hidden"
+    {animated && !spring && landings.map(([x,y],i)=><i key={i} className="leilon-leaf absolute motion-reduce:hidden"
       style={{left:(x-14)/13.5+"%",top:(y-26)/9.25+"%",
         background:palette[i%5],animationDuration:(storm?3:7)+i%5+"s",animationDelay:-i*1.37+"s"}} />)}
   </div>;

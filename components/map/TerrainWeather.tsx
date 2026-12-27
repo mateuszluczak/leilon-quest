@@ -21,7 +21,7 @@ export const pools = [
   "M-7.9 -.26 L-6.7 -.93 -4.5 -.8 Q-3 -1.8 .5 -1.4 L2 -2.1 4.8 -2.3 Q6.8 -2 6.1 -1.22 L7 -1.08 6.6 -.48 Q10 .12 7.6 .47 L4.9 .51 3.4 1.05 2.3 .94 Q-.08 1.88 -1.6 1.25 L-4 1.65 Q-7 1.71 -6.14 .84 L-8.7 .45Z",
 ];
 
-function Puddle({index}: {index: number}) {
+function Puddle({index,animated}: {animated:boolean;index: number}) {
   const shape = pools[index % pools.length];
   const shift = index % 4 - 1.5;
   return <>
@@ -33,29 +33,29 @@ function Puddle({index}: {index: number}) {
         fill="#d0d5c9" opacity=".48" />
       <path d="M-3.8 .85l1.97 .14 1.13 -.06 -.92 .17 -1.45 -.02Z M2 -.1l2 -.03 -.26 .14Z"
         fill="#e1dfc8" opacity=".61" />
-      <ellipse className="puddle-ring" style={{animationDelay:-index*.63+"s"}} rx="2.4" ry=".93"
-        fill="none" stroke="#e0eeee" strokeWidth=".15" strokeOpacity=".73" />
+      {animated && <ellipse className="puddle-ring" style={{animationDelay:-index*.63+"s"}} rx="2.4" ry=".93"
+        fill="none" stroke="#e0eeee" strokeWidth=".15" strokeOpacity=".73" />}
     </g>
     {index%2 === 0 && <path d="M-10.7 -.28l.7 -.16 1 .09 -.8 .29 -.79 -.02Z M5 1.9l1 -.28 1.56 .07 -.87 .28Z" fill="#9ea8a5" opacity=".52"/>}
   </>;
 }
 
-export default memo(function TerrainWeather({weather, autumn, spring, winter}: {spring:boolean; winter:boolean; weather: Weather; autumn:boolean}) {
+export default memo(function TerrainWeather({animated=true, weather, autumn, spring, winter}: {animated?:boolean; spring:boolean; winter:boolean; weather: Weather; autumn:boolean}) {
   const layer = useRef<HTMLDivElement>(null);
   useEffect(()=>{
-    if (!layer.current || !("IntersectionObserver" in window)) return;
+    if (!animated || !layer.current || !("IntersectionObserver" in window)) return;
     const observer = new IntersectionObserver(entries=>{
       for (const entry of entries) entry.target.toggleAttribute("data-offscreen",!entry.isIntersecting);
     }, {rootMargin:"80px"});
     layer.current.querySelectorAll(".tree-crown,.leilon-leaf,.road-puddles > svg[viewBox]").forEach(node=>observer.observe(node));
     return ()=>observer.disconnect();
-  }, [weather,autumn,spring]);
+  }, [animated,weather,autumn,spring]);
   const storm = weather === "storm";
   const background = "url(/sprites/map-background.webp)";
   return <div ref={layer} className="contents">
-    {(autumn || spring) && <SeasonalTrees spring={spring} weather={weather} />}
+    {(autumn || spring) && <SeasonalTrees animated={animated} spring={spring} weather={weather} />}
     <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden motion-reduce:hidden">
-      {!autumn && !spring && crowns.map(([x,y,w,h],i) =>
+      {animated && !autumn && !spring && crowns.map(([x,y,w,h],i) =>
         <div key={i} className="tree-crown absolute origin-bottom" style={{
           left: (x-w/2)/9+"%", top: (y-h/2)/617*100+"%", width: w/9+"%", height: h/617*100+"%",
           backgroundImage: winter || weather === "snow" ? "url(/sprites/terrain-snow.webp), "+background : background,
@@ -84,7 +84,7 @@ export default memo(function TerrainWeather({weather, autumn, spring, winter}: {
           <svg key={i} viewBox="-20 -7 40 14" width="182.4" height="63.84" className="absolute"
             style={{left:x/9+"%",top:y/617*100+"%",transform:"translate(-50%, -50%)"}}>
             <g transform={`rotate(${i%5*2-4}) scale(${(i%2?-1:1)*r/9*(storm?1.18:.91)} ${.64+(i%5)*.11})`}>
-              <Puddle index={i} />
+              <Puddle animated={animated} index={i} />
             </g>
           </svg>
         ))}

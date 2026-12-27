@@ -263,7 +263,7 @@ function CitizenRow({ citizen, index, compact = false, locked, actionDisabledRea
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 5, alignItems: "center" }}>
             <TypeBadge label={tr.individual(roleLabel, citizen.gender)} isNotable={isNotable} />
-            <CitizenStatusBadge gender={citizen.gender} status={citizen.status} away={citizen.away} />
+            <CitizenStatusBadge offDuty={citizen.offDuty} gender={citizen.gender} status={citizen.status} away={citizen.away} />
             <span className="citizen-location-label">{tr(assignment)}</span>
           </div>
         </div>
@@ -324,7 +324,7 @@ function CitizenRow({ citizen, index, compact = false, locked, actionDisabledRea
 
       {/* Col 3: status badge */}
       <div style={{ display: "flex", alignItems: "center" }}>
-        <CitizenStatusBadge gender={citizen.gender} status={citizen.status} away={citizen.away} />
+        <CitizenStatusBadge offDuty={citizen.offDuty} gender={citizen.gender} status={citizen.status} away={citizen.away} />
       </div>
 
       {/* Col 4: location */}

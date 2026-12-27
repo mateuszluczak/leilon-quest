@@ -1,5 +1,9 @@
 "use client";
 
+import { forecast } from "@/lib/weather";
+import type { EventView, Proposal } from "@/lib/city-events";
+import { ProposalSummary } from "./EventManager";
+import Editor from "./Editor";
 import { useTranslation } from "@/lib/i18n";
 import { useState, useMemo, useEffect } from "react";
 import { useCityUpdate } from "@/lib/sseClient";
@@ -11,10 +15,11 @@ import {
   formatHarptosDate,
   harptosToDateStr,
   getPeriodsForYear,
-  parseHarptosDate,
+  parseHarptosDate, addDays, festivalsFrom,
 } from "@/lib/harptos";
 
 interface TimeManagerProps {
+  busy: boolean;
   city: City;
   buildings: BuildingWithNpcs[];
   hiddenBuildings?: string[];
@@ -24,7 +29,7 @@ interface TimeManagerProps {
   onAction: (url: string, body: object) => Promise<void>;
 }
 
-export default function TimeManager({ city, buildings, hiddenBuildings = [], effectiveMorale, stormActive = false, housing, onAction }: TimeManagerProps) {
+export default function TimeManager({ busy, city, buildings, hiddenBuildings = [], effectiveMorale, stormActive = false, housing, onAction }: TimeManagerProps) {
   const tr = useTranslation();
   const activeBuildings = buildings.filter((b) => !hiddenBuildings.includes(b.id));
   const parsed = parseHarptosDate(city.currentDate);
@@ -41,13 +46,30 @@ export default function TimeManager({ city, buildings, hiddenBuildings = [], eff
   const isFestival = periods.find((p) => p.name === effectivePeriod)?.kind === "festival";
 
   const newDate = harptosToDateStr(effectivePeriod, isFestival ? 1 : pickerDay, pickerYear);
+  const pl = tr.language==="pl";
+  const holidays = useMemo(()=>festivalsFrom(city.currentDate,newDate),[city.currentDate,newDate]);
+  const season = forecast(newDate);
+  const weatherLabel = season.snow ? tr("snow") : `${tr("clear")} ${100-season.rain}% · ${tr("rain")} ${season.rain}%`;
+  const crossed = holidays.filter(h=>h.days>0 && h.date<=newDate);
+  function chooseDate(date:string) {
+    const target = parseHarptosDate(date);
+    setPickerYear(target.year);
+    setPickerPeriod(target.periodName);
+    setPickerDay(target.day);
+  }
+  const [pending, setPending] = useState(false);
+  const [auto,setAuto]=useState(true);
+  const [resolvedDate,setResolvedDate]=useState("");
+  const [eventError,setEventError]=useState(false);
   const isValidAdvance = newDate > city.currentDate;
 
   const [override, setOverride] = useState({ date: city.currentDate, percent: 100 });
   const firstDayProduction = override.date === city.currentDate ? override.percent : 100;
   const [previewVersion, setPreviewVersion] = useState(0);
   useCityUpdate(() => setPreviewVersion((version) => version + 1));
-  const [loadedPreview, setLoadedPreview] = useState<{ firstDayProduction: number; newDate: string; days: number; gold: number; materials: number; food: number; rates: DailyRates; foodShortage: number; debtDays: number; completed: { id: string; name: string; date: string; level: string }[]; rested: string[]; accidents: { date: string; name: string }[]; source: string; version: number } | null>(null);
+  const [offer,setOffer]=useState<{planId:string;proposal:Proposal;date:string}>();
+  const [loadedPreview, setLoadedPreview] = useState<{ planId?:string;events?:{gameDate:string;pl:string;en:string}[]; current?:EventView["current"]; revision: string; firstDayProduction: number; newDate: string; days: number; gold: number; materials: number; food: number; rates: DailyRates; foodShortage: number; debtDays: number; completed: { id: string; name: string; date: string; level: string }[]; rested: string[]; accidents: { date: string; name: string }[]; source: string; version: number } | null>(null);
+  const [review,setReview] = useState<typeof loadedPreview>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const source = JSON.stringify([city, buildings]);
   useEffect(() => {
@@ -69,8 +91,46 @@ export default function TimeManager({ city, buildings, hiddenBuildings = [], eff
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!preview) return;
-    await onAction("/api/admin/time", { newDate, firstDayProduction });
+    if (busy || pending || !preview) return;
+    if (auto && resolvedDate!==city.currentDate && !preview.current) await decide("chance");
+    else if(auto && preview.days>1 && !preview.planId && preview.current?.approved!==0) await decide("period");
+    else setReview(preview);
+  }
+
+  async function decide(action:"chance"|"approve"|"discard"|"period") {
+    if (!preview || pending) return;
+    setPending(true);
+    setEventError(false);
+    try {
+      let next=preview;
+      if (!offer && action!=="period") {
+        const response=await fetch("/api/admin/events",{method:"POST",headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({date:city.currentDate,action,token:preview.current?.token ?? null})});
+        if (!response.ok) throw Error();
+        setResolvedDate(city.currentDate);
+        const refreshed=await fetch(`/api/admin/time?newDate=${newDate}&firstDayProduction=${firstDayProduction}`,{cache:"no-store"});
+        if (!refreshed.ok) throw Error();
+        next={...await refreshed.json(),source,version:previewVersion};
+      }
+      if(auto && next.days>1 && next.current?.approved!==0) {
+        const response=await fetch("/api/admin/time",{method:"POST",headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({reviewDays:true,newDate,firstDayProduction,planId:offer?.planId,decision:action})});
+        if(!response.ok) throw Error();
+        const data=await response.json();
+        if(data.proposal) setOffer(data);
+        else {
+          setOffer(undefined);
+          next={...data,source,version:previewVersion};
+        }
+      }
+      setLoadedPreview(next);
+      setReview(next);
+    } catch {
+      setReview(null);
+      setOffer(undefined);
+      setEventError(true);
+      setPreviewVersion(v=>v+1);
+    } finally { setPending(false); }
   }
 
   const goldAfter = city.gold + (preview?.gold ?? 0);
@@ -79,22 +139,6 @@ export default function TimeManager({ city, buildings, hiddenBuildings = [], eff
 
   return (
     <div className="space-y-5">
-      {/* Top row: current date + current resources */}
-      <div className="flex flex-wrap gap-3">
-        <div className="rounded-xl border border-stone-700/50 bg-stone-900/50 p-4 flex-1 min-w-48">
-          <p className="text-xs font-bold uppercase tracking-widest text-stone-500">{tr("Current In-Game Date")}</p>
-          <p className="mt-1 text-2xl font-bold text-amber-400">{formatHarptosDate(city.currentDate)}</p>
-        </div>
-        <div className="rounded-xl border border-stone-700/50 bg-stone-900/50 p-4 flex-1 min-w-48">
-          <p className="text-xs font-bold uppercase tracking-widest text-stone-500 mb-2">{tr("Current Resources")}</p>
-          <div className="flex gap-5 flex-wrap">
-            <ResourceDisplay label={tr("Gold")} value={city.gold} color="text-amber-400" />
-            <ResourceDisplay label={tr("Materials")} value={city.materials} color="text-sky-400" />
-            <ResourceDisplay label={tr("Food")} value={city.food} color="text-orange-400" />
-          </div>
-        </div>
-      </div>
-
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label className="mb-2 block text-xs font-bold uppercase tracking-widest text-stone-500">
@@ -102,6 +146,14 @@ export default function TimeManager({ city, buildings, hiddenBuildings = [], eff
           </label>
 
           <div className="flex flex-wrap gap-2">
+            {[1,3,7,10].map(days=>{
+              const date = addDays(city.currentDate,days);
+              return <button type="button" key={days} aria-pressed={date===newDate} onClick={()=>chooseDate(date)} className="rounded-lg border border-stone-700 px-4 py-2 text-sm hover:bg-stone-800 aria-pressed:border-amber-500 aria-pressed:text-amber-300">
+                +{days} {tr.language==="pl" ? (days===1?"dzień":"dni") : (days===1?"day":"days")}
+              </button>;
+            })}
+          </div>
+          <div className="mt-4 flex flex-wrap gap-2">
             {/* Year */}
             <div className="flex flex-col gap-0.5">
               <span className="text-[9px] font-bold uppercase tracking-widest text-stone-600">{tr("Year (DR)")}</span>
@@ -270,17 +322,64 @@ export default function TimeManager({ city, buildings, hiddenBuildings = [], eff
           </div>
         )}
 
+        {eventError && <p role="alert" className="text-red-300">{pl?"Sprawdź wydarzenie i aktualny stan miasta.":"Check the event and current city state."}</p>}
+        {preview?.current ? <p className="text-amber-300">{preview.current.approved ? (pl?"W raporcie":"In report") : (pl?"Do decyzji":"Pending")} · {preview.current.proposal.title[tr.language]}</p>
+          : resolvedDate===city.currentDate && <p>{pl?"Pierwszy dzień bez wydarzenia":"First day is quiet"}</p>}
+        {(!preview?.current && resolvedDate!==city.currentDate || (preview?.days??0)>1) &&
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={auto} disabled={pending} onChange={e=>{
+            setAuto(e.target.checked);
+            setOffer(undefined);
+            setPreviewVersion(v=>v+1);
+          }}/>
+            {pl?"Losuj wydarzenia na każdy dzień bez ustalonego wyniku. Dzień może być spokojny.":"Roll for each undecided day. Some days may be quiet."}
+          </label>}
         <button
           type="submit"
-          disabled={!preview}
+          disabled={busy || pending || !preview}
           className="w-full rounded-lg bg-amber-700 px-4 py-2 text-sm font-semibold text-amber-100 transition hover:bg-amber-600 disabled:cursor-not-allowed disabled:opacity-40"
         >
-          {tr("Advance Time")}
+          {tr.language==="pl"?"Sprawdź i potwierdź":"Review changes"}
         </button>
       </form>
 
-      {/* Active production summary */}
-      <div>
+      {review && <Editor title={tr("Advance Time")} close={()=>{if(!pending){setReview(null);setOffer(undefined)}}}>
+        {review===preview && (offer || preview.current?.approved===0) ? <div className="space-y-4">
+          <p className="text-amber-300">{formatHarptosDate(offer?.date??city.currentDate)}</p>
+          <ProposalSummary proposal={offer?.proposal??preview.current!.proposal}/>
+          <div className="flex gap-4">
+            <button disabled={pending} className="rounded bg-amber-700 px-4 py-2" onClick={()=>decide("approve")}>{pl?"Przyjmij do raportu":"Add to report"}</button>
+            <button disabled={pending} onClick={()=>decide("discard")}>{pl?"Odrzuć":"Discard"}</button>
+          </div>
+        </div> : review!==preview ? <p role="alert">{tr.language==="pl"?"Stan miasta się zmienił. Sprawdź ponownie podgląd.":"City changed. Review the new preview."}</p> :
+          <div className="space-y-4">
+            <p className="text-lg">{formatHarptosDate(city.currentDate)} → <strong className="text-amber-300">{formatHarptosDate(newDate)}</strong></p>
+            {preview.days>1 && preview.events?.length ? <div className="space-y-2">{preview.events.map(event=>
+              <p key={event.gameDate}><strong>{formatHarptosDate(event.gameDate)}</strong> · {event[tr.language]}</p>)}</div>
+            : preview.current?.approved===2 ? <ProposalSummary proposal={preview.current.proposal}/> : <p>{pl?"Brak nowego wydarzenia":"No new event"}</p>}
+            <p>{preview.days} {tr.noun(preview.days,"day")} · {tr.language==="pl"?"Produkcja pierwszego dnia":"First-day production"} {firstDayProduction}%</p>
+            <div className="divide-y divide-stone-700">
+              {(["gold","materials","food"] as const).map((key,i)=><div key={key} className="flex justify-between gap-2 py-2 tabular-nums">
+                <span>{tr(["Gold","Materials","Food"][i])}</span>
+                <span>{formatAmount(city[key])} → <strong>{formatAmount(city[key]+preview[key])}</strong> ({formatAmount(preview[key],true)})</span>
+              </div>)}
+            </div>
+            {crossed.length>0 && <p className="text-amber-300">{pl?"Święta w tym okresie":"Festivals in this period"} · {crossed.map(h=>formatHarptosDate(h.date)).join(" · ")}</p>}
+            {preview.completed.map(b=><p key={b.id}>{tr(b.name)} → {tr(b.level)}</p>)}
+            {preview.accidents.map((a,i)=><p key={i} className="text-red-300">{tr(a.name)} {tr("will be injured at work and leave their post.")}</p>)}
+            {preview.foodShortage>0 && <p className="text-red-300">{tr("Food shortfall on the last day ·")} {formatAmount(preview.foodShortage)}</p>}
+            {preview.debtDays>0 && <p className="text-red-300">{tr("Days in debt ·")} {preview.debtDays}</p>}
+            <p>{tr("Map weather")} · {weatherLabel}</p>
+            <div className="flex flex-wrap justify-end gap-3">
+              <button onClick={()=>setReview(null)} className="px-3">{tr("Cancel")}</button>
+              <button disabled={busy} className="rounded bg-amber-700 px-4 py-2 font-semibold" onClick={()=>{
+                setReview(null);
+                void onAction("/api/admin/time",{newDate,firstDayProduction,revision:preview.revision,planId:preview.planId});
+              }}>{tr("Advance Time")} · +{preview.days}</button>
+            </div>
+          </div>}
+      </Editor>}
+
+      <details><summary className="cursor-pointer text-stone-300">{tr("Buildings")}</summary>
         <p className="mb-2 text-xs font-bold uppercase tracking-widest text-stone-500">{tr("First day by building ·")} {firstDayProduction}{tr("% production")}</p>
         <div className="space-y-1">
           {activeBuildings
@@ -304,17 +403,7 @@ export default function TimeManager({ city, buildings, hiddenBuildings = [], eff
               );
             })}
         </div>
-      </div>
-    </div>
-  );
-}
-
-function ResourceDisplay({ label, value, color }: { label: string; value: number; color: string }) {
-  const tr = useTranslation();
-  return (
-    <div className="flex flex-col">
-      <span className={`text-xl font-bold tabular-nums ${color}`}>{formatAmount(value)}</span>
-      <span className="text-[10px] text-stone-500 uppercase tracking-widest">{tr(label)}</span>
+      </details>
     </div>
   );
 }

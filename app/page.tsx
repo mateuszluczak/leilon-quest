@@ -1,3 +1,5 @@
+import { mapAssets } from "@/lib/map-assets";
+import { randomInt } from "node:crypto";
 import { formatHarptosDate } from "@/lib/harptos";
 import { daytimeWalkers, residentialPool, walkerCandidates } from "@/lib/walkers";
 import { workplaces } from "@/lib/gates";
@@ -14,6 +16,23 @@ import { calculateDailyRates, cityConditions } from "@/lib/resources";
 import { canWork, hasWorkingHealth } from "@/lib/names";
 import { isDmAuthenticated, isPlayerAuthenticated } from "@/lib/auth";
 import CityView from "@/components/map/CityView";
+
+const loadingLines = [
+  "Waking up Hazz Yorrum…",
+  "Waking up Hazz Yorrum again…",
+  "Counting Pinchwit’s goats…",
+  "Looking for Pinchwit’s last goat…",
+  "Checking if Ailon has any beer left…",
+  "Convincing Grizzelda the budget adds up…",
+  "Figuring out where the patrol went this time…",
+  "Trying to decipher Talivar’s notes…",
+  "Clearing the slops from the tavern steps…",
+  "Checking if everyone has a place to sleep…",
+  "Estimating palisade repair costs. Again…",
+  "Pretending everything is under control…",
+  "Consulting the Dungeon Master…",
+  "Preparing the next crisis…"
+];
 
 export const dynamic = "force-dynamic";
 
@@ -119,5 +138,5 @@ export default async function PlayerPage() {
     },
   };
 
-  return <CityView initial={initial} />;
+  return <CityView assets={mapAssets} initial={initial} loadingLine={loadingLines[randomInt(loadingLines.length)]} />;
 }

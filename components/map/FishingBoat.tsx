@@ -76,11 +76,33 @@ function safeTrip(candidate: Trip, fleet: (Trip | null)[], now: number) {
   });
 }
 
+// Build two diverging wave crests from the actual route, so the wake
+// bends around the island and drains away when the boat stops to fish.
+function wakePath(samples: Sample[], index: number, x: number, y: number) {
+  let left = "", right = "", length = 0;
+  let px = x, py = y;
+  for (let j = index; j >= 0 && j >= index - 13; j--) {
+    const point = samples[j];
+    const dx = (point.x - px) * mapScale, dy = (point.y - py) * mapScale;
+    const step = Math.hypot(dx, dy);
+    if (step < .1) continue;
+    length += step;
+    const width = 8 + length * .26;
+    const u = (point.x - x) * mapScale, v = (point.y - y) * mapScale;
+    const cmd = left ? "L" : "M";
+    left += cmd + (u - dy / step * width).toFixed(1) + " " + (v + dx / step * width * .65).toFixed(1);
+    right += cmd + (u + dy / step * width).toFixed(1) + " " + (v - dx / step * width * .65).toFixed(1);
+    px = point.x; py = point.y;
+  }
+  return left + right;
+}
+
 export default function FishingFleet({ count, scene }: { scene: AudioScene; count: number }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!ref.current) return;
     const boats = Array.from(ref.current.querySelectorAll("div"));
+    const wakes = Array.from(ref.current.querySelectorAll("svg"));
     const routes = [sampleTrip(shortTrip), sampleTrip(islandTrip)];
     const fleet: (Trip | null)[] = boats.map(() => null);
     const ready = boats.map(() => 0);
@@ -124,6 +146,7 @@ export default function FishingFleet({ count, scene }: { scene: AudioScene; coun
           if (!trip) ready[i] = tick + ticksPerSecond;
         }
         if (!trip) {
+          wakes[i].style.opacity = "0";
           scene.boats.delete(i);
           if (!boat.dataset.followed) boat.style.opacity = "0";
           return;
@@ -134,6 +157,14 @@ export default function FishingFleet({ count, scene }: { scene: AudioScene; coun
         const x = a.x + (b.x - a.x) * (clock - tick);
         const y = a.y + (b.y - a.y) * (clock - tick);
         scene.setBoat(i, x*mapScale, y*mapScale, a.x!==b.x || a.y!==b.y);
+        const wake = wakes[i];
+        wake.style.transform = `translate3d(${x * mapScale - 220}px, ${y * mapScale - 205}px, 0)`;
+        wake.style.opacity = String(Math.min(1, index / 5, (trip.samples.length - index) / 5));
+        if (wake.dataset.tick !== String(tick)) {
+          wake.dataset.tick = String(tick);
+          const d = wakePath(trip.samples, index, a.x, a.y);
+          for (const path of wake.querySelectorAll("path")) path.setAttribute("d", d);
+        }
         const bob = Math.sin(now / 580 + i * 2);
         boat.style.opacity = "1";
         boat.style.transform = `translate3d(${x * mapScale - 50}px, ${y * mapScale - 40 + bob * 1.5}px, 0) scaleX(${a.facing}) rotate(${bob * 1.4}deg)`;
@@ -157,6 +188,13 @@ export default function FishingFleet({ count, scene }: { scene: AudioScene; coun
   }, [count,scene]);
 
   return <div ref={ref} aria-hidden="true" className="contents pointer-events-none motion-reduce:hidden">
+    {Array.from({ length: count }, (_, i) => (
+      <svg key={"wake" + i} className="absolute left-0 top-0" width="440" height="440" style={{opacity:0}}
+        viewBox="-220 -220 440 440" fill="none" strokeLinecap="round" stroke="#d6ede5">
+        <path strokeWidth="5" strokeOpacity=".12" />
+        <path strokeWidth="2" strokeOpacity=".48" strokeDasharray="16 5 7 3 12 9 4 6 8 13 3 17 2 24 1 90" />
+      </svg>
+    ))}
     {Array.from({ length: count }, (_, i) => (
       <div key={i} data-resident="fishery" className="sprite-outline absolute left-0 top-0 transition-opacity duration-700"
         style={{ width: 100, height: 80, transform: "translateX(-100px)",

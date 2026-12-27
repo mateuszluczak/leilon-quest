@@ -1,7 +1,6 @@
 .tree {
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-color: var(--civic-border-strong) transparent;
   min-height: 0;
   height: 65dvh;
   flex: 1 1 auto;
@@ -77,3 +76,7 @@
   .node + .node::before { width: 9px; }
   .node strong { gap: 0 4px; }
 }
+
+.questLink { display:inline-flex; align-items:center; gap:5px; text-align:left; color:var(--civic-gold); text-decoration:underline dotted; text-underline-offset:3px; }
+.questLink svg { flex-shrink:0; }
+.questLink:hover, .questLink:focus-visible { color:var(--civic-ink); text-decoration-style:solid; }

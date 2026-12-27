@@ -126,3 +126,27 @@ export function addDays(dateStr: string, n: number): string {
   const [y, m, d] = dateStr.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
 }
+
+/** One upcoming occurrence of each festival, plus all dates crossed by a time advance. */
+export function festivalsFrom(today: string, through = today) {
+  const start = parseHarptosDate(today).year;
+  const end = Math.max(start + 4, parseHarptosDate(through).year);
+  const seen = new Set<string>();
+  const festivals: {name:string; date:string; days:number}[] = [];
+  for (let year=start;year<=end;year++) {
+    for (const period of buildSegments(year)) {
+      if (period.kind !== "festival") continue;
+      const date = harptosToDateStr(period.name,1,year);
+      if (date<today || (date>through && seen.has(period.name))) continue;
+      seen.add(period.name);
+      festivals.push({name:period.name,date,days:(Date.parse(date)-Date.parse(today))/86400000});
+    }
+  }
+  return festivals;
+}
+
+export function festivalCountdown(days:number, pl:boolean) {
+  if (days===0) return pl?"dzisiaj":"today";
+  if (days===1) return pl?"jutro":"tomorrow";
+  return pl ? `za ${days} dni` : `in ${days} days`;
+}

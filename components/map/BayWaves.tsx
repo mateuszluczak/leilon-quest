@@ -22,11 +22,16 @@ const cropTop = 90;
 const cropHeight = 617 - cropTop;
 
 export default function BayWaves({scene}:{scene:AudioScene}) {
+
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current;
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx) return;
+    // Spend fewer fill pixels on the translucent crests on touch devices.
+    const density = window.matchMedia("(pointer: coarse)").matches ? 1.5 : 2;
+    canvas.width = 800*density;
+    canvas.height = Math.ceil(cropHeight*density);
     ctx.save();
     ctx.resetTransform();
     const water = new Path2D(bay);
@@ -48,7 +53,8 @@ export default function BayWaves({scene}:{scene:AudioScene}) {
       }
     }
 
-    ctx.setTransform(2, 0, 0, 2, 0, -2*cropTop);
+    const sy = canvas.height / cropHeight;
+    ctx.setTransform(density, 0, 0, sy, 0, -sy*cropTop);
     ctx.clip(water, "evenodd");
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let request = 0;
@@ -57,10 +63,24 @@ export default function BayWaves({scene}:{scene:AudioScene}) {
       request = requestAnimationFrame(draw);
       if (!ctx || now - last < 60) return;
       last = now;
+      const camera = scene.camera;
+      if (!camera?.scale) return;
+      // Keep a margin for crests and panning between animation frames.
+      const sx = 900 / (4096 * camera.scale), sy = 617 / (2806 * camera.scale);
+      const left = Math.max(0, -camera.x*sx - 30);
+      const top = Math.max(cropTop, -camera.y*sy - 30);
+      const right = Math.min(800, (camera.width-camera.x)*sx + 30);
+      const bottom = Math.min(617, (camera.height-camera.y)*sy + 30);
+      if (top >= bottom || left >= right) return;
       const weather = scene.weather;
       const wet = weather === "rain" || weather === "storm";
-      ctx.clearRect(0, cropTop, 800, cropHeight);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(left,top,right-left,bottom-top);
+      ctx.clip();
+      ctx.clearRect(left,top,right-left,bottom-top);
       for (const w of waves) {
+        if (w.x < left-14 || w.x > right+14 || w.y < top-6 || w.y > bottom+6) continue;
         const t = now * 0.001 * w.speed + w.phase;
         if (wet) {
           // A drop expands and dies away before another strikes nearby.
@@ -112,16 +132,23 @@ export default function BayWaves({scene}:{scene:AudioScene}) {
           ctx.fillRect(glint - r*.4, y + 1.65, r*.46, .38);
         }
       }
+      ctx.restore();
     }
 
+    let visible=false;
     function sync() {
       cancelAnimationFrame(request);
-      if (!motion.matches && !document.hidden) request = requestAnimationFrame(draw);
+      if(visible && !motion.matches && !document.hidden) request=requestAnimationFrame(draw);
     }
-    sync();
+    const observer = new IntersectionObserver(([entry])=>{
+      visible=entry.isIntersecting;
+      sync();
+    });
+    observer.observe(canvas);
     motion.addEventListener("change", sync);
     document.addEventListener("visibilitychange", sync);
     return () => {
+      observer.disconnect();
       ctx.restore();
       scene.setWater([]);
       cancelAnimationFrame(request);

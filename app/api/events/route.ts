@@ -1,15 +1,18 @@
+import { isDmAuthenticated, isPlayerAuthenticated } from "@/lib/auth";
 import { sseEmitter } from "@/lib/sse";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
+  if (!await isPlayerAuthenticated() && !await isDmAuthenticated()) return new Response(null, {status:401});
+  let cleanup: (() => void) | undefined;
   const stream = new ReadableStream({
     start(controller) {
       const encoder = new TextEncoder();
 
-      const sendCity = () => {
+      const sendCity = (notice?: import("@/lib/morning").MorningNotice) => {
         try {
-          controller.enqueue(encoder.encode("event: city-update\ndata: {}\n\n"));
+          controller.enqueue(encoder.encode(`event: city-update\ndata: ${JSON.stringify(notice ?? {})}\n\n`));
         } catch {
           sseEmitter.off("city-update", sendCity);
         }
@@ -34,12 +37,13 @@ export async function GET() {
         }
       }, 30_000);
 
-      return () => {
+      cleanup = () => {
         sseEmitter.off("city-update", sendCity);
         sseEmitter.off("portrait-update", sendPortrait);
         clearInterval(heartbeat);
       };
     },
+    cancel() { cleanup?.(); },
   });
 
   return new Response(stream, {

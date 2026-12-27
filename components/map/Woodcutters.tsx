@@ -1,4 +1,5 @@
 "use client";
+import { leaveMark } from "./trails";
 
 import type { AudioScene } from "@/lib/city-audio";
 import { workerTrips } from "./workerTrips";
@@ -35,6 +36,7 @@ function Woodcutter({ scene, trail, index }: { scene: AudioScene; trail: string;
     const cycle = travel * 2 + 12;
     let time = (index * 0.618 % 1) * cycle;
     let previousFrame = -1;
+    let lastStep = -1;
 
     return workerTrips(worker, (_now, seconds) => {
       const walking = time < travel || (time >= travel + 10 && time < cycle - 2);
@@ -45,9 +47,15 @@ function Woodcutter({ scene, trail, index }: { scene: AudioScene; trail: string;
       const point = curve.getPointAtLength(distance);
       const x = point.x * mapScale;
       const y = point.y * mapScale;
-      worker.style.transform = `translate3d(${x}px, ${y}px, 0) scaleX(${returning ? -1 : 1})`;
+      worker.style.transform = `translate3d(${x}px, ${y}px, 0) scaleX(${returning ? -1 : 1}) scale(var(--stature, 1))`;
       worker.style.zIndex = String(Math.round(y));
       worker.style.setProperty("--shadow-x", returning ? "0.22" : "-0.22");
+      const step = Math.floor(distance * mapScale / 12);
+      if (walking && step !== lastStep) {
+        const ahead = curve.getPointAtLength(distance+1);
+        leaveMark(worker,x,y,Math.atan2(ahead.y-point.y,ahead.x-point.x),step%2 ? 2 : -2);
+        lastStep = step;
+      }
       let frame = walk[Math.floor(distance * mapScale / 6) % walk.length];
       if (chopping) frame = swing[Math.floor((time - travel) * 8) % swing.length];
       if (time >= cycle - 2) frame = 7;
@@ -70,7 +78,7 @@ function Woodcutter({ scene, trail, index }: { scene: AudioScene; trail: string;
 
   const pose = {
     position: "absolute", left: -75, top: -167, width: 125, height: 170,
-    background: "url(/sprites/buildings-workers/lumberyard.png) no-repeat var(--cell) -135px",
+    background: "var(--woodcutter) no-repeat var(--cell) -135px",
     clipPath: "var(--clip)", transformOrigin: "75px 167px", transform: "scale(.26)",
   } as const;
   return <div ref={ref} data-pedestrian aria-hidden="true" className="pointer-events-none absolute left-0 top-0 transition-opacity duration-700 motion-reduce:hidden"

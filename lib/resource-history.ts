@@ -13,6 +13,12 @@ type Change = { delta: Record<Resource, number>; clamped?: boolean; days?: numbe
 export function resourceChange(record: Pick<TownRecord, "type" | "description">): Change | null | undefined {
   const { type, description: text } = record;
   const delta = { gold: 0, materials: 0, food: 0 };
+  if (type === "event") {
+    const amounts = text.match(/\. ([+-]\d+ (?:gold|materials|food)(?:, [+-]\d+ (?:gold|materials|food))*)\.$/);
+    if (!amounts) return undefined;
+    const change = resourceChange({type:"resource", description:"Resources adjusted: " + amounts[1]});
+    return change ? {delta:change.delta} : null;
+  }
   if (type === "resource" && text.startsWith("Resources adjusted: ")) {
     const body = text.slice(20).split(". Reason: ")[0];
     const seen = new Set<string>();
@@ -36,6 +42,8 @@ export function resourceChange(record: Pick<TownRecord, "type" | "description">)
     return match ? { delta: { ...delta, gold: Number(match[1]) } } : null;
   }
   if (type === "time_advance") {
+    const daily = text.match(new RegExp(`^Morning report(?: \\(production: \\d+%\\))?\\. Net: ${numeric} gold, ${numeric} materials, ${numeric} food\\.$`, "i"));
+    if (daily) return {days:1,delta:{gold:Number(daily[1]),materials:Number(daily[2]),food:Number(daily[3])}};
     const match = text.match(new RegExp(`^Time advanced (\\d+) days? to .+\\. Net: ${numeric} gold, ${numeric} materials, ${numeric} food\\.$`, "i"));
     if (!match) return null;
     return { days: Number(match[1]), delta: { gold: Number(match[2]), materials: Number(match[3]), food: Number(match[4]) } };

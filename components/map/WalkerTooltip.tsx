@@ -1,8 +1,10 @@
 "use client";
 
+import { citizenVoice } from "@/lib/citizen-voices";
 import { useTranslation } from "@/lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
+import { encounters } from "./encounters";
 import SelectionArrow from "./SelectionArrow";
 import CitizenStatusBadge from "@/components/hud/CitizenStatusBadge";
 import { usePortraitUrl } from "@/lib/sseClient";
@@ -51,6 +53,7 @@ export default function WalkerTooltip({profiles, candidates, lines, scene, follo
   const marker = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLElement>(null);
   const [target, setTarget] = useState<Target | null>(null);
+  const nextMeeting = useRef(0);
   const assigned = useRef(new WeakMap<HTMLElement, WalkerProfile[]>());
 
   useEffect(() => {
@@ -92,18 +95,23 @@ export default function WalkerTooltip({profiles, candidates, lines, scene, follo
     // Give each pedestrian an identity before hover. Use the same assignment
     // for the tooltip and pace, including residents rotating into new slots.
     function bindPace(actor: Element) {
-      const sprite = actor.querySelector<HTMLElement>("[data-walker],[data-resident]");
-      if (sprite) actor.toggleAttribute("data-exhausted", peopleFor(sprite).some(p => p.status === "exhausted"));
+      const sprite = actor.matches(".torver-smith") ? actor as HTMLElement : actor.querySelector<HTMLElement>("[data-walker],[data-resident]");
+      if (!sprite) return;
+      const people = peopleFor(sprite);
+      actor.toggleAttribute("data-exhausted", people.some(p => p.status === "exhausted"));
+      actor.toggleAttribute("data-halfling", people.length === 1 && people[0].race === "halfling");
+      actor.toggleAttribute("data-female-worker", people[0]?.gender === "female");
     }
     const world = map.querySelector("[data-map-world]");
-    world?.querySelectorAll("[data-pedestrian]").forEach(bindPace);
+    world?.querySelectorAll("[data-pedestrian],.torver-smith").forEach(bindPace);
     const arrivals = new MutationObserver(records => {
       for (const record of records) for (const node of record.addedNodes) {
         if (!(node instanceof Element)) continue;
-        if (node.matches("[data-pedestrian]")) bindPace(node);
-        else node.querySelectorAll("[data-pedestrian]").forEach(bindPace);
+        if (node.matches("[data-pedestrian],.torver-smith")) bindPace(node);
+        else node.querySelectorAll("[data-pedestrian],.torver-smith").forEach(bindPace);
       }
     });
+    const stopMeetings = world && encounters(world, map, peopleFor, nextMeeting, scene);
     if (world) arrivals.observe(world, {childList: true, subtree: true});
 
     const hitAt = (x: number, y: number) => {
@@ -155,7 +163,8 @@ export default function WalkerTooltip({profiles, candidates, lines, scene, follo
         hide();
         const {key, sprite, people} = start.hit;
         if (target?.sprite !== sprite) setTarget({key, sprite, people});
-        if (key && lines?.[key]?.length) scene.speak?.(key, lines[key]);
+        const voice = key ?? citizenVoice(sprite.dataset.resident, people[0].gender, lines ?? {});
+        scene.speak?.(people.map(person => person.id).join(","), voice ?? "", voice ? lines?.[voice] ?? [] : []);
       }
     };
     const cancel = () => { press = null; hide(); };
@@ -176,6 +185,7 @@ export default function WalkerTooltip({profiles, candidates, lines, scene, follo
     map.addEventListener("click", click, true);
     return () => {
       hide();
+      stopMeetings?.();
       arrivals.disconnect();
       map.removeEventListener("pointermove", move);
       map.removeEventListener("pointerleave", hide);

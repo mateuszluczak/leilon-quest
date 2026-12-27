@@ -1,7 +1,7 @@
 import { BUILDING_BLUEPRINTS, countsNotableOutput, usesHelpers, type Level } from "./game-data";
 import { ancestry, colleagues, decayInterval, efficiencyBonus, hasTrait, isWorker, luckyDay, wageFactor, type Resident } from "./traits";
 import type { Building, Citizen } from "./schema";
-import { canWork, citizenTypeLabel } from "./names";
+import { canWork, holdsWorkerSlot, citizenTypeLabel } from "./names";
 
 export const TRADES = [
   { id: "construction", field: "constructionDays", idleField: "constructionIdleDays", name: "Construction", workplaces: ["builders_guild"], roleName: "Builder", icon: "hammer" },
@@ -47,7 +47,7 @@ export function experienceOf(citizen: Experience): Experience {
 }
 
 export type WorkforceBuilding = Building & {
-  effectiveWorkers?: number; effectiveNotables?: number; wageUnits?: number;
+  reservedSlots?: number; effectiveWorkers?: number; effectiveNotables?: number; wageUnits?: number;
   resilientOutput?: number; stubbornOutput?: number; tradeEfficiencyEnabled?: boolean;
 };
 
@@ -78,6 +78,7 @@ export function withWorkforce<T extends Building>(buildings: T[], citizens: Resi
     }
     const legacy = !enabled && !citizens.length;
     return {
+      reservedSlots: citizens.filter(c=>c.offDuty && c.buildingId === building.id && holdsWorkerSlot(c)).length,
       ...building, tradeEfficiencyEnabled: enabled,
       workers: legacy ? building.workers : regular.length,
       notableWorkers: legacy ? building.notableWorkers : crew.length - regular.length,

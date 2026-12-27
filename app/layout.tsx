@@ -1,3 +1,5 @@
+import "@/components/map/city-loader.css";
+import "@/components/map/sky.css";
 import { LanguageProvider } from "@/lib/i18n";
 import type { Metadata, Viewport } from "next";
 import { IM_Fell_English, Cinzel_Decorative } from "next/font/google";

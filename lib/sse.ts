@@ -6,12 +6,10 @@ const globalForSse = globalThis as unknown as { sseEmitter: EventEmitter };
 export const sseEmitter =
   globalForSse.sseEmitter ?? new EventEmitter().setMaxListeners(100);
 
-if (process.env.NODE_ENV !== "production") {
-  globalForSse.sseEmitter = sseEmitter;
-}
+globalForSse.sseEmitter = sseEmitter;
 
-export function emitCityUpdate() {
-  sseEmitter.emit("city-update");
+export function emitCityUpdate(notice?: import("./morning").MorningNotice) {
+  sseEmitter.emit("city-update", notice);
 }
 
 export function emitPortraitUpdate() {

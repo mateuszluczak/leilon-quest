@@ -1,0 +1,10 @@
+.city-loader {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse at center, #302417, #15100c 60%, #0c0907);
+  color: #d3ae64;
+  font: 14px/1.5 var(--font-im-fell), Georgia, serif;
+}

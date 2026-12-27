@@ -1,13 +1,19 @@
 "use client";
+import { createPortal } from "react-dom";
 import { useTranslation } from "@/lib/i18n";
-import { PALISADE_PROJECT } from "@/lib/gates";
+import { Building2, Users, Coins, CalendarDays, Dices, ScrollText, BookOpen, Settings, CloudSun, Hammer, Wheat } from "lucide-react";
+import Environment from "./Environment";
+import styles from "./AdminView.module.css";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useCityUpdate } from "@/lib/sseClient";
 import type { CitySnapshot } from "@/lib/types";
-import { formatHarptosDate } from "@/lib/harptos";
+import { festivalCountdown, festivalsFrom, formatHarptosDate } from "@/lib/harptos";
+import Festivals from "./Festivals";
+import Editor from "./Editor";
 import BuildingManager from "./BuildingManager";
 import ResourceManager from "./ResourceManager";
+import EventManager from "./EventManager";
 import TimeManager from "./TimeManager";
 import TownRecords from "./TownRecords";
 import QuestManager from "./QuestManager";
@@ -19,15 +25,18 @@ function fmtN(n: number): string {
   return r % 1 === 0 ? String(r) : r.toFixed(1);
 }
 
-type Tab = "buildings" | "resources" | "time" | "citizens" | "quests" | "records" | "settings";
+type Tab = "buildings" | "resources" | "time" | "events" | "citizens" | "quests" | "records" | "environment" | "settings";
 
+const icons = {buildings:Building2,resources:Coins,time:CalendarDays,events:Dices,citizens:Users,quests:ScrollText,records:BookOpen,environment:CloudSun,settings:Settings};
 const TABS: { id: Tab; label: string }[] = [
   { id: "buildings", label: "Buildings" },
   { id: "resources", label: "Resources" },
   { id: "time",      label: "Time" },
+  { id: "events", label: "Events" },
   { id: "citizens",  label: "Citizens" },
   { id: "quests",    label: "Quests" },
   { id: "records",   label: "Town Records" },
+  { id: "environment", label: "Environment" },
   { id: "settings",  label: "Settings" },
 ];
 
@@ -40,11 +49,18 @@ export default function AdminView({ initial, sprites }: AdminViewProps) {
   const tr = useTranslation();
   const [snapshot, setSnapshot] = useState<CitySnapshot>(initial);
   const [activeTab, setActiveTab] = useState<Tab>("buildings");
+  const pl = tr.language === "pl";
+  const tabLabel = (label:string) => label==="Environment" && pl ? "Otoczenie" : tr(label);
+  const {city} = snapshot;
+  const [calendar,setCalendar] = useState(false);
+  const festival = festivalsFrom(city.currentDate)[0];
   const [notification, setNotification] = useState<{ type: "success" | "error"; message: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const notifTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const [feedback,setFeedback] = useState<Element|null>(null);
   const notify = useCallback((type: "success" | "error", message: string) => {
+    setFeedback(document.querySelector("[data-editor]:modal [data-feedback]"));
     setNotification({ type, message });
     if (notifTimer.current) clearTimeout(notifTimer.current);
     notifTimer.current = setTimeout(() => setNotification(null), 4_000);
@@ -89,51 +105,30 @@ export default function AdminView({ initial, sprites }: AdminViewProps) {
   useEffect(() => () => { if (notifTimer.current) clearTimeout(notifTimer.current); }, []);
 
   return (
-    <div className="flex h-screen flex-col bg-stone-950 text-stone-100 overflow-hidden">
-      {/* Header */}
-      <header className="flex shrink-0 items-center justify-between border-b border-stone-800 bg-stone-950 px-6 py-3">
-        <div>
-          <h1 className="text-lg font-bold text-amber-400">{tr("DM Panel — City of Leilon")}</h1>
-          <p className="text-xs text-stone-500">
-            {formatHarptosDate(snapshot.city.currentDate)} &nbsp;·&nbsp;
-            {fmtN(snapshot.city.gold)}{tr("g  ")}{fmtN(snapshot.city.materials)}{tr("m  ")}{snapshot.city.population} {tr("pop")}
-          </p>
+    <div className={styles.panel}>
+      <header className={styles.header}>
+        <div className="flex flex-wrap items-center gap-2">
+        <button className={styles.date} onClick={()=>setActiveTab("time")}>{formatHarptosDate(city.currentDate)}</button>
+        <button className="border border-amber-800 bg-amber-950/30" onClick={()=>setCalendar(true)} aria-haspopup="dialog" title={pl?"Święta Harptosa":"Harptos festivals"}>
+          <CalendarDays size={17}/>
+          <span className="text-left">{pl?"Święta":"Festivals"}
+            <small className="block text-stone-300">{festival.name} · {festivalCountdown(festival.days,pl)} ›</small>
+          </span>
+        </button>
         </div>
-        <div className="flex items-center gap-3">
-          {busy && (
-            <span className="text-xs text-stone-500 italic">{tr("Saving…")}</span>
-          )}
-          <button
-            type="button"
-            onClick={async () => {
-              const next = !snapshot.city.locked;
-              setBusy(true);
-              try {
-                const res = await fetch("/api/admin/settings", {
-                  method: "PATCH",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ locked: next }),
-                });
-                if (res.ok) {
-                  await refresh();
-                  notify("success", next ? "City locked." : "City unlocked.");
-                } else {
-                  notify("error", "Failed to update lock.");
-                }
-              } catch {
-                notify("error", "Network error.");
-              } finally {
-                setBusy(false);
-              }
-            }}
-            title={snapshot.city.locked ? tr("Unlock the city — players can edit again") : tr("Lock the city — freeze player allocations, stash, market")}
-            className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
-              snapshot.city.locked
-                ? "border-red-700/60 bg-red-950/60 text-red-300 hover:bg-red-950/80"
-                : "border-stone-700 text-stone-400 hover:border-amber-600/60 hover:text-amber-400"
-            }`}
-          >
-            {snapshot.city.locked ? tr("🔒 Locked") : tr("🔓 Unlocked")}
+        {calendar && <Editor title={pl?"Święta Harptosa":"Harptos festivals"} close={()=>setCalendar(false)}>
+          <Festivals today={city.currentDate}/>
+        </Editor>}
+        <div className={styles.metrics}>
+          {([["Gold",city.gold,Coins],["Materials",city.materials,Hammer],["Food",city.food,Wheat],["Population",city.population,Users]] as const).map(([label,value,Icon])=>
+            <button key={label} onClick={()=>setActiveTab(label==="Population"?"citizens":"resources")} title={tr(label)}>
+              <Icon size={16}/><span>{tr(label)}</span>{fmtN(value)}
+            </button>)}
+        </div>
+        <div className={styles.actions}>
+          <button disabled={busy} aria-pressed={!!city.locked} onClick={()=>onAction("/api/admin/settings",{locked:!city.locked})}
+            title={city.locked ? tr("Unlock the city — players can edit again") : tr("Lock the city — freeze player allocations, stash, market")}>
+            {city.locked ? tr("🔒 Locked") : tr("🔓 Unlocked")}
           </button>
           <a
             href="/"
@@ -158,38 +153,32 @@ export default function AdminView({ initial, sprites }: AdminViewProps) {
         </div>
       </header>
 
-      {/* Tabs */}
-      <nav className="flex shrink-0 gap-1 border-b border-stone-800 bg-stone-950 px-6 pt-2">
-        {TABS.map((tab) => (
-          <button
-            key={tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            className={`rounded-t-lg px-4 py-2 text-sm font-semibold transition ${
-              activeTab === tab.id
-                ? "border-b-2 border-amber-500 text-amber-400"
-                : "text-stone-500 hover:text-stone-300"
-            }`}
-          >
-            {tr(tab.label)}
-          </button>
-        ))}
+      <nav className={styles.nav} aria-label={tr("DM Panel — City of Leilon")}>
+        <strong>Leilon · DM</strong>
+        {TABS.map(({id,label})=>{
+          const Icon = icons[id];
+          return <button key={id} onClick={()=>setActiveTab(id)} aria-current={activeTab===id?"page":undefined}>
+            <Icon size={17}/>{tabLabel(label)}
+          </button>;
+        })}
       </nav>
-
+      {busy && <div role="status" className="fixed bottom-4 right-4 z-50 rounded bg-stone-800 px-3 py-2">{tr("Saving…")}</div>}
       {/* Notification toast */}
-      {notification && (
+      {notification && createPortal(
         <div
-          className={`fixed right-4 top-4 z-50 rounded-xl border px-4 py-3 text-sm font-semibold shadow-xl ${
+          role="status" className={`pointer-events-none fixed right-4 bottom-4 z-50 rounded-xl border px-4 py-3 text-sm font-semibold shadow-xl ${
             notification.type === "success"
               ? "border-green-700/50 bg-green-950/90 text-green-400"
               : "border-red-700/50 bg-red-950/90 text-red-400"
           }`}
         >
           {tr(notification.message)}
-        </div>
+        </div>, feedback?.isConnected ? feedback : document.body
       )}
 
       {/* Tab content */}
-      <div className="flex-1 overflow-y-auto p-6">
+      <main className={styles.content} key={activeTab}>
+        <h1>{tabLabel(TABS.find(tab=>tab.id===activeTab)!.label)}</h1>
         {activeTab === "buildings" && (
           <BuildingManager
             sprites={sprites}
@@ -202,8 +191,9 @@ export default function AdminView({ initial, sprites }: AdminViewProps) {
         {activeTab === "resources" && (
           <ResourceManager city={snapshot.city} moraleModifier={snapshot.moraleModifier} onAction={onAction} />
         )}
+        {activeTab === "events" && <EventManager key={snapshot.city.currentDate} />}
         {activeTab === "time" && (
-          <TimeManager
+          <TimeManager key={city.currentDate} busy={busy}
             city={snapshot.city}
             buildings={snapshot.gates ? [...snapshot.buildings, snapshot.gates] : snapshot.buildings}
             hiddenBuildings={snapshot.mapSettings.hiddenBuildings}
@@ -222,8 +212,9 @@ export default function AdminView({ initial, sprites }: AdminViewProps) {
         )}
 {activeTab === "quests" && <QuestManager cityDate={snapshot.city.currentDate} />}
         {activeTab === "records" && <TownRecords cityDate={snapshot.city.currentDate} />}
-        {activeTab === "settings" && <SettingsManager buildings={snapshot.buildings.filter(b => b.id !== PALISADE_PROJECT)} />}
-      </div>
+        {activeTab === "environment" && <Environment city={city} busy={busy} save={body=>onAction("/api/admin/settings",body)} />}
+        {activeTab === "settings" && <SettingsManager />}
+      </main>
     </div>
   );
 }

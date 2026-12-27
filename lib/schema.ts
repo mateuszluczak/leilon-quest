@@ -20,6 +20,7 @@ export const city = sqliteTable("city", {
   playerPassword: text("player_password"), // shared password for player access (nullable = no login required yet)
   hiddenBuildings: text("hidden_buildings").notNull().default("[]"),    // JSON array of building IDs not shown on map
   concealedBuildings: text("concealed_buildings").notNull().default("[]"), // JSON array of building IDs shown as "???"
+  seasonOverride: text("season_override"),
   weather: text("weather", { enum: WEATHER }).notNull().default("clear"),
   stormActive: integer("storm_active").notNull().default(0),             // 1 = storm event active
   stormMessage: text("storm_message").notNull().default(""),             // DM-editable message shown to players
@@ -81,6 +82,13 @@ export const quests = sqliteTable("quests", {
   draft: integer("draft").notNull().default(0), // 1 = hidden from players until published
 });
 
+export const cityEvents = sqliteTable("city_events", {
+  gameDate: text("game_date").primaryKey(),
+  token: text("token").notNull(),
+  proposal: text("proposal", { mode: "json" }).$type<import("./city-events").Proposal>().notNull(),
+  approved: integer("approved").notNull().default(0),
+});
+
 export const townRecords = sqliteTable("town_records", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   gameDate: text("game_date").notNull(),
@@ -134,6 +142,7 @@ export const citizens = sqliteTable("citizens", {
   npcRole: text("npc_role"),         // character title/role (e.g. "Innkeeper")
   deceasedDate: text("deceased_date"), // in-game date of death
   concealed: integer("concealed").notNull().default(0), // 1 = hide all details except role/location
+  offDuty: integer("off_duty").notNull().default(0), // Keep the post, miss the next shift.
   away: integer("away").notNull().default(0),           // 1 = absent from city; not counted for work or housing
   draft: integer("draft").notNull().default(0),         // 1 = hidden from players until published
 });

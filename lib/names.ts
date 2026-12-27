@@ -352,7 +352,14 @@ export function hasWorkingHealth(status: string) {
   return status === "healthy" || status === "exhausted";
 }
 
-export function canWork(citizen: { status: string; age: number; role: string; race: string; away?: number; draft?: number }): boolean {
+type WorkerCandidate = { status: string; age: number; role: string; race: string; away?: number; draft?: number; offDuty?: number };
+
+export function canWork(citizen: WorkerCandidate): boolean {
+  return !citizen.offDuty && holdsWorkerSlot(citizen);
+}
+
+// A missed shift doesn't release the worker's place to another resident.
+export function holdsWorkerSlot(citizen: WorkerCandidate): boolean {
   return (
     citizen.role === "citizen" &&
     hasWorkingHealth(citizen.status) &&
@@ -378,4 +385,8 @@ export function citizenTypeLabel(citizen: { role: string; age: number; race: str
   if (citizen.age < 14)                      return "Child";
   if (citizen.age >= elderAge(citizen.race)) return "Elder";
   return "Citizen";
+}
+
+export function isNamedRace(race: string): race is Race {
+  return Object.hasOwn(NAMES, race);
 }

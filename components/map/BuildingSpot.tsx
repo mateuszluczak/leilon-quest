@@ -12,6 +12,7 @@ import { spriteFallbacks } from "@/lib/building-sprites";
 import { MarketWalker } from "./Walkers";
 import ConstructionDust from "./ConstructionDust";
 import ChimneySmoke from "./ChimneySmoke";
+import FarmCrops from "./FarmCrops";
 import MarketFountain from "./MarketFountain";
 import TavernOwner from "./TavernOwner";
 import FarmGoats from "./FarmGoats";
@@ -110,6 +111,8 @@ const MAP_W = 4096;
 const MAP_H = 2806;
 
 interface BuildingSpotProps {
+  assets?:ReadonlySet<string>;
+  galioLoft?: React.RefObject<HTMLDivElement | null>;
   scene:AudioScene;
   onHighlight?: (id: string | null) => void;
   ailon?: boolean;
@@ -120,10 +123,14 @@ interface BuildingSpotProps {
   isSelected: boolean;
   nightMode: boolean;
   snow: boolean;
+  cropStorm?: boolean;
+  crops?: "seedlings" | "grain";
   concealed?: boolean;
 }
 
 export default function BuildingSpot({
+  assets,
+  galioLoft,
   scene,
   onHighlight,
   ailon,
@@ -134,10 +141,12 @@ export default function BuildingSpot({
   isSelected,
   nightMode,
   snow,
+  crops,
+  cropStorm,
   concealed = false,
 }: BuildingSpotProps) {
   const tr = useTranslation();
-  const sprites = spriteFallbacks(building.id, building.level, !!building.upgradeEndDate);
+  const sprites = spriteFallbacks(building.id, building.level, !!building.upgradeEndDate).filter(url=>!assets || assets.has(url));
   const [fallback, setFallback] = useState({ primary: "", index: 0 });
   const index = fallback.primary === sprites[0] ? fallback.index : 0;
   const src = sprites[index];
@@ -204,6 +213,16 @@ export default function BuildingSpot({
           </div>
         )}
 
+        {galioLoft && !concealed && !building.upgradeEndDate && sprite?.startsWith("tower_of_talivar-") && (
+          <div aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 origin-top-left"
+            style={{transform:`scale(${Math.min(building.spriteSize/311,spriteH/657)}) translate(-155.5px,-328.5px)`}}>
+            <div ref={galioLoft} data-walker="galio" hidden
+              className={sprite.endsWith("ruined") ? "galio-loft" : "galio-loft galio-window"} />
+          </div>
+        )}
+        {crops && !snow && !concealed && sprite === "pinchwit_farm-level_1" && (
+          <FarmCrops storm={!!cropStorm} ripe={crops === "grain"} night={nightMode} />
+        )}
         {snow && sprite && (
           <img aria-hidden="true" alt="" draggable={false}
             src={`/sprites/snow/${sprite}.png`}

@@ -7,20 +7,7 @@ import type { AudioScene } from "@/lib/city-audio";
 import CivicModal from "./CivicModal";
 import "./settings.css";
 
-const LEGACY_MUTE = "leilon_music_muted";
-const quietBuild = process.env.NEXT_PUBLIC_DISABLE_MUSIC === "true";
-const keys = {
-  music: quietBuild ? "leilon_local_music_muted" : LEGACY_MUTE,
-  effects: "leilon_effects_muted",
-};
-type Channel = keyof typeof keys;
-function read(channel: Channel) {
-  const legacy = channel === "effects" ? localStorage.getItem(LEGACY_MUTE) : quietBuild ? "1" : "0";
-  const muted = (localStorage.getItem(keys[channel]) ?? legacy) === "1";
-  const level = Number(localStorage.getItem(`leilon_${channel}_volume`));
-  return { muted, volume: level > 0 && level <= 100 ? level : 100 };
-}
-function preferences() { return { music: read("music"), effects: read("effects") }; }
+import { preferences, keys, type Channel } from "@/lib/audio-start";
 
 interface MusicPlayerProps {
   settingsOpen: boolean;
@@ -46,22 +33,28 @@ export default function MusicPlayer({track, scene, night, settingsOpen, onClose,
   useEffect(() => {
     function start() {
       if (mixer.current) return mixer.current.resume();
-      const { music, effects } = preferences();
-      if ((music.muted || !track) && effects.muted) return;
-      if (typeof AudioContext !== "undefined") {
+      const { music, effects, voices } = preferences();
+      if ((music.muted || !track) && effects.muted && voices.muted) return;
+      if (typeof AudioContext === "undefined") return;
+      try {
         mixer.current = createMixer(scene);
-        mixer.current.configure(music.muted ? null : track, night, !effects.muted, music.volume / 100, effects.volume / 100);
+        mixer.current.configure(music.muted ? null : track, night, !effects.muted, music.volume / 100, effects.volume / 100, voices.muted ? 0 : voices.volume / 100);
+      } catch {
+        mixer.current?.close();
+        mixer.current = null;
       }
     }
-    const events = ["pointerdown", "keydown", "click", "input"];
+    // Wait for the first preferences read, not a gesture. A browser may
+    // suspend the context until touchend/click even after resume() resolves.
+    if (levels) {
+      const { music, effects, voices } = levels;
+      if (mixer.current) mixer.current.configure(music.muted ? null : track, night, !effects.muted, music.volume / 100, effects.volume / 100, voices.muted ? 0 : voices.volume / 100);
+      else start();
+    }
+    const events = ["pointerdown", "keydown", "touchend", "click", "input"];
     events.forEach(event => document.addEventListener(event, start));
     return () => events.forEach(event => document.removeEventListener(event, start));
-  }, [scene, track, night]);
-  useEffect(() => {
-    if (!levels) return;
-    const { music, effects } = levels;
-    mixer.current?.configure(music.muted ? null : track, night, !effects.muted, music.volume / 100, effects.volume / 100);
-  }, [levels, track, night]);
+  }, [levels, scene, track, night]);
 
   if (!settingsOpen || !levels) return null;
   const current = levels;
@@ -69,8 +62,10 @@ export default function MusicPlayer({track, scene, night, settingsOpen, onClose,
     const { muted, volume } = current[channel];
     const value = muted ? 0 : volume;
     function change(next: number) {
-      // Save both mute flags before changing the old shared music flag.
+      // Persist inherited levels before changing the previously shared controls.
       const updated = { ...current, [channel]: { muted: next === 0, volume: next || volume } };
+      localStorage.setItem(keys.voices, updated.voices.muted ? "1" : "0");
+      localStorage.setItem("leilon_voices_volume", String(updated.voices.volume));
       localStorage.setItem(keys.effects, updated.effects.muted ? "1" : "0");
       localStorage.setItem(keys.music, updated.music.muted ? "1" : "0");
       localStorage.setItem(`leilon_${channel}_volume`, String(updated[channel].volume));
@@ -100,6 +95,7 @@ export default function MusicPlayer({track, scene, night, settingsOpen, onClose,
           <legend>{tr("Sound")}</legend>
           {setting("music", "Music")}
           {setting("effects", "City sounds")}
+          {setting("voices", "Character voices")}
         </fieldset>
       </div>
     </CivicModal>

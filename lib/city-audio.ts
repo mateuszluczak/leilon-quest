@@ -1,3 +1,4 @@
+import { crowns } from "./tree-crowns";
 import type { Weather } from "./weather";
 import type { BuildingWithNpcs } from "./types";
 import { isBuildingClosed } from "./game-data";
@@ -9,18 +10,35 @@ export function musicUrl(track:string) {
 
 type Position = {x:number; y:number};
 type Camera = Position & {width:number; height:number; scale:number; fit:number};
-type Sound = "wind"|"crickets"|"rain"|"storm"|"day"|"night"|"bay"|"builders"|"temple"|"tavern"|"revelry"|"boats"|"homes"|"camp"|"goats"|"cart"|"fountain";
+type Sound = "conversation"|"wind"|"leaves"|"crickets"|"rain"|"storm"|"day"|"night"|"bay"|"builders"|"temple"|"tavern"|"revelry"|"boats"|"homes"|"camp"|"goats"|"cart"|"fountain";
 export type Source = Position & {sound:Sound; volume:number; rate?:number};
 // Shared between the map animation and the audio clock without React renders.
 export class AudioScene {
+  preloadedMusic?: {url:string;player:HTMLAudioElement};
+  // Keep compressed samples until the first user gesture unlocks Web Audio.
+  private files = new Map<string,Promise<ArrayBuffer>>();
+  audioFile(url:string) {
+    const cached=this.files.get(url);
+    if(cached) return cached;
+    const pending=fetch(url).then(response=>{
+      if(!response.ok) throw new Error(url);
+      return response.arrayBuffer();
+    });
+    this.files.set(url,pending);
+    pending.catch(()=>this.files.delete(url));
+    return pending;
+  }
   camera?: Camera;
   weather: Weather = "clear";
-  speak?: (key: string, lines: string[]) => void;
+  speak?: (speaker: string, key: string, lines: string[]) => void;
+  interfaceSound?: (action: "gazette" | "quests" | "economy" | "tech" | "citizens" | "city" | "settings" | "filter") => void;
   openBuilding?: (id: string) => void;
+  timeLapse?: (dawnSeconds: number | null) => void;
   thunder?: (x: number) => void;
   setWeather(weather: Weather) { this.weather = weather; }
   sources: Source[]=[];
   cart?: Source;
+  conversation?: Source;
   child?: Position;
   setChild(point?: Position) { this.child = point; }
   boats = new Map<number, Source>();
@@ -79,16 +97,25 @@ export function spatialMix(camera:Camera, source:Position & {volume:number}, rea
   return {gain,pan:Math.max(-.8,Math.min(.8,dx*1.65))};
 }
 
-// Use the closest visible water rather than stacking many wave loops.
-export function bayMix(camera:Camera,points:Position[]) {
+// One ambient loop per landscape feature, panned towards the visible patches.
+function landscapeMix(camera:Camera,points:Position[],volume:number,reach:number) {
   let gain=0, weight=0, balance=0;
   for(const point of points){
-    const sample=spatialMix(camera,{...point,volume:.58},1.42);
+    const sample=spatialMix(camera,{...point,volume},reach);
     gain=Math.max(gain,sample.gain);
     weight+=sample.gain;
     balance+=sample.pan*sample.gain;
   }
   return {gain,pan:weight ? balance/weight : 0};
+}
+
+export function bayMix(camera:Camera,points:Position[]) {
+  return landscapeMix(camera,points,.58,1.42);
+}
+
+const trees = crowns.map(([x,y]) => ({x:x*4096/900,y:y*2806/617}));
+export function canopyMix(camera:Camera) {
+  return landscapeMix(camera,trees,.24,1.6);
 }
 
 // Keep the last recording out of the first draw of the next cycle, too.

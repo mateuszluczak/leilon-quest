@@ -12,3 +12,14 @@ export function displayRecord({ type, description }: { type: string; description
   return description.replace(/[+-]?\d+(?:\.\d+)?(?:e[+-]?\d+)?(?= (?:gold|materials|food)\b)/gi,
     value => formatAmount(Number(value), true));
 }
+
+function resourceNumbers(locale: string) {
+  const fmt = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
+  const number = (n: number) => fmt.format(Math.abs(n) < .05 ? 0 : n);
+  const signed = (n: number) => (n >= .05 ? "+" : "") + number(n);
+  return { number, signed };
+}
+
+const pl = resourceNumbers("pl-PL");
+const en = resourceNumbers("en-US");
+export const resourceDisplay = (language: string) => language === "pl" ? pl : en;

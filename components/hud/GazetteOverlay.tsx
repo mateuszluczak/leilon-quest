@@ -3,7 +3,7 @@
 import { useTranslation } from "@/lib/i18n";
 import { displayRecord } from "@/lib/resource-display";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { TrendingUp, Coins, Heart, Clock, Users, Scroll, Archive, User, PenLine, ChevronUp, ChevronDown, BookOpen, Network, GraduationCap, type LucideIcon } from "lucide-react";
 import { useCityUpdate } from "@/lib/sseClient";
 import styles from "./CivicEntries.module.css";
@@ -18,8 +18,9 @@ const TYPE_META: Record<string, { icon: LucideIcon; label: string }> = {
   upgrade:      { icon: TrendingUp, label: "Upgrade" },
   resource:     { icon: Coins, label: "Resource" },
   morale:       { icon: Heart, label: "Morale" },
-  time_advance: { icon: Clock, label: "Time" },
+  time_advance: { icon: Clock, label: "Morning report" },
   population:   { icon: Users, label: "Population" },
+  event:        { icon: BookOpen, label: "Events" },
   quest:        { icon: Scroll, label: "Quest" },
   stash:        { icon: Archive, label: "Stash" },
   npc:          { icon: User, label: "NPC" },
@@ -96,6 +97,17 @@ export default function GazetteOverlay({ cityDate, onClose }: GazetteOverlayProp
     (active === ALL_FILTER || r.type === active) && (!query || localizedRecord(r).text.toLowerCase().includes(query))
   );
 
+  const list = useRef<HTMLDivElement>(null);
+  // Group records by game date, preserving sort order
+  const groups: { date: string; records: LinkedRecord[] }[] = [];
+  for (const r of visible) {
+    if (groups.length === 0 || groups[groups.length - 1].date !== r.gameDate) {
+      groups.push({ date: r.gameDate, records: [r] });
+    } else {
+      groups[groups.length - 1].records.push(r);
+    }
+  }
+
   return (
     <>
     <CivicModal navigation title={tr("The Leilon Gazette")} subtitle={tr("Chronicle of Events & Civic Records")} onClose={onClose}>
@@ -108,9 +120,10 @@ export default function GazetteOverlay({ cityDate, onClose }: GazetteOverlayProp
           search={search} onSearch={setSearch} placeholder={tr("Search records…")} />
 
         {!loading && visible.length > 0 && (
-          <div className={styles.columns}><span>{tr("Record")}</span><span>{tr("Category")}</span><span>{tr("Date")}</span></div>
+          <div className={`${styles.columns} ${styles.gazette}`}><span>{tr("Record")}</span><span>{tr("Category")}</span></div>
         )}
-        <div className={styles.records}>
+        <div className={styles.timeline}>
+        <div ref={list} className={`${styles.records} ${styles.chronicle}`}>
           {loading && (
             <p style={{ textAlign: "center", color: "#6b5035", fontStyle: "italic", fontSize: "14px", marginTop: "40px" }}>
               {tr("Consulting the archives…")}
@@ -124,15 +137,6 @@ export default function GazetteOverlay({ cityDate, onClose }: GazetteOverlayProp
           )}
 
           {!loading && visible.length > 0 && (() => {
-            // Group records by game date, preserving sort order
-            const groups: { date: string; records: LinkedRecord[] }[] = [];
-            for (const r of visible) {
-              if (groups.length === 0 || groups[groups.length - 1].date !== r.gameDate) {
-                groups.push({ date: r.gameDate, records: [r] });
-              } else {
-                groups[groups.length - 1].records.push(r);
-              }
-            }
             return (
               <div>
                 {groups.map((group) => {
@@ -141,7 +145,8 @@ export default function GazetteOverlay({ cityDate, onClose }: GazetteOverlayProp
                   const shown = isExpanded ? group.records : group.records.slice(0, COLLAPSE_THRESHOLD);
 
                   return (
-                    <div key={group.date}>
+                    <div key={group.date} data-day={group.date} className={styles.gazette}>
+                      <h3 className={styles.day}>{formatHarptosDate(group.date)}</h3>
                       {shown.map((r) => {
                         const { icon: Icon, label } = TYPE_META[r.type] ?? { icon: BookOpen, label: r.type };
                         return (
@@ -151,7 +156,6 @@ export default function GazetteOverlay({ cityDate, onClose }: GazetteOverlayProp
                               <p><QuestText {...localizedRecord(r)} onQuest={setQuestId} /></p>
                             </div>
                             <span className={styles.category}>{tr(label)}</span>
-                            <span className={styles.date}>{formatHarptosDate(group.date)}</span>
                           </article>
                         );
                       })}
@@ -169,8 +173,59 @@ export default function GazetteOverlay({ cityDate, onClose }: GazetteOverlayProp
           })()}
         </div>
 
+        {!loading && groups.length>1 && <DateRail list={list} dates={groups.map(g=>g.date)} />}
+        </div>
     </CivicModal>
     {quest && <QuestDetails quest={quest} cityDate={cityDate} onClose={() => setQuestId(null)} />}
     </>
   );
+}
+
+function DateRail({list,dates}:{list:RefObject<HTMLDivElement|null>; dates:string[]}) {
+  const tr = useTranslation();
+  const [current,setCurrent] = useState(0);
+  const [hint,setHint] = useState<number>();
+  const offsets = useRef<number[]>([]);
+  const key = dates.join(",");
+  useEffect(()=>{
+    const scroll = list.current;
+    if (!scroll) return;
+    const groups = Array.from(scroll.querySelectorAll<HTMLElement>("[data-day]"));
+    const sync = ()=>{
+      let index=0;
+      while (index+1<offsets.current.length && offsets.current[index+1]<=scroll.scrollTop+2) index++;
+      if (scroll.scrollTop>0 && scroll.scrollTop+scroll.clientHeight>=scroll.scrollHeight-1) index=groups.length-1;
+      setCurrent(index);
+    };
+    const measure = ()=>{
+      scroll.style.setProperty("--day-height",scroll.clientHeight+"px");
+      offsets.current = groups.map(el=>el.offsetTop);
+      sync();
+    };
+    const resize = new ResizeObserver(measure);
+    resize.observe(scroll);
+    groups.forEach(group=>resize.observe(group));
+    scroll.addEventListener("scroll",sync,{passive:true});
+    measure();
+    return ()=>{resize.disconnect();scroll.removeEventListener("scroll",sync);};
+  },[key,list]);
+  const jump = (index:number)=>{
+    const top=offsets.current[index];
+    if (top!==undefined) list.current?.scrollTo({top});
+  };
+  const drag = (e:React.PointerEvent<HTMLElement>)=>{
+    const rect=e.currentTarget.getBoundingClientRect();
+    const index=Math.max(0,Math.min(dates.length-1,Math.floor((e.clientY-rect.top)/rect.height*dates.length)));
+    setHint(index);
+    if(e.currentTarget.hasPointerCapture(e.pointerId)) jump(index);
+  };
+  return <nav className={styles.rail} aria-label={tr.language==="pl"?"Przejdź do daty":"Jump to date"}
+    onPointerDown={e=>{if(e.button===0){e.currentTarget.setPointerCapture(e.pointerId);drag(e);}}}
+    onPointerMove={drag} onPointerLeave={()=>setHint(undefined)} onLostPointerCapture={()=>setHint(undefined)}>
+    {dates.map((date,i)=><button type="button" key={date} aria-label={formatHarptosDate(date)}
+      aria-current={current===i?"date":undefined} data-highlight={hint===i}
+      onFocus={()=>setHint(i)} onBlur={()=>setHint(undefined)}
+      onClick={()=>jump(i)} />)}
+    {hint!==undefined && dates[hint] && <span style={{top:(hint+.5)/dates.length*100+"%"}}>{formatHarptosDate(dates[hint])}</span>}
+  </nav>;
 }

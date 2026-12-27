@@ -52,9 +52,9 @@ export default memo(function TavernOwner({width, height}: {width:number; height:
     background:"url(/sprites/walking/ailon.png) no-repeat var(--bucket, 0px) -41px / 208px 117px",
     transformOrigin:"50% 38px",
   };
-  return <div ref={ref} aria-hidden="true" className="absolute pointer-events-none transition-opacity duration-300 motion-reduce:hidden"
+  return <div ref={ref} data-pedestrian aria-hidden="true" className="absolute pointer-events-none transition-opacity duration-300 motion-reduce:hidden"
     style={{opacity:0, left:width/2+90*scale-13, top:height/2+81*scale-38,
-      width:26,height:41,transformOrigin:"50% 38px",transform:`scale(${scale})`}}>
+      width:26,height:41,transformOrigin:"50% 38px",transform:`scale(${scale}) scale(var(--stature, 1))`}}>
     <div className="absolute inset-0" style={{...pose,transform:"matrix(1,0,-.22,-.4,0,0)",filter:"brightness(0) blur(1.2px)",opacity:.25}} />
     <div data-walker="ailon" className="sprite-outline absolute inset-0" style={pose} />
   </div>;

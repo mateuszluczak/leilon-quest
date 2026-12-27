@@ -1,5 +1,6 @@
 "use client";
 
+import { useCityUpdate } from "@/lib/sseClient";
 import { useTranslation } from "@/lib/i18n";
 import { displayRecord } from "@/lib/resource-display";
 
@@ -26,8 +27,9 @@ const TYPE_LABEL: Record<string, string> = {
   upgrade:      "Upgrade",
   resource:     "Resource",
   morale:       "Morale",
-  time_advance: "Time",
+  time_advance: "Morning report",
   population:   "Population",
+  event:        "Events",
   quest:        "Quest",
   stash:        "Stash",
   npc:          "NPC",
@@ -55,6 +57,10 @@ interface TownRecordsProps {
 export default function TownRecords({ cityDate }: TownRecordsProps) {
   const tr = useTranslation();
   const [records, setRecords] = useState<TownRecord[]>([]);
+  const [query,setQuery] = useState("");
+  const [day,setDay] = useState("");
+  const [error,setError] = useState(false);
+  const pl = tr.language==="pl";
   const [filter, setFilter] = useState<string>("all");
   const [loading, setLoading] = useState(true);
 
@@ -81,6 +87,7 @@ export default function TownRecords({ cityDate }: TownRecordsProps) {
     setLoading(false);
   }, []);
 
+  useCityUpdate(fetchRecords);
   useEffect(() => {
     const controller = new AbortController();
     fetch("/api/admin/records", { signal: controller.signal })
@@ -111,30 +118,34 @@ export default function TownRecords({ cityDate }: TownRecordsProps) {
       await fetchRecords();
     }
     setCreating(false);
+    setError(!res.ok);
   }
 
   function startEdit(r: TownRecord) {
     setEditId(r.id);
     setEditDate(r.gameDate);
     setEditType(r.type);
-    setEditDesc(r.description);
+    setEditDesc(pl ? r.descriptionPl || r.description : r.description);
   }
 
   async function saveEdit(id: number) {
     setSaving(true);
-    await fetch(`/api/admin/records/${id}`, {
+    const response = await fetch(`/api/admin/records/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ gameDate: editDate, description: editDesc, type: editType }),
+      body: JSON.stringify({ gameDate: editDate, ...(pl ? {descriptionPl:editDesc} : {description:editDesc}), type: editType }),
     });
-    setEditId(null);
     setSaving(false);
+    setError(!response.ok);
+    if (!response.ok) return;
+    setEditId(null);
     await fetchRecords();
   }
 
   async function deleteRecord(id: number) {
     if (!confirm(tr("Delete this record?"))) return;
-    await fetch(`/api/admin/records/${id}`, { method: "DELETE" });
+    const response = await fetch(`/api/admin/records/${id}`, { method: "DELETE" });
+    setError(!response.ok);
     await fetchRecords();
   }
 
@@ -150,7 +161,10 @@ export default function TownRecords({ cityDate }: TownRecordsProps) {
   }
 
   const types = ["all", ...Array.from(new Set(records.map((r) => r.type)))];
-  const visible = filter === "all" ? records : records.filter((r) => r.type === filter);
+  const needle = query.trim().toLocaleLowerCase();
+  const visible = records.filter(r=>(filter==="all" || r.type===filter) && (!day || day===r.gameDate) &&
+    (!needle || [r.description,r.descriptionPl,formatHarptosDate(r.gameDate),tr.record(r.type,displayRecord(r),r.descriptionPl)]
+      .some(value=>value?.toLocaleLowerCase().includes(needle))));
 
   // Group records by game date, preserving existing order
   const groups: { date: string; records: TownRecord[] }[] = [];
@@ -171,35 +185,19 @@ export default function TownRecords({ cityDate }: TownRecordsProps) {
   return (
     <div className="space-y-4">
       {/* Top bar: filter + create */}
-      <div className="flex flex-wrap items-center gap-2">
-        {types.map((t) => (
-          <button
-            key={t}
-            onClick={() => setFilter(t)}
-            className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
-              filter === t
-                ? "bg-amber-700 text-amber-100"
-                : "border border-stone-700 text-stone-400 hover:border-stone-500 hover:text-stone-200"
-            }`}
-          >
-            {t === "all" ? tr("All") : tr(TYPE_LABEL[t] ?? t)}
-          </button>
-        ))}
-        <div className="ml-auto flex gap-2">
-          <button
-            onClick={() => setCreateOpen((o) => !o)}
-            className="rounded-full border border-amber-700/50 px-3 py-1 text-xs font-semibold text-amber-400 hover:bg-amber-900/30 transition"
-          >
-            {createOpen ? tr("− Cancel") : tr("+ Add Note")}
-          </button>
-          <button
-            onClick={fetchRecords}
-            className="rounded-full border border-stone-700 px-3 py-1 text-xs text-stone-400 hover:border-stone-500 hover:text-stone-200 transition"
-          >
-            {tr("Refresh")}
-          </button>
-        </div>
+      <div data-toolbar>
+        <button onClick={()=>setCreateOpen(!createOpen)}>{createOpen ? tr("Cancel") : tr("+ Add Note")}</button>
+        <input type="search" placeholder={tr("Search records…")} value={query} onChange={e=>setQuery(e.target.value)}/>
+        <select aria-label={tr("Category")} value={filter} onChange={e=>setFilter(e.target.value)}>
+          {types.map(t=><option key={t} value={t}>{t==="all" ? (pl?"Wszystkie kategorie":"All categories") : tr(TYPE_LABEL[t]??t)}</option>)}
+        </select>
+        <select aria-label={tr("Date")} value={day} onChange={e=>setDay(e.target.value)}>
+          <option value="">{pl?"Wszystkie daty":"All dates"}</option>
+          {Array.from(new Set(records.map(r=>r.gameDate))).map(d=><option key={d} value={d}>{formatHarptosDate(d)}</option>)}
+        </select>
+        <span>{visible.length} / {records.length}</span>
       </div>
+      {error && <p role="alert" className="text-red-300">{pl?"Nie udało się zapisać zmiany.":"Could not save changes."}</p>}
 
       {/* Create form */}
       {createOpen && (
@@ -246,9 +244,9 @@ export default function TownRecords({ cityDate }: TownRecordsProps) {
       ) : visible.length === 0 ? (
         <p className="text-sm text-stone-500 italic">{tr("No records yet.")}</p>
       ) : (
-        <div className="space-y-4 max-h-[60vh] overflow-y-auto pr-1">
+        <div className="space-y-4">
           {groups.map(({ date, records: dayRecords }) => {
-            const isExpanded = expandedDates.has(date);
+            const isExpanded = !!needle || !!day || expandedDates.has(date);
             const hidden = dayRecords.length - COLLAPSE_THRESHOLD;
             const shownRecords = isExpanded
               ? dayRecords
@@ -269,7 +267,7 @@ export default function TownRecords({ cityDate }: TownRecordsProps) {
                   {shownRecords.map((record) => (
                     <div
                       key={record.id}
-                      className="flex gap-3 rounded-lg border border-stone-800/60 bg-stone-900/40 p-3"
+                      className="flex flex-wrap items-start gap-3 rounded-lg border border-stone-800/60 bg-stone-900/40 p-3"
                     >
                       {/* Type badge */}
                       <span
@@ -280,7 +278,7 @@ export default function TownRecords({ cityDate }: TownRecordsProps) {
 
                       {/* Content */}
                       {editId === record.id ? (
-                        <div className="flex-1 space-y-2">
+                        <div className="min-w-0 basis-full space-y-2">
                           <div className="flex flex-wrap gap-3">
                             <div className="flex flex-col gap-1">
                               <label className="text-[10px] font-semibold uppercase tracking-widest text-stone-500">{tr("Category")}</label>
@@ -322,7 +320,7 @@ export default function TownRecords({ cityDate }: TownRecordsProps) {
                           </div>
                         </div>
                       ) : (
-                        <div className="min-w-0 flex-1">
+                        <div className="min-w-0 flex-1 break-words">
                           <p className="text-sm leading-snug text-stone-300">{tr.record(record.type, displayRecord(record), record.descriptionPl)}</p>
                           <div className="mt-1 flex gap-3 text-xs text-stone-600">
                             <span>{new Date(record.realTs).toLocaleString()}</span>
@@ -334,14 +332,14 @@ export default function TownRecords({ cityDate }: TownRecordsProps) {
                       {editId !== record.id && (
                         <div className="flex shrink-0 flex-col gap-1">
                           <button
-                            onClick={() => startEdit(record)}
+                            aria-label={tr("Edit")} onClick={() => startEdit(record)}
                             className="rounded p-1 text-stone-600 hover:text-amber-400 transition text-xs"
                             title={tr("Edit")}
                           >
                             ✎
                           </button>
                           <button
-                            onClick={() => deleteRecord(record.id)}
+                            aria-label={tr("Delete")} onClick={() => deleteRecord(record.id)}
                             className="rounded p-1 text-stone-600 hover:text-red-400 transition text-xs"
                             title={tr("Delete")}
                           >
@@ -353,7 +351,7 @@ export default function TownRecords({ cityDate }: TownRecordsProps) {
                   ))}
 
                   {/* Collapse toggle */}
-                  {hidden > 0 && (
+                  {hidden > 0 && !needle && !day && (
                     <button
                       onClick={() => toggleDate(date)}
                       className="w-full rounded-lg border border-stone-800/60 bg-stone-900/20 py-1.5 text-xs text-stone-500 hover:text-stone-300 hover:border-stone-700 transition"

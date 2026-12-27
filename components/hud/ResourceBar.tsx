@@ -1,5 +1,7 @@
 "use client";
 
+import { resourceDisplay } from "@/lib/resource-display";
+
 import { useTranslation } from "@/lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { debtPenalty } from "@/lib/resources";
@@ -166,7 +168,7 @@ function FoodTooltip({ rates, population }: { rates: DailyRates; population: num
   return (
     <TooltipPanel
       title={tr("Food")}
-      desc="Portions depend on race, age and traits. Absent residents eat no town food."
+      desc="Portions depend on race, age and traits."
     >
       {rates.foodFromBuildings !== 0 && (
         <TooltipRow
@@ -439,7 +441,7 @@ function Stat({
         <span style={{ color, opacity: 0.9 }}>{icon}</span>
         <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: "1px" }}>
           <span className={styles.value}>
-            {value.toLocaleString(tr("en-US"))}
+            {resourceDisplay(tr.language).number(value)}
           </span>
           {deltaText !== null && (
             <span className={styles.detail} style={{ color: deltaColor! }}>

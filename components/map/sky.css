@@ -1,0 +1,137 @@
+/* Keep each shadow local, with a solid core and a narrow penumbra. */
+.cloud-shadows i {
+  position: absolute;
+  width: 920px;
+  height: 525px;
+  /* Transparent edges even when the compositor rounds a rotated layer. */
+  background-image:
+    radial-gradient(ellipse 23% 29% at 24% 54%, #180f08 47%, transparent),
+    radial-gradient(ellipse 27% 38% at 45% 42%, #180f08 59%, transparent),
+    radial-gradient(ellipse 21% 28% at 67% 49%, #180f08 56%, transparent),
+    radial-gradient(ellipse 15% 19% at 82% 59%, #180f08 48%, transparent),
+    radial-gradient(ellipse 29% 27% at 52% 66%, #180f08 55%, transparent);
+  background-repeat: no-repeat;
+  opacity: .31;
+  animation: cloud-passage 77s linear infinite -27s;
+}
+.cloud-shadows i:nth-child(2) { top: 21%; scale: 1.28 .86; rotate: -13deg; animation-duration: 86s; animation-delay: -42s; }
+.cloud-shadows i:nth-child(3) { top: 43%; scale: .84 1.12; rotate: 9deg; animation-duration: 70s; animation-delay: -46s; }
+.cloud-shadows i:nth-child(4) { top: 67%; scale: 1.34 1.06; rotate: -9deg; animation-delay: -30s; }
+@keyframes cloud-passage {
+  from { transform: translate(-1900px,-330px); }
+  to { transform: translate(5400px,370px); }
+}
+
+/* Fly over the harbour, then rest offscreen between passes. */
+.bay-gull {
+  position: absolute;
+  animation: harbour-flight 31s linear -6s infinite;
+}
+.bay-gull.returning { animation: harbour-flight 43s linear -26s infinite reverse; margin-top: 290px; }
+.bay-gull i {
+  display: block;
+  width: 62.5px;
+  height: 76px;
+  background: url(/sprites/buildings-workers/seagull.png) no-repeat 0 -113px;
+  transform: scale(.64);
+  transform-origin: center 70%;
+  animation: gull-wings 2.8s steps(1) infinite;
+}
+.returning i { transform: scale(-.55,.55); animation-duration: 3.2s; }
+@keyframes harbour-flight {
+  0% { transform: translate(-90px,1640px); opacity: 0; }
+  4% { opacity: 1; }
+  14% { transform: translate(565px,1450px); }
+  26% { transform: translate(1120px,1520px); }
+  36% { transform: translate(1580px,1710px); opacity: 1; }
+  39%,100% { transform: translate(1710px,1690px); opacity: 0; }
+}
+@keyframes gull-wings {
+  0%, 24% { background-position-x: 0; }
+  3%, 27% { background-position-x: -62.5px; }
+  6%, 30% { background-position-x: -125px; }
+  9%, 33% { background-position-x: -187.5px; }
+  12%, 36% { background-position-x: -250px; }
+  15%, 39% { background-position-x: -312.5px; }
+  18%, 42% { background-position-x: -375px; }
+  21%, 45% { background-position-x: -437.5px; }
+  48% { background-position-x: -62.5px; }
+}
+
+/* Quay from Valdi’s route. The first four cells walk, the last four sit. */
+.quay-cat {
+  left: 0;
+  top: 0;
+  animation: quay-stroll 36s linear -3s infinite, cat-rest 36s steps(1) -3s infinite;
+}
+.quay-cat i {
+  position: absolute;
+  left: -31.25px;
+  top: -45px;
+  width: 62.5px;
+  height: 48px;
+  background: url(/sprites/buildings-workers/cat.png) 0 -131px no-repeat;
+  transform-origin: 50% 45px;
+  animation: cat-step .62s steps(4) infinite;
+  scale: .54;
+  filter: drop-shadow(0 1px 1px #211507);
+}
+.quay-cat i:first-child {
+  transform: matrix(1,0,-.22,-.4,0,0);
+  filter: brightness(0) blur(1px);
+  opacity: .43;
+}
+@keyframes cat-step {
+  from { background-position-x: var(--rest, 0px); }
+  to { background-position-x: var(--rest, -250px); }
+}
+@keyframes cat-rest {
+  0%, 49%, 50%, 99% { --rest: initial; }
+  27%, 48.5%, 77%, 98.5% { --rest: -250px; }
+  27.5%, 48%, 77.5%, 98% { --rest: -312.5px; }
+  28%, 47.5%, 78%, 97.5% { --rest: -375px; }
+  28.5%, 78.5% { --rest: -437.5px; }
+}
+@keyframes quay-stroll {
+  0%, 100% { transform: translate(1636px,1581px); z-index:1581; }
+  12% { transform: translate(1764px,1660px); z-index:1660; }
+  19% { transform: translate(1840px,1726px); z-index:1726; }
+  27%,49.99% { transform: translate(1944px,1794px); z-index:1794; }
+  50% { transform: translate(1944px,1794px) scaleX(-1); z-index:1794; }
+  58% { transform: translate(1840px,1726px) scaleX(-1); z-index:1726; }
+  65% { transform: translate(1764px,1660px) scaleX(-1); z-index:1660; }
+  77%,99.99% { transform: translate(1636px,1581px) scaleX(-1); z-index:1581; }
+}
+
+.boot-print, .cart-dust { position:absolute; border-radius:50%; }
+.boot-print {
+  width:7px; height:3px; margin:-2px -3px;
+  background:#473e37a6;
+  box-shadow:inset 1px 1px 1px #26232380,0 1px 1px #fff9;
+  animation: snow-fill 9s linear forwards;
+}
+@keyframes snow-fill { 0%,25% { opacity:.78 } 100% { opacity:0 } }
+.cart-dust {
+  width:32px; height:21px; margin:-11px -16px;
+  background:radial-gradient(ellipse,#f4d8a6 0%,#d1af7b88 42%,transparent 72%);
+  animation: road-dust .85s ease-out forwards;
+}
+@keyframes road-dust {
+  from { opacity:0; scale:.45 }
+  18% { opacity:.66 }
+  to { opacity:0; scale:1.9; translate:5px -13px }
+}
+
+[data-pedestrian] {
+  --builder-loaded: url(/sprites/buildings-workers/builder.png);
+  --builder-empty: url(/sprites/buildings-workers/builder-empty.png);
+  --woodcutter: url(/sprites/buildings-workers/lumberyard.png);
+}
+[data-pedestrian][data-female-worker] {
+  --builder-loaded: url(/sprites/buildings-workers/builder-female.png);
+  --builder-empty: url(/sprites/buildings-workers/builder-female-empty.png);
+  --woodcutter: url(/sprites/buildings-workers/lumberyard-female.png);
+}
+
+[data-pedestrian][data-halfling] { --stature: .75; }
+.torver-smith[data-halfling] { transform-origin:50% 66%; scale:.75; }

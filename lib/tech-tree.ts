@@ -36,7 +36,7 @@ const unlocks: Record<string, Partial<Record<Level, Unlock>>> = {
   },
   market: {
     level_1: {
-      name: "Exchange",
+      name: "Trade",
       description: "Buy and sell food and building materials at the local market.",
     },
   },

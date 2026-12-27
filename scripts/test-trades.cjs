@@ -9,12 +9,13 @@ const ts = require('typescript');
 const originalLoad = Module._load;
 let database, dm = true, events = 0;
 Module._load = function (id, parent, main) {
+  if (id === './TechTreeOverlay.module.css') return {questLink:'questLink'};
   if (id === './CivicEntries.module.css' || id === './CivicFilters.module.css') return {};
   if (id === './PopulationLedger.module.css') return { distribution: 'distribution', histogram: 'histogram' };
   if (id === '@/lib/auth') return { isDmAuthenticated: async () => dm, isPlayerAuthenticated: async () => true };
   if (id === '@/lib/db' || (id === './db' && parent.filename === path.join(root,'lib/lock.ts'))) return { db: database };
   if (id === '@/lib/sseClient') return { usePortraitUrl: () => null, useCityUpdate: () => {} };
-  if (id === '@/lib/sse') return { emitCityUpdate: () => events++ };
+  if (id === '@/lib/sse') return { ...require('../lib/sse'), emitCityUpdate: notice => {events++; require("../lib/sse").emitCityUpdate(notice);} };
   if (id.startsWith('@/')) id = path.join(root, id.slice(2));
   return originalLoad.call(this, id, parent, main);
 };
@@ -50,6 +51,45 @@ const settingsRoute = require('../app/api/admin/settings/route.ts');
 const { NextRequest } = require('next/server');
 let checks = 0;
 function test(name, fn) { fn(); checks++; }
+test("Morning calendar marks festivals and season boundaries only when due",()=>{
+  const {morningCalendar}=require("../lib/festivals");
+  const {harptosToDateStr:date,getPeriodsForYear}=require("../lib/harptos");
+  for(const year of [1491,1492]){
+    for(const period of getPeriodsForYear(year)){
+      const {festival,newSeason}=morningCalendar(date(period.name,1,year));
+      assert.equal(festival?.name,period.kind==="festival" ? period.name : undefined);
+      if(festival) assert(festival.pl && festival.en);
+      assert.equal(!!newSeason,["Ches","Kythorn","Eleint","Nightal"].includes(period.name));
+    }
+  }
+  assert.equal(morningCalendar(date("Eleint",2,1491)).newSeason,null);
+  assert.equal(morningCalendar(date("Eleint",2,1491),date("Eleasis",27,1491)).newSeason.pl,"Jesień");
+});
+
+test("Weather follows the target Harptos season including festivals",()=>{
+  const {weatherForAdvance,forecast}=require("../lib/weather");
+  const {harptosToDateStr:date}=require("../lib/harptos");
+  assert.equal(forecast(date("Eleasis",30,1491)).days,1);
+  assert.equal(forecast(date("Nightal",30,1491)).change,date("Ches",1,1492));
+  for(const name of ["Nightal","Hammer","Midwinter","Alturiak"]) {
+    assert.equal(weatherForAdvance(date(name,1,1492),99),"snow");
+  }
+  for(const [name,threshold] of [["Greengrass",35],["Midsummer",15],["Shieldmeet",15],["Eleasis",15],["Highharvestide",45],["The Feast of the Moon",45]]) {
+    assert.equal(weatherForAdvance(date(name,1,1492),threshold-1),"rain");
+    assert.equal(weatherForAdvance(date(name,1,1492),threshold),"clear");
+  }
+});
+test("Harptos holidays track today, leap years and the new year",()=>{
+  const {festivalsFrom,harptosToDateStr:date}=require("../lib/harptos");
+  const summer = festivalsFrom(date("Midsummer",1,1492));
+  assert.deepEqual(summer.slice(0,2).map(h=>[h.name,h.days]),[["Midsummer",0],["Shieldmeet",1]]);
+  assert.equal(festivalsFrom(date("Midsummer",1,1491))[1].name,"Highharvestide");
+  const winter=festivalsFrom(date("Nightal",30,1491));
+  assert.equal(winter[0].name,"Midwinter");
+  assert.equal(winter[0].days,31);
+  assert.equal(winter.length,6);
+});
+
 const { pickFirstName, pickLastName } = require('../lib/names.ts');
 for (const race of require('../lib/traits.ts').RACES) {
   test('Avoid existing surnames for ' + race, () => {
@@ -134,6 +174,209 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
       {fishing_days:27,guard_idle_days:3,farming_days:0,crafting_days:0,farming_idle_days:0,crafting_idle_days:0});
     legacy.close();
   });
+  sql.exec(fs.readFileSync(path.join(root,"drizzle/migrations/0046_city_events.sql"),"utf8").split("--> statement-breakpoint")[1]);
+  const eventRoute = require("../app/api/admin/events/route.ts");
+  const {eventDeck,drawEvent} = require("../lib/city-events.ts");
+  reset();
+  dm = false;
+  assert.equal((await eventRoute.GET()).status,401);
+  assert.equal((await eventRoute.POST(request("/api/admin/events",{}))).status,401);
+  dm = true;
+  database.update(city).set({nightMode:1,seasonOverride:"Eleint"}).run();
+  const streams = await Promise.all([1,2].map(async()=> (await require("../app/api/events/route").GET()).body.getReader()));
+  async function sharedNotice() {
+    const messages = await Promise.all(streams.map(async reader=>new TextDecoder().decode((await reader.read()).value)));
+    assert.equal(messages[0],messages[1]);
+    return JSON.parse(messages[0].split("data: ")[1]);
+  }
+  await expectStatus(await timeRoute.POST(request("/api/admin/time",{newDate:"1492-01-02"})),200);
+  const morning = await sharedNotice();
+  assert.equal(snapshot().city.nightMode,0);
+  assert.equal(snapshot().city.seasonOverride,null);
+  assert.equal(snapshot().city.weather,"snow");
+  assert.equal(morning.date,"1492-01-02");
+  assert.equal(morning.output.net.length,3);
+  assert.equal(morning.event,undefined);
+  assert.equal(morning.previousDate,"1492-01-01");
+  assert.equal(morning.weather,snapshot().city.weather);
+  assert.equal(morning.weather,"snow");
+  const eventState = async () => (await eventRoute.GET()).json();
+  const decision = (action,token) => eventRoute.POST(request("/api/admin/events",{date:"1492-01-02",action,token}));
+  if (!(await eventState()).current) await expectStatus(await decision("roll",null),200);
+  const pending = (await eventState()).current;
+  assert.equal(pending.approved,0);
+  assert.equal((await timeRoute.POST(request("/api/admin/time",{newDate:"1492-01-03"}))).status,409);
+  const prior = snapshot();
+  assert.equal((await decision("discard",pending.token)).status,200);
+  assert.deepEqual(snapshot(),prior);
+  assert.equal((await decision("approve",pending.token)).status,409);
+  const {eventPool}=require("../lib/event-details");
+  for (const pool of ["positive","negative"]) {
+    const res=await eventRoute.POST(request("/api/admin/events",{date:"1492-01-02",action:"roll",pool,token:null}));
+    assert.equal(res.status,200);
+    const {current}=await res.json();
+    assert.equal(eventPool(current.proposal.key),pool);
+    await expectStatus(await decision("discard",current.token),200);
+  }
+  await expectStatus(await decision("chance",null),200);
+  const optional=(await eventState()).current;
+  if(optional) await expectStatus(await decision("discard",optional.token),200);
+  const {rollAdvanceEvent,quietChance} = require("../lib/city-events");
+  assert.equal(quietChance(0,50),50);
+  assert.ok(quietChance(-50,50)<50 && quietChance(0,20)<50);
+  assert.ok(quietChance(50,50)>50 && quietChance(0,80)>50);
+  const quiet = (await eventState()).quiet;
+  rollAdvanceEvent(database,quiet-1);
+  assert.equal((await eventState()).current,undefined);
+  rollAdvanceEvent(database,quiet);
+  await expectStatus(await decision("discard",(await eventState()).current.token),200);
+  database.update(citizens).set({buildingId:"builders_guild"}).where(eq(citizens.id,2)).run();
+  database.update(city).set({professionsEnabled:1}).run();
+  database.update(buildings).set({upgradeEndDate:"1492-01-08"}).where(eq(buildings.id,"tavern")).run();
+  const deck = eventDeck(database);
+  test("family proposals recheck kinship and create reciprocal links only once",()=>{
+    const {decideEvent}=require("../lib/city-events.ts");
+    sql.exec("SAVEPOINT family_events");
+    try {
+      database.update(citizens).set({away:1}).run();
+      const [a,b]=database.insert(citizens).values([
+        {firstName:"Ada",lastName:"Vale",gender:"female",age:25},
+        {firstName:"Ren",lastName:"Lake",gender:"male",age:26},
+      ]).returning().all();
+      function propose(key) {
+        const {town,options}=eventDeck(database);
+        const proposal=drawEvent(options.filter(o=>o.key===key));
+        database.insert(schema.cityEvents).values({gameDate:town.currentDate,proposal,token:key}).run();
+        return ()=>decideEvent(database,"approve",key,town.currentDate) && require("../lib/city-events.ts").applyEvent(database,proposal);
+      }
+      const {familyPairs}=require("../lib/family-events");
+      for(const gender of ["male","female"]) {
+        assert.equal(familyPairs([{...a,gender},{...b,gender}],[],[]).weddings.length,1);
+      }
+      const marry=propose("wedding");
+      database.insert(citizenSiblings).values({firstId:a.id,secondId:b.id}).run();
+      assert.equal(marry(),false);
+      database.delete(citizenSiblings).where(eq(citizenSiblings.firstId,a.id)).run();
+      assert.equal(marry(),true);
+      assert.deepEqual(snapshot().citizens.slice(-2).map(c=>[c.spouseId,c.offDuty]),[[b.id,0],[a.id,0]]);
+      database.update(city).set({currentDate:"1492-01-03"}).run();
+      const before=snapshot().citizens.length;
+      const birth=propose("birth");
+      assert.equal(snapshot().citizens.length,before);
+      assert.equal(birth(),true);
+      assert.equal(birth(),false);
+      const after=snapshot();
+      const child=after.citizens.at(-1);
+      assert.equal(after.citizens.length,before+1);
+      assert.equal(after.city.population,after.citizens.filter(c=>!c.draft && c.status!=="dead").length);
+      assert.equal(child.age,0);
+      assert.deepEqual(database.select().from(citizenParents).where(eq(citizenParents.childId,child.id)).all().map(r=>r.parentId),[a.id,b.id]);
+      const record=database.select().from(townRecords).all().at(-1);
+      assert(record.descriptionPl.includes(child.firstName) && record.description.includes(child.firstName));
+    } finally { sql.exec("ROLLBACK TO family_events; RELEASE family_events"); }
+  });
+  const fight = drawEvent(deck.options.filter(o=>o.key==="brawl"));
+  database.insert(schema.cityEvents).values({gameDate:"1492-01-02",token:"fight",proposal:fight}).run();
+  assert.equal((await decision("approve","fight")).status,200);
+  assert.equal((await eventState()).current.approved,2);
+  const eventCount = ()=>database.select().from(townRecords).all().filter(r=>r.type==="event").length;
+  const beforeFight = eventCount();
+  const staged = await (await timeRoute.GET(request("/api/admin/time?newDate=1492-01-03"))).json();
+  assert.equal(staged.current.token,"fight");
+  await expectStatus(await timeRoute.POST(request("/api/admin/time",{newDate:"1492-01-03",revision:"stale"})),409);
+  assert.equal(eventCount(),beforeFight);
+  assert(!snapshot().citizens.some(c=>c.offDuty));
+  assert.equal((await decision("approve","fight")).status,409);
+  test("brawling builders miss one shift, retain their posts and resume on day two",()=>{
+    const state = snapshot();
+    for(const c of state.citizens) if(fight.people.some(p=>p.id===c.id)) c.offDuty=1;
+    const builders = state.citizens.filter(c=>c.offDuty);
+    assert.deepEqual(builders.map(c=>c.id),[2,3]);
+    assert.equal(withWorkforce(state.buildings,state.citizens,true).find(b=>b.id==="builders_guild").workers,0);
+    const next = simulateTime(state,"1492-01-03");
+    const back = next.citizens.find(c=>c.id===3);
+    assert.equal(back.offDuty,0);
+    assert.equal(back.buildingId,"builders_guild");
+    assert.equal(back.constructionDays,builders[1].constructionDays);
+    assert.equal(simulateTime(state,"1492-01-04").citizens.find(c=>c.id===3).constructionDays,back.constructionDays+1);
+  });
+  await expectStatus(await timeRoute.POST(request("/api/admin/time",{newDate:"1492-01-03",revision:staged.revision})),200);
+  assert.equal(eventCount(),beforeFight+1);
+  const news = await sharedNotice();
+  assert.ok(news.event.pl.includes(fight.title.pl) && news.event.en.includes(fight.title.en));
+  assert.equal(news.date,"1492-01-03");
+  assert.ok(news.output);
+  // Force a successful chance roll for both remaining days, with opposite DM decisions.
+  sql.exec("SAVEPOINT report_period");
+  const crypto=require("node:crypto");
+  const randomInt=crypto.randomInt;
+  try {
+    crypto.randomInt=max=>max===100?99:0;
+    const before=JSON.stringify(snapshot());
+    const body={newDate:"1492-01-06",firstDayProduction:50};
+    const post=async data=>timeRoute.POST(request("/api/admin/time",{...body,...data}));
+    const review=async data=>{
+      const response=await post({reviewDays:true,...data});
+      assert.equal(response.status,200);
+      return response.json();
+    };
+    const offer=await review({});
+    assert.equal(offer.date,"1492-01-04");
+    const next=await review({planId:offer.planId,decision:"approve"});
+    assert.equal(next.date,"1492-01-05");
+    const final=await review({planId:next.planId,decision:"discard"});
+    assert.equal(final.events.length,1);
+    assert.equal(JSON.stringify(snapshot()),before);
+    assert.equal(eventCount(),beforeFight+1);
+    assert.equal((await post({planId:final.planId,revision:"stale"})).status,409);
+    assert.equal(JSON.stringify(snapshot()),before);
+    const committed=await post({planId:final.planId,revision:final.revision});
+    assert.equal(committed.status,200);
+    const report=await sharedNotice();
+    assert.deepEqual(report.journal.map(d=>d.output.percent),[50,100,100]);
+    assert.deepEqual(report.journal.map(d=>!!d.event),[false,true,false]);
+    assert.equal(report.journal[1].event.pl,final.events[0].pl);
+    assert.equal(eventCount(),beforeFight+2);
+    for(const [i,key] of ["gold","materials","food"].entries()){
+      assert(Math.abs(report.output.net[i]-final[key])<.00001);
+      assert.equal(report.output.gross[i],report.journal.reduce((n,d)=>n+d.output.gross[i],0));
+    }
+    checks++;
+  } finally {
+    crypto.randomInt=randomInt;
+    sql.exec("ROLLBACK TO report_period; RELEASE report_period");
+  }
+  await Promise.all(streams.map(reader=>reader.cancel()));
+  assert.equal(snapshot().citizens.some(c=>c.offDuty),false);
+  assert.equal((await eventState()).current,undefined);
+  test("events respect safety, morale and supply, and only approved sales affect the ledger", () => {
+    const {decideEvent} = require("../lib/city-events.ts");
+    const {resourceChange} = require("../lib/resource-history.ts");
+    const date = "1492-01-03";
+    database.update(city).set({morale:80,lastPatrol:95}).run();
+    const secure = eventDeck(database);
+    assert(!secure.options.some(o=>o.key==="strike"));
+    database.update(city).set({morale:-80,lastPatrol:0}).run();
+    const unsafe = eventDeck(database);
+    assert(unsafe.options.some(o=>o.key==="strike"));
+    const theft = deck => deck.options.find(o=>o.key==="theft").weight;
+    assert(theft(secure)<theft(unsafe));
+    const sale = drawEvent(unsafe.options.filter(o=>o.key==="sale"));
+    database.insert(schema.cityEvents).values({gameDate:date,token:"sale",proposal:sale}).run();
+    database.update(city).set({food:0}).run();
+    assert.equal(decideEvent(database,"approve","sale",date),false);
+    database.update(city).set({food:100}).run();
+    const before = snapshot().city;
+    assert.equal(decideEvent(database,"approve","sale",date),true);
+    assert.equal(snapshot().city.food,100);
+    assert(require("../lib/city-events.ts").applyEvent(database,sale));
+    assert.equal(snapshot().city.food,90);
+    assert.equal(snapshot().city.gold,before.gold+5);
+    const record = database.select().from(townRecords).all().at(-1);
+    assert.deepEqual(resourceChange(record).delta,{food:-10,materials:0,gold:5});
+    assert(record.descriptionPl.includes("żywności"));
+  });
+  sql.exec("DELETE FROM city_events");
   const {pl, en} = require('../lib/translate.ts').translate;
   test('Polish labels distinguish groups, individuals, counts and proper names', () => {
     assert.equal(pl('Healthy'), 'Zdrowi');
@@ -225,10 +468,22 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
   dm = true;
   await expectStatus(await settingsRoute.PATCH(request('/api/admin/settings', { weather: 'fog' })), 400);
   const beforeWeather = snapshot().city;
+  await expectStatus(await settingsRoute.PATCH(request('/api/admin/settings', {seasonOverride:'invalid'})),400);
+  for (const seasonOverride of ['Ches','Kythorn','Eleint','Nightal',null]) {
+    await expectStatus(await settingsRoute.PATCH(request('/api/admin/settings', {seasonOverride})),200);
+    assert.equal(snapshot().city.seasonOverride,seasonOverride);
+  }
   for (const weather of ['rain', 'snow', 'storm', 'clear']) {
     await expectStatus(await settingsRoute.PATCH(request('/api/admin/settings', { weather })), 200);
     assert.equal((await (await settingsRoute.GET()).json()).weather, weather);
     assert.deepEqual(snapshot().city, { ...beforeWeather, weather });
+  }
+
+  for(const mode of ["hidden","concealed","visible"]){
+    await expectStatus(await settingsRoute.PATCH(request('/api/admin/settings',{visibility:{id:"tavern",mode}})),200);
+    const settings=await (await settingsRoute.GET()).json();
+    assert.equal(settings.hiddenBuildings.includes("tavern"),mode==="hidden");
+    assert.equal(settings.concealedBuildings.includes("tavern"),mode==="concealed");
   }
 
   // The game view respects the city lock even with an active DM session.
@@ -736,15 +991,35 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
   }
   await expectStatus(await timeRoute.GET(new NextRequest('http://localhost/api/admin/time?newDate=1492-01-03&firstDayProduction=abc')),400);
   const partialPreview=await (await timeRoute.GET(new NextRequest('http://localhost/api/admin/time?newDate=1492-01-03&firstDayProduction=25'))).json();
-  const partialSaved=await (await timeRoute.POST(request('/api/admin/time',partialBody))).json();
+  const checked = {...partialBody, revision:partialPreview.revision};
+  assert.ok(checked.revision);
+  database.update(city).set({gold:999}).run();
+  await expectStatus(await timeRoute.POST(request('/api/admin/time',checked)),409);
+  assert.equal(snapshot().city.gold,999);
+  database.update(city).set({gold:1000}).run();
+  const partialSaved=await (await timeRoute.POST(request('/api/admin/time',checked))).json();
   test('partial preview, saved balances and Gazette history agree',()=>{
-    const record=database.select().from(townRecords).where(eq(townRecords.type,'time_advance')).get();
-    assert.match(record.description,/25%/);
-    const change=resourceChange(record);
+    const reports=database.select().from(townRecords).where(eq(townRecords.type,'time_advance')).all();
+    assert.equal(reports.length,partialPreview.days);
+    assert.match(reports[0].description,/25%/);
     for(const key of ['gold','materials','food']) {
       assert.equal(partialSaved[key],partialPreview[key]);
-      assert.equal(change.delta[key],partialSaved[key]);
+      assert.ok(Math.abs(reports.reduce((n,r)=>n+resourceChange(r).delta[key],0)-partialSaved[key])<.00001);
       assert.equal(snapshot().city[key],1000+partialSaved[key]);
+    }
+  });
+
+  const multi=await (await timeRoute.POST(request('/api/admin/time',{newDate:"1492-01-06",firstDayProduction:50}))).json();
+  test("daily Gazette reports preserve exact totals and localize legacy entries",()=>{
+    const days=database.select().from(townRecords).where(eq(townRecords.type,"time_advance")).all().slice(-3);
+    assert.deepEqual(days.map(r=>r.gameDate),["1492-01-04","1492-01-05","1492-01-06"]);
+    assert.match(days[0].description,/50%/);
+    assert.doesNotMatch(days[1].description,/50%/);
+    for(const key of ["gold","food","materials"]) assert.ok(Math.abs(days.reduce((n,r)=>n+resourceChange(r).delta[key],0)-multi[key])<.00001);
+    const {translate}=require("../lib/translate");
+    for(const desc of [days[0].description,"Time advanced 1 days to 2 Hammer, 1492 DR. Net: -1 gold, +2 materials, +0 food."]){
+      assert.match(translate.pl.record("time_advance",desc),/^Raport poranny/);
+      assert.match(translate.en.record("time_advance",desc),/^Morning report/);
     }
   });
 
@@ -899,7 +1174,12 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
     const { techTree } = require("../lib/tech-tree.ts");
     const state = snapshot();
     const tavern = state.buildings.find(b => b.id === "tavern");
-    tavern.upgradeQuest = {status:"active", title:"Find ale"};
+    tavern.upgradeQuest = {id:123,status:"active", title:"Find ale"};
+    const guild = () => renderToStaticMarkup(React.createElement(require("../components/hud/TechTreeOverlay.tsx").default,{snapshot:{...state,mapSettings:{hiddenBuildings:[],concealedBuildings:[]}}}));
+    assert.match(guild(), /class="questLink"[^>]*aria-haspopup="dialog".*lucide-swords.*Find ale/s);
+    tavern.upgradeQuest.draft=true;
+    assert(!guild().includes("Find ale"));
+    tavern.upgradeQuest.draft=false;
     state.buildings.push({id:"barge_yard",name:"Secret port",level:"level_3"});
     const branches = techTree({...state, mapSettings:{hiddenBuildings:["barge_yard"],concealedBuildings:["fishery"]}});
     const branch = id => branches.find(b=>b.id===id);
@@ -925,7 +1205,7 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
     assert.deepEqual(tower.map(s=>s.feature),["Decrees · 1 slot",undefined,undefined]);
     assert.deepEqual(tower.slice(1).map(s=>s.effects[0]),["+1 decree slot · 2 total","+1 decree slot · 3 total"]);
     assert.deepEqual(branch("smithy").steps.map(s=>s.feature),[undefined,undefined,"Enchantments"]);
-    assert.deepEqual(branch("market").steps.map(s=>s.feature),["Exchange",undefined,undefined]);
+    assert.deepEqual(branch("market").steps.map(s=>s.feature),["Trade",undefined,undefined]);
     assert.deepEqual(branch("market").steps.map(s=>s.effects.find(e=>e.startsWith("Exchange "))),["Exchange 2:1","Exchange 1.5:1","Exchange 1.25:1"]);
     assert.deepEqual(branch("tavern").steps.map(s=>s.feature),[undefined,undefined,"Expeditions"]);
     const steps = branches.flatMap(b=>b.steps);
@@ -1542,7 +1822,7 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
 
 // Sound sources follow production state and camera focus.
 {
-  const {citySources, spatialMix, bayMix, musicUrl} = require('../lib/city-audio');
+  const {citySources, spatialMix, bayMix, canopyMix, musicUrl} = require('../lib/city-audio');
   const sites = ['tavern','market','lumberyard','builders_guild','fishery','residential','pinchwit_farm','settlers_camp','temple']
     .map(id=>({id,level:'level_1',workers:2,notableWorkers:0,mapX:100,mapY:100,spriteSize:200}));
   const sounds = (night,hidden=[]) => citySources(sites,hidden,night).map(s=>s.sound).sort();
@@ -1565,6 +1845,10 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
   assert.ok(bayMix(near,[focus]).gain > bayMix(far,[focus]).gain);
   assert.equal(bayMix(near,[{x:100,y:100}]).gain,0);
   assert.equal(bayMix(near,[focus,focus]).gain,bayMix(near,[focus]).gain);
+  const grove = {...near, x:500-4*4096*460/900, y:300-4*2806*555/617};
+  assert.ok(canopyMix(grove).gain > canopyMix(near).gain);
+  assert.ok(canopyMix({...grove,x:grove.x+250}).pan > 0);
+  assert.ok(fs.existsSync(path.join(root,"public/audio/leaves.mp3")));
   assert.equal(musicUrl("automatic"),"/audio/theme.mp3");
   assert.equal(musicUrl("custom.mp3"),"/api/music/custom.mp3");
   console.log("City audio checks passed");
@@ -1598,6 +1882,35 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
   assert.ok(!candidates.market && !candidates.fishery);
   assert.equal(daytimeWalkers(residents,[],[]).walkerProfiles.galio.name,'Ann Grey');
   const owner = {...base, role:'notable', firstName:'Ailon', lastName:'Malwyn', walkingSprite:'ailon', buildingId:'tavern'};
+  test("Ordinary citizens share voice pools by occupation and gender",()=>{
+    const {citizenLines,citizenVoice}=require("../lib/citizen-voices");
+    const lines=citizenLines(require("../lib/map-assets").mapAssets);
+    for(const [role,gender,voice] of [
+      ["elder","male","elder"],["adult","female","female"],["barracks","male","guard-male"],
+      ["builders_guild","female","worker-female"],["lumberyard","male","worker-male"],
+      ["market","male","worker-male"],["fishery","female","worker-female"]
+    ]){
+      const key=citizenVoice(role,gender,lines);
+      assert.equal(key,"citizen:"+voice);
+      assert(lines[key].length>=2);
+      assert(lines[key].every(path=>path.startsWith("citizens/"+voice+"-")));
+    }
+    assert.equal(citizenVoice("child","female",lines),undefined);
+    assert.equal(citizenVoice("tavern","male",lines),undefined);
+  });
+  test("Each voiced notable has five playable map lines matched by sprite",()=>{
+    const {mapAssets}=require('../lib/map-assets');
+    const posts={ailon:"tavern", brina:"market", torver:"smithy"};
+    const cast=["ailon","brina","galio","grizzelda","gustaf","hazz","merrygold","pinchwit","silla","sundrin","torver","valdi"];
+    const {walkerLines}=daytimeWalkers(cast.map((sprite,id)=>({
+      ...owner,id,walkingSprite:sprite,buildingId:posts[sprite]??null,
+    })),[],[]);
+    for(const sprite of cast){
+      const paths=[1,2,3,4,5].map(n=>"notable/"+sprite+"_"+n+".mp3");
+      assert.deepEqual(walkerLines[sprite],paths);
+      for(const line of paths) assert(mapAssets.includes("/audio/"+line));
+    }
+  });
   assert.deepEqual(daytimeWalkers([owner],[],[]).walkers,['ailon']);
   for (const change of [{away:1}, {buildingId:null}, {buildingId:'market'}, {status:'dead'}]) {
     assert.deepEqual(daytimeWalkers([{...owner,...change}],[],[]).walkers,[]);

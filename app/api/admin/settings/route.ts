@@ -2,9 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { isDmAuthenticated } from "@/lib/auth";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { city, townRecords } from "@/lib/schema";
+import { buildings, city, townRecords } from "@/lib/schema";
 import { emitCityUpdate } from "@/lib/sse";
-import { isWeather } from "@/lib/weather";
+import { isWeather, seasons } from "@/lib/weather";
 import { sanitizeMusicFilename } from "@/lib/music";
 
 export async function GET() {
@@ -42,8 +42,10 @@ export async function PATCH(req: NextRequest) {
   if (!await isDmAuthenticated()) return NextResponse.json({ error: "Unauthorised" }, { status: 401 });
   const body = (await req.json()) as {
     playerPassword?:     string;
+    visibility?: { id:string; mode:string };
     hiddenBuildings?:    string[];
     concealedBuildings?: string[];
+    seasonOverride?: unknown;
     weather?: unknown;
     stormActive?:        boolean;
     stormMessage?:       string;
@@ -68,6 +70,11 @@ export async function PATCH(req: NextRequest) {
   }
   if (body.concealedBuildings !== undefined) {
     update.concealedBuildings = JSON.stringify(body.concealedBuildings);
+  }
+  if (body.seasonOverride !== undefined) {
+    if (body.seasonOverride !== null && !seasons.some(s => s.start === body.seasonOverride))
+      return NextResponse.json({error:"Invalid season"}, {status:400});
+    update.seasonOverride = body.seasonOverride;
   }
   if (body.weather !== undefined) {
     if (!isWeather(body.weather)) return NextResponse.json({ error: "Invalid weather" }, { status: 400 });
@@ -100,12 +107,26 @@ export async function PATCH(req: NextRequest) {
       update.musicTrack = safe;
     }
   }
-  if (Object.keys(update).length === 0) {
+  const visibility = body.visibility;
+  if (visibility !== undefined && (!visibility || typeof visibility.id!=="string" ||
+      !["visible","hidden","concealed"].includes(visibility.mode) ||
+      !db.select({id:buildings.id}).from(buildings).where(eq(buildings.id,visibility.id)).get())) {
+    return NextResponse.json({error:"Invalid building visibility."},{status:400});
+  }
+  if (!visibility && Object.keys(update).length === 0) {
     return NextResponse.json({ error: "Nothing to update." }, { status: 400 });
   }
 
   db.transaction((tx) => {
     const current = tx.select().from(city).where(eq(city.id, 1)).get()!;
+    if (visibility) {
+      for (const [field,mode] of [["hiddenBuildings","hidden"],["concealedBuildings","concealed"]] as const) {
+        const ids = new Set<string>(JSON.parse(current[field]));
+        if (visibility.mode===mode) ids.add(visibility.id);
+        else ids.delete(visibility.id);
+        update[field]=JSON.stringify([...ids]);
+      }
+    }
     if (body.professionsEnabled === true) update.experienceThroughDate = [current.currentDate, current.experienceThroughDate ?? ""].sort().at(-1);
     tx.update(city).set(update).where(eq(city.id, 1)).run();
     if (body.professionsEnabled !== undefined && current.professionsEnabled !== update.professionsEnabled) {

@@ -3,44 +3,17 @@
 import { LanguagePicker, useTranslation } from "@/lib/i18n";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CloudLightning, CloudRain, Snowflake, Sun } from "lucide-react";
 import { AUTOMATIC, musicUrl } from "@/lib/city-audio";
-import { WEATHER, type Weather } from "@/lib/weather";
-import type { BuildingWithNpcs } from "@/lib/types";
-
 const field = "rounded border border-stone-700/60 bg-stone-800/60 px-3 py-2 text-sm text-stone-100 placeholder-stone-600 focus:border-amber-600/60 focus:outline-none";
 
-interface SettingsManagerProps {
-  buildings: BuildingWithNpcs[];
-}
-
-const weatherIcons = { clear: Sun, rain: CloudRain, snow: Snowflake, storm: CloudLightning };
-
 interface Settings {
-  weather: Weather;
   playerPassword:     string | null;
   hiddenBuildings:    string[];
   concealedBuildings: string[];
-  stormActive:        boolean;
-  stormMessage:       string;
   musicTrack:         string | null;
-  showWalkers: boolean;
-  nightMode:          boolean;
 }
 
-const Toggle = ({ on, onClick }: { on: boolean; onClick: () => void }) => (
-  <button
-    type="button"
-    onClick={onClick}
-    className={`relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 transition-colors duration-200 ${
-      on ? "border-amber-600 bg-amber-600" : "border-stone-600 bg-stone-700"
-    }`}
-  >
-    <span className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform duration-200 mt-px ${on ? "translate-x-4" : "translate-x-0.5"}`} />
-  </button>
-);
-
-export default function SettingsManager({ buildings }: SettingsManagerProps) {
+export default function SettingsManager() {
   const tr = useTranslation();
   const [settings, setSettings]   = useState<Settings | null>(null);
   const [loading, setLoading]     = useState(true);
@@ -49,21 +22,11 @@ export default function SettingsManager({ buildings }: SettingsManagerProps) {
   const [password, setPassword]   = useState("");
   const [revealed, setRevealed]   = useState(false);
 
-  function toggleNightMode() {
-    if (!settings) return;
-    const next = !settings.nightMode;
-    setSettings({ ...settings, nightMode: next });
-    patch("nightMode", { nightMode: next });
-  }
-
-  const [stormMessageDraft, setStormMessageDraft] = useState("");
-
   useEffect(() => {
     fetch("/api/admin/settings")
       .then((r) => r.json())
       .then((d: Settings) => {
         setSettings(d);
-        setStormMessageDraft(d.stormMessage ?? "");
         setLoading(false);
       });
   }, []);
@@ -100,38 +63,6 @@ export default function SettingsManager({ buildings }: SettingsManagerProps) {
     setPassword("");
   }
 
-  function toggleHidden(id: string) {
-    if (!settings) return;
-    const next = settings.hiddenBuildings.includes(id)
-      ? settings.hiddenBuildings.filter((x) => x !== id)
-      : [...settings.hiddenBuildings, id];
-    setSettings({ ...settings, hiddenBuildings: next });
-    patch("map", { hiddenBuildings: next });
-  }
-
-  function toggleConcealed(id: string) {
-    if (!settings) return;
-    const next = settings.concealedBuildings.includes(id)
-      ? settings.concealedBuildings.filter((x) => x !== id)
-      : [...settings.concealedBuildings, id];
-    setSettings({ ...settings, concealedBuildings: next });
-    patch("map", { concealedBuildings: next });
-  }
-
-  function toggleStorm() {
-    if (!settings) return;
-    const next = !settings.stormActive;
-    setSettings({ ...settings, stormActive: next });
-    patch("storm", { stormActive: next });
-  }
-
-  async function saveStormMessage(e: React.FormEvent) {
-    e.preventDefault();
-    if (!settings) return;
-    setSettings({ ...settings, stormMessage: stormMessageDraft });
-    await patch("storm", { stormMessage: stormMessageDraft });
-  }
-
   return (
     <div className="space-y-6 max-w-2xl">
       <LanguagePicker />
@@ -141,55 +72,6 @@ export default function SettingsManager({ buildings }: SettingsManagerProps) {
         </p>
       )}
 
-      {!loading && settings && (
-        <section className="rounded-xl border border-stone-700/50 bg-stone-900/50 p-5">
-          <h3 className="mb-1 text-xs font-bold uppercase tracking-widest text-stone-500">{tr("Map weather")}</h3>
-          <p className="mb-4 text-xs text-stone-400">{tr("Visual only. Storm adds rain, dark skies and occasional lightning. Use Storm Event separately for the morale penalty.")}</p>
-          <div role="group" aria-label={tr("Map weather")} className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {WEATHER.map(weather => {
-              const Icon = weatherIcons[weather];
-              return <button type="button" key={weather} aria-pressed={settings.weather === weather}
-                disabled={saving !== null}
-                onClick={() => void patch("weather", { weather })}
-                className="flex items-center justify-center gap-2 rounded-lg border border-stone-700 bg-stone-800/60 px-3 py-3 text-sm font-semibold capitalize text-stone-300 hover:border-stone-500 aria-pressed:border-amber-600 aria-pressed:bg-amber-950/50 aria-pressed:text-amber-200 disabled:opacity-60">
-                <Icon size={17} aria-hidden />{tr(weather)}
-              </button>;
-            })}
-          </div>
-        </section>
-      )}
-
-      {/* Night Mode */}
-      {!loading && settings && (
-        <div className="rounded-xl border border-stone-700/50 bg-stone-900/50 p-5">
-          <h3 className="mb-1 text-xs font-bold uppercase tracking-widest text-stone-500">{tr("Night Mode")}</h3>
-          <p className="mb-4 text-xs text-stone-500">
-            {tr("Darkens the city and lights up windows, hearths and campfires.")}
-          </p>
-          <button
-            type="button"
-            onClick={toggleNightMode}
-            className={`flex items-center gap-3 rounded-lg border px-4 py-2.5 text-sm font-semibold transition ${
-              settings.nightMode
-                ? "border-blue-700/60 bg-blue-950/60 text-blue-300 hover:bg-blue-950/80"
-                : "border-stone-700 bg-stone-800/60 text-stone-400 hover:border-stone-500 hover:text-stone-200"
-            }`}
-          >
-            <span className="text-lg leading-none">{settings.nightMode ? "🌙" : "☀️"}</span>
-            {settings.nightMode ? tr("Night — click to restore day") : tr("Day — click to enable night")}
-          </button>
-        </div>
-      )}
-
-      {!loading && settings && (
-        <label className="flex items-center justify-between gap-4 rounded-xl border border-stone-700/50 bg-stone-900/50 p-5">
-          <span className="text-sm font-semibold text-stone-200">{tr("Show citizens walking during the day")}</span>
-          <input type="checkbox" role="switch" checked={settings.showWalkers} disabled={!!saving}
-            onChange={e => void patch("showWalkers", { showWalkers: e.target.checked })}
-            className="h-6 w-11 shrink-0 cursor-pointer appearance-none rounded-full bg-stone-700 p-1 transition before:block before:size-4 before:rounded-full before:bg-white before:transition-transform checked:bg-amber-700 checked:before:translate-x-5 disabled:opacity-60" />
-        </label>
-      )}
-
       {/* Background Music */}
       {!loading && settings && (
         <MusicSection
@@ -197,99 +79,6 @@ export default function SettingsManager({ buildings }: SettingsManagerProps) {
           onSelect={(track) => { setSettings({ ...settings, musicTrack: track }); patch("music", { musicTrack: track }); }}
         />
       )}
-
-      {/* Storm Event */}
-      {!loading && settings && (
-        <div className="rounded-xl border border-stone-700/50 bg-stone-900/50 p-5 space-y-4">
-          <div>
-            <h3 className="mb-1 text-xs font-bold uppercase tracking-widest text-stone-500">{tr("Storm Event")}</h3>
-            <p className="text-xs text-stone-500">
-              {tr("When active, a storm indicator appears on the player map and morale is penalised −20.")}
-            </p>
-          </div>
-
-          {/* Toggle */}
-          <div className="flex items-center gap-3">
-            <Toggle on={settings.stormActive} onClick={toggleStorm} />
-            <span className={`text-sm font-semibold ${settings.stormActive ? "text-sky-300" : "text-stone-500"}`}>
-              {settings.stormActive ? tr("Storm active") : tr("No storm")}
-            </span>
-            {settings.stormActive && (
-              <span className="text-xs text-red-400/80 italic">{tr("−20 morale")}</span>
-            )}
-          </div>
-
-          {/* Player message */}
-          <form onSubmit={saveStormMessage} className="space-y-2">
-            <label className="block text-[10px] font-semibold uppercase tracking-widest text-stone-500">
-              {tr("Player message (shown when they click the storm icon)")}
-            </label>
-            <textarea
-              value={stormMessageDraft}
-              onChange={(e) => setStormMessageDraft(e.target.value)}
-              placeholder={tr("e.g. A fierce storm has swept in from the sea. Ships cannot leave harbour. Morale suffers.")}
-              rows={3}
-              className={`w-full resize-none ${field}`}
-            />
-            <button
-              type="submit"
-              disabled={saving === "storm" || stormMessageDraft === settings.stormMessage}
-              className="rounded-lg bg-amber-700 px-4 py-2 text-sm font-semibold text-amber-100 transition hover:bg-amber-600 disabled:opacity-40"
-            >
-              {saving === "storm" ? tr("Saving…") : tr("Save Message")}
-            </button>
-          </form>
-        </div>
-      )}
-
-      {/* Building Visibility */}
-      {!loading && settings && (
-        <div className="rounded-xl border border-stone-700/50 bg-stone-900/50 p-5">
-          <h3 className="mb-1 text-xs font-bold uppercase tracking-widest text-stone-500">{tr("Building Visibility")}</h3>
-          <p className="mb-4 text-xs text-stone-500">
-            {tr("Control which buildings appear on the player map and whether their name and level are revealed.")}
-          </p>
-
-          <div className="space-y-1">
-            {/* Header row */}
-            <div className="grid grid-cols-[1fr_auto_auto] gap-x-6 px-2 pb-1">
-              <span className="text-[10px] font-bold uppercase tracking-widest text-stone-600">{tr("Building")}</span>
-              <span className="text-[10px] font-bold uppercase tracking-widest text-stone-600 w-16 text-center">{tr("Visible")}</span>
-              <span className="text-[10px] font-bold uppercase tracking-widest text-stone-600 w-16 text-center">{tr("Concealed")}</span>
-            </div>
-
-            {buildings.map((b) => {
-              const isHidden    = settings.hiddenBuildings.includes(b.id);
-              const isConcealed = settings.concealedBuildings.includes(b.id);
-              return (
-                <div
-                  key={b.id}
-                  className="grid grid-cols-[1fr_auto_auto] items-center gap-x-6 rounded-lg px-2 py-2 hover:bg-stone-800/40"
-                >
-                  <div>
-                    <p className="text-sm font-medium text-stone-200">{tr(b.name)}</p>
-                    {isConcealed && !isHidden && (
-                      <p className="text-[10px] text-amber-500/70 italic">{tr("Players see “??? · Level ?”")}</p>
-                    )}
-                    {isHidden && (
-                      <p className="text-[10px] text-red-400/70 italic">{tr("Hidden from map")}</p>
-                    )}
-                  </div>
-                  <div className="flex w-16 justify-center">
-                    <Toggle on={!isHidden} onClick={() => toggleHidden(b.id)} />
-                  </div>
-                  <div className="flex w-16 justify-center">
-                    <Toggle on={isConcealed} onClick={() => toggleConcealed(b.id)} />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {saving === "map" && <p className="mt-2 text-xs text-stone-500 italic">{tr("Saving…")}</p>}
-        </div>
-      )}
-
 
       {/* Player Password */}
       <div className="rounded-xl border border-stone-700/50 bg-stone-900/50 p-5">

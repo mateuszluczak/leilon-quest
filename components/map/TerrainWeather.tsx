@@ -1,20 +1,9 @@
-import { memo } from "react";
+import SeasonalTrees from "./SeasonalTrees";
+import { memo, useRef, useEffect } from "react";
 import type { Weather } from "@/lib/weather";
+import { crowns } from "@/lib/tree-crowns";
 
-// Canopy patches and road hollows traced on the 900 × 617 map preview.
-// Only the crowns move. The roots, shadows and surrounding terrain stay fixed.
-const crowns = [
-  [27,79,34,17], [54,74,28,21], [89,79,50,18], [111,97,23,29],
-  [137,121,33,24], [102,141,16,30], [249,50,38,21], [283,26,26,18],
-  [371,9,27,22], [389,24,16,20], [417,54,34,21], [455,54,47,24],
-  [500,48,59,39], [437,6,75,24], [491,15,62,38], [536,16,40,47],
-  [577,17,55,49], [627,15,62,43], [738,4,91,29], [674,70,23,21],
-  [707,69,42,29], [751,76,57,20], [854,135,45,24], [884,143,32,49],
-  [880,190,36,49], [884,237,32,57], [889,301,22,82], [859,380,21,18],
-  [83,347,46,26], [121,342,50,21], [225,478,43,27], [460,555,42,20],
-];
-
-const hollows = [
+export const hollows = [
   [60,49,7], [113,68,4], [169,92,9], [196,117,6], [258,167,5],
   [301,204,7], [357,230,8], [388,237,5], [412,219,6], [473,194,5],
   [507,186,8], [553,170,4], [579,177,6], [653,208,8], [696,247,6],
@@ -26,7 +15,7 @@ const hollows = [
 
 // Uneven edges, broken highlights and smaller satellite pools vary by site.
 // Keep the water itself unfiltered so it stays sharp when the map is magnified.
-const pools = [
+export const pools = [
   "M-9 .15 Q-8 -.6 -5.3 -.75 L-4.1 -1.32 Q-2 -1.7 -.8 -1.5 L.6 -1.94 Q3 -2.13 4.1 -1.48 L6 -1.3 5.38 -.95 Q10 -.75 8.3 .08 L6.7 .43 Q5.7 .42 5.2 1.24 L3 1.55 1.9 1.42 .9 1.86 Q-2.4 2.26 -3.4 1.48 L-5.8 1.25 -5.3 .95 -8 .64Z",
   "M-9.6 -.6 L-8 -1 -4.8 -.9 Q-3.8 -1.8 -1.1 -2 L1 -1.7 2 -1.8 Q4 -1.2 3.4 -.73 L6.9 -.44 Q9 -.3 9.5 .29 L8 .82 5.3 .73 4.4 1.2 Q3.8 2.2 .8 1.88 L-1.6 1.32 -3.6 1.54 -4.17 .92 Q-7.9 .96 -6.8 .33 L-8.6 .18Z",
   "M-7.9 -.26 L-6.7 -.93 -4.5 -.8 Q-3 -1.8 .5 -1.4 L2 -2.1 4.8 -2.3 Q6.8 -2 6.1 -1.22 L7 -1.08 6.6 -.48 Q10 .12 7.6 .47 L4.9 .51 3.4 1.05 2.3 .94 Q-.08 1.88 -1.6 1.25 L-4 1.65 Q-7 1.71 -6.14 .84 L-8.7 .45Z",
@@ -51,20 +40,29 @@ function Puddle({index}: {index: number}) {
   </>;
 }
 
-export default memo(function TerrainWeather({weather}: {weather: Weather}) {
+export default memo(function TerrainWeather({weather, autumn, spring, winter}: {spring:boolean; winter:boolean; weather: Weather; autumn:boolean}) {
+  const layer = useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    if (!layer.current || !("IntersectionObserver" in window)) return;
+    const observer = new IntersectionObserver(entries=>{
+      for (const entry of entries) entry.target.toggleAttribute("data-offscreen",!entry.isIntersecting);
+    }, {rootMargin:"80px"});
+    layer.current.querySelectorAll(".tree-crown,.leilon-leaf,.road-puddles > svg[viewBox]").forEach(node=>observer.observe(node));
+    return ()=>observer.disconnect();
+  }, [weather,autumn,spring]);
   const storm = weather === "storm";
   const background = "url(/sprites/map-background.webp)";
-  return <>
+  return <div ref={layer} className="contents">
+    {(autumn || spring) && <SeasonalTrees spring={spring} weather={weather} />}
     <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden motion-reduce:hidden">
-      {crowns.map(([x,y,w,h],i) =>
+      {!autumn && !spring && crowns.map(([x,y,w,h],i) =>
         <div key={i} className="tree-crown absolute origin-bottom" style={{
           left: (x-w/2)/9+"%", top: (y-h/2)/617*100+"%", width: w/9+"%", height: h/617*100+"%",
-          backgroundImage: weather === "snow" ? "url(/sprites/terrain-snow.webp), "+background : background,
+          backgroundImage: winter || weather === "snow" ? "url(/sprites/terrain-snow.webp), "+background : background,
           backgroundSize: 900/w*100+"% "+617/h*100+"%",
           backgroundPosition: (x-w/2)/(900-w)*100+"% "+(y-h/2)/(617-h)*100+"%",
           backgroundRepeat: "no-repeat",
           maskImage: "radial-gradient(ellipse 52% 52%, black 57%, transparent 99%)",
-          animationName: "leilon-wind", animationIterationCount: "infinite", animationTimingFunction: "ease-in-out",
           animationDuration: ((storm ? 1.65 : 4.7) + i%4*.19)+"s", animationDelay: -x/215+"s",
           "--gust": storm ? "-10deg" : weather === "rain" ? "-4deg" : "2.6deg",
         } as React.CSSProperties} />
@@ -83,8 +81,8 @@ export default memo(function TerrainWeather({weather}: {weather: Weather}) {
         </defs></svg>
         {/* Small local surfaces keep detail at high zoom without a city-sized bitmap. */}
         {hollows.map(([x,y,r],i) => (
-          <svg key={i} viewBox="-20 -7 40 14" width="480" height="168" className="absolute"
-            style={{left:x/9+"%",top:y/617*100+"%",transform:"translate(-50%, -50%) scale(.38)",willChange:"transform"}}>
+          <svg key={i} viewBox="-20 -7 40 14" width="182.4" height="63.84" className="absolute"
+            style={{left:x/9+"%",top:y/617*100+"%",transform:"translate(-50%, -50%)"}}>
             <g transform={`rotate(${i%5*2-4}) scale(${(i%2?-1:1)*r/9*(storm?1.18:.91)} ${.64+(i%5)*.11})`}>
               <Puddle index={i} />
             </g>
@@ -92,5 +90,5 @@ export default memo(function TerrainWeather({weather}: {weather: Weather}) {
         ))}
       </div>
     )}
-  </>;
+  </div>;
 });

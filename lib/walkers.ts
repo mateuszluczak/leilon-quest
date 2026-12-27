@@ -8,8 +8,10 @@ import { join } from "node:path";
 export type Walker = string;
 
 // Explicit public fields only. Never pass a full citizen record to the map.
-function profile(c: Citizen) {
+function profile(c: Citizen, residents: Citizen[]) {
+  const spouse = c.spouseId && residents.find(p => p.id === c.spouseId && !p.draft && !p.concealed);
   return {
+    ...(spouse ? {spouseId: spouse.id} : {}),
     id: c.id, name: [c.firstName, c.lastName].filter(Boolean).join(" "),
     age: c.age, gender: c.gender, race: c.race, portrait: c.portrait, status: c.status,
     role: citizenRoleLabel(c), buildingId: c.buildingId,
@@ -21,6 +23,7 @@ export function availableWalkers() {
   return readdirSync(join(process.cwd(), "public/sprites/walking"), { withFileTypes: true })
     .filter(file => file.isFile() && /^[a-zA-Z0-9_-]+\.png$/.test(file.name))
     .map(file => file.name.slice(0, -4))
+    .filter(name => name !== "galio-sleep" && name !== "hazz-bored")
     .sort();
 }
 
@@ -38,7 +41,7 @@ export function daytimeWalkers(residents: Citizen[], hidden: string[], concealed
       (name !== "ailon" || c.buildingId === "tavern") &&
       (name !== "torver" || c.buildingId === "smithy")
     ) {
-      walkerProfiles[name] = profile(c);
+      walkerProfiles[name] = profile(c, residents);
     }
   }
   for (const folder of ["notable", "notables"]) {
@@ -58,11 +61,11 @@ export function walkerCandidates(residents: Citizen[], hidden: string[], conceal
   const pools: Record<string, WalkerProfile[]> = {};
   const workplaces = ["fishery", "lumberyard", "barracks", "builders_guild", "market"];
   for (const c of residents) {
-    if (c.role !== "citizen" || c.draft || c.concealed || c.away || !hasWorkingHealth(c.status)) continue;
+    if (c.age < 3 || c.offDuty || c.role !== "citizen" || c.draft || c.concealed || c.away || !hasWorkingHealth(c.status)) continue;
     const type = citizenTypeLabel(c);
     const key = c.buildingId;
     if (key && (hidden.includes(key) || concealed.includes(key))) continue;
-    const person = profile(c);
+    const person = profile(c, residents);
     if (type === "Citizen" && c.age >= 18 && key !== "barracks") (pools.tavern ??= []).push(person);
     if (key) {
       if (type === "Citizen" && workplaces.includes(key)) (pools[key] ??= []).push(person);
@@ -76,7 +79,7 @@ export function walkerCandidates(residents: Citizen[], hidden: string[], conceal
 export function residentialPool(residents: Citizen[]) {
   const counts = { child: 0, elder: 0, adult: 0 };
   for (const c of residents) {
-    if (c.role !== "citizen" || c.draft || c.concealed || c.away || c.buildingId || !hasWorkingHealth(c.status)) continue;
+    if (c.age < 3 || c.offDuty || c.role !== "citizen" || c.draft || c.concealed || c.away || c.buildingId || !hasWorkingHealth(c.status)) continue;
     const type = citizenTypeLabel(c);
     counts[type === "Child" ? "child" : type === "Elder" ? "elder" : "adult"]++;
   }

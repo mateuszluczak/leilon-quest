@@ -13,7 +13,7 @@ import { useMobileNavigation } from "@/components/hud/MobileNavigation";
 
 const fmt = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 1 });
 const signed = (n: number) => `${n > 0 ? "+" : ""}${fmt(n)}`;
-const filters = ["All", "Production", "Workplaces", "Building", "Ruined"] as const;
+const filters = ["All", "Production", "Workplaces", "Under construction", "Ruined"] as const;
 type Filter = typeof filters[number];
 
 export default function BuildingsList({ snapshot, onBuildingClick, onPoiClick, onPalisadeClick }: {
@@ -36,13 +36,13 @@ export default function BuildingsList({ snapshot, onBuildingClick, onPoiClick, o
     if (concealed) return false;
     const stats = BUILDING_BLUEPRINTS[b.id]?.[b.level as Level];
     if (filter === "Ruined") return b.level === "ruined";
-    if (filter === "Building") return !!b.upgradeEndDate;
+    if (filter === "Under construction") return !!b.upgradeEndDate;
     if (filter === "Workplaces") return (stats?.workersMax ?? 0) > 0;
     return (stats?.goldPerWorker ?? 0) > 0 || b.goldPerDay > 0 || b.matsPerDay > 0 || b.foodPerDay > 0 || (stats?.matsPerWorker ?? 0) > 0 || (stats?.foodPerWorker ?? 0) > 0;
   });
   const points = POINTS_OF_INTEREST.filter((point) =>
     filter === "All" && tr(point.name).toLowerCase().includes(query.trim().toLowerCase()));
-  const showPalisade = ((filter === "Building" && palisadeBuilding) || filter === "All" || (filter === "Ruined" && city.palisadeLevel === 0) || (filter === "Workplaces" && !!snapshot.gates)) && tr(snapshot.gates?.name ?? "Palisade").toLowerCase().includes(query.trim().toLowerCase());
+  const showPalisade = ((filter === "Under construction" && palisadeBuilding) || filter === "All" || (filter === "Ruined" && city.palisadeLevel === 0) || (filter === "Workplaces" && !!snapshot.gates)) && tr(snapshot.gates?.name ?? "Palisade").toLowerCase().includes(query.trim().toLowerCase());
   const lowReserves = (["gold", "food"] as const).filter((r) => dailyRates[r] < 0 && city[r] / -dailyRates[r] < 3);
   return <main className="mobile-city-body">
     <div className={header.resources}>

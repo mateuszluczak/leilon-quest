@@ -7,7 +7,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { buildings, citizens, city, citizenParents, citizenSiblings } from "@/lib/schema";
 import { relativesFor } from "@/lib/relationships";
-import { canWork, citizenTypeLabel } from "@/lib/names";
+import { canWork, holdsWorkerSlot, citizenTypeLabel } from "@/lib/names";
 import { isDmAuthenticated, isPlayerAuthenticated } from "@/lib/auth";
 import { BUILDING_BLUEPRINTS, type Level } from "@/lib/game-data";
 import { CITY_LOCKED_MESSAGE } from "@/lib/lock";
@@ -77,7 +77,7 @@ export async function GET() {
         if (!capacity) return [];
         return [{
           id: b.id, name: b.name, capacity,
-          workers: rawCitizens.filter((c) => c.buildingId === b.id && canWork(c)).length,
+          workers: rawCitizens.filter((c) => c.buildingId === b.id && holdsWorkerSlot(c)).length,
           lacksMaterials: b.id === "barge_yard" && !cityRow?.materials,
           unavailableReason: b.upgradeEndDate ? "Under construction" : null,
         }];
@@ -130,7 +130,7 @@ export async function PATCH(req: NextRequest) {
       if (!target || hidden.includes(buildingId) || concealed.includes(buildingId)) return reject("Location unavailable.");
       if (target.level === "ruined" || target.upgradeEndDate) return reject("This location is ruined or under construction.");
       const capacity = BUILDING_BLUEPRINTS[buildingId]?.[target.level as Level]?.workersMax ?? 0;
-      const workers = tx.select().from(citizens).all().filter((c) => c.buildingId === buildingId && canWork(c)).length;
+      const workers = tx.select().from(citizens).all().filter((c) => c.buildingId === buildingId && holdsWorkerSlot(c)).length;
       if (!capacity || workers >= capacity) return reject(`${target.name} has no free worker slots.`, 409);
     }
 

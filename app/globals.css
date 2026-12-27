@@ -762,3 +762,43 @@ html:lang(pl) .mobile-navigation button {
   font-size: clamp(7px, 2vw, 9px);
   letter-spacing: 0;
 }
+
+/* Parchment scrollbars. Keep touch scrolling and the Gazette date rail native. */
+@media (hover: hover) and (pointer: fine) {
+  :where(.civic-modal, .civic-building-popup, .civic-modal *, .civic-building-popup *) {
+    scrollbar-width: thin;
+    scrollbar-color: #a17b39 #89632214;
+  }
+  @supports selector(::-webkit-scrollbar) {
+    :where(.civic-modal, .civic-building-popup, .civic-modal *, .civic-building-popup *) {
+      scrollbar-width: auto;
+      scrollbar-color: auto;
+    }
+    :where(.civic-modal, .civic-building-popup, .civic-modal *, .civic-building-popup *)::-webkit-scrollbar {
+      width: 12px;
+      height: 12px;
+    }
+    :where(.civic-modal, .civic-building-popup, .civic-modal *, .civic-building-popup *)::-webkit-scrollbar-track {
+      border: 3px solid transparent;
+      border-radius: 12px;
+      background: #89632218 padding-box;
+    }
+    :where(.civic-modal, .civic-building-popup, .civic-modal *, .civic-building-popup *)::-webkit-scrollbar-thumb {
+      min-height: 36px;
+      min-width: 36px;
+      border: 3px solid transparent;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #c19a55, #91692b) padding-box;
+      box-shadow: inset 0 0 0 1px #68451340;
+    }
+    :where(.civic-modal, .civic-building-popup, .civic-modal *, .civic-building-popup *)::-webkit-scrollbar-thumb:hover {
+      background: #926422 padding-box;
+    }
+    :where(.civic-modal, .civic-building-popup, .civic-modal *, .civic-building-popup *)::-webkit-scrollbar-thumb:active {
+      background: #69471c padding-box;
+    }
+    :where(.civic-modal, .civic-building-popup, .civic-modal *, .civic-building-popup *)::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+  }
+}

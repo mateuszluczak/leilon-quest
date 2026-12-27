@@ -1,4 +1,6 @@
-import { AUTOMATIC, audioZoom, bayMix, drawLine, musicUrl, spatialMix, type AudioScene, type Source } from "@/lib/city-audio";
+import { voiceGain } from "@/lib/voice-level";
+import { takeAudioContext } from "@/lib/audio-start";
+import { AUTOMATIC, audioZoom, bayMix, canopyMix, drawLine, musicUrl, spatialMix, type AudioScene, type Source } from "@/lib/city-audio";
 
 type Channel = {
   gain: GainNode;
@@ -11,7 +13,7 @@ type Channel = {
 const MUSIC_LEVEL = .8;
 const EFFECTS_LEVEL = 1.2;
 const VOICE_LEVEL = .34;
-const BUILDING_LEVEL = 1.6;
+const BUILDING_LEVEL = 1.0;
 
 // Sample, gain, start offset and maximum duration (seconds).
 type Cue = [string, number, number?, number?];
@@ -27,22 +29,28 @@ const entrances: Record<string, Cue> = {
 };
 
 export function createMixer(scene: AudioScene) {
-  const context = new AudioContext();
+  const context = takeAudioContext();
   const controller = new AbortController();
   const channels = new Map<string, Channel>();
   const samples = new Map<string, Promise<AudioBuffer>>();
   const impacts = new Map<string, AudioBuffer>();
   const music = context.createGain();
   const city = context.createGain();
+  const voices = context.createGain();
+  voices.gain.value = 0;
+  voices.connect(context.destination);
+  let voicesEnabled = false;
+  const corrections = new WeakMap<AudioBuffer,number>();
   music.gain.value = 0;
   music.connect(context.destination);
   city.connect(context.destination);
   let player: HTMLAudioElement | undefined;
   let track: string | null = null;
   let ambience = false;
-  let nighttime = false;
+  let nighttime: boolean | undefined;
   let lastCamera: AudioScene["camera"];
   let lastWater: AudioScene["water"] | undefined;
+  let canopy = {gain:0,pan:0};
   let water = {gain:0,pan:0};
   let theme: Channel | undefined;
 
@@ -50,11 +58,8 @@ export function createMixer(scene: AudioScene) {
     const cached = samples.get(name);
     if (cached) return cached;
     const file = name === "temple" ? "lathander.wav" : name.endsWith(".mp3") ? name : name + ".mp3";
-    const pending = fetch("/audio/" + file, { signal: controller.signal })
-      .then(response => {
-        if (!response.ok) throw new Error(name);
-        return response.arrayBuffer();
-      }).then(data => context.decodeAudioData(data));
+    const pending = scene.audioFile("/audio/" + file)
+      .then(data => context.decodeAudioData(data.slice(0)));
     pending.catch(() => samples.delete(name));
     samples.set(name, pending);
     return pending;
@@ -64,11 +69,16 @@ export function createMixer(scene: AudioScene) {
     if (!controller.signal.aborted) console.warn("Could not load city sound", error);
   }
 
-  let speaking = false;
+  type Speech = { speaker: string; source?: AudioBufferSourceNode };
+  let activeSpeech: Speech | undefined;
   const histories = new Map<string, string[]>();
-  scene.speak = async (key, lines) => {
-    if (!ambience || speaking || !lines.length || document.hidden) return;
-    speaking = true; // Includes fetching and decoding, even on the first click.
+  scene.speak = async (speaker, key, lines) => {
+    if (activeSpeech?.speaker === speaker) return;
+    activeSpeech?.source?.stop();
+    activeSpeech = undefined;
+    if (!voicesEnabled || !lines.length || document.hidden) return;
+    const speech: Speech = { speaker };
+    activeSpeech = speech;
     const storage = "leilon_lines_" + key;
     let history = histories.get(key) ?? [];
     try {
@@ -78,21 +88,27 @@ export function createMixer(scene: AudioScene) {
     const draw = drawLine(lines, history);
     try {
       const buffer = await sample(draw.line);
-      if (!ambience || controller.signal.aborted) { speaking = false; return; }
+      // Another resident may have been selected while this line decoded.
+      if (activeSpeech !== speech) return;
+      if (!voicesEnabled || controller.signal.aborted) { activeSpeech = undefined; return; }
       const voice = context.createBufferSource();
       voice.buffer = buffer;
       const gain = context.createGain();
-      gain.gain.value = VOICE_LEVEL;
-      voice.connect(gain).connect(city);
+      const correction = corrections.get(buffer) ?? voiceGain(buffer);
+      corrections.set(buffer, correction);
+      gain.gain.value = correction;
+      voice.connect(gain).connect(voices);
       voice.onended = () => {
-        speaking = false;
-        if (!ambience || controller.signal.aborted) return;
+        if (activeSpeech !== speech) return;
+        activeSpeech = undefined;
+        if (!voicesEnabled || controller.signal.aborted) return;
         histories.set(key, draw.history);
         try { localStorage.setItem(storage, JSON.stringify(draw.history)); } catch {}
       };
+      speech.source = voice;
       voice.start();
     } catch (error) {
-      speaking = false;
+      if (activeSpeech === speech) activeSpeech = undefined;
       failed(error);
     }
   };
@@ -116,6 +132,69 @@ export function createMixer(scene: AudioScene) {
       source.start(now, offset, duration);
     }).catch(failed);
   }
+  // Short excerpts from the city Foley, routed through the effects slider.
+  const ui: Record<Parameters<NonNullable<AudioScene["interfaceSound"]>>[0], Cue> = {
+    gazette: ["leather", .26, 0, .34],
+    citizens: ["leather", .21, .08, .27],
+    quests: ["armor", .19, 0, .32],
+    tech: ["wood", .24, 0, .24],
+    economy: ["coins", .19, 0, .38],
+    settings: ["leather", .18, .16, .15],
+    city: ["leather", .13, 0, .12],
+    filter: ["wood", .095, 0, .09],
+  };
+  // A filtered rush of air and accelerating clock ticks, landing on dawn.
+  let rush: AudioBuffer | undefined;
+  let fadeRush: (()=>void) | undefined;
+  let transitioning=false;
+  scene.timeLapse = dawn => {
+    fadeRush?.();
+    fadeRush=undefined;
+    transitioning=dawn!==null;
+    if (dawn===null || !ambience || document.hidden || context.state!=="running") return;
+    if (!rush) {
+      rush=context.createBuffer(1,Math.ceil(context.sampleRate*3),context.sampleRate);
+      const samples=rush.getChannelData(0);
+      for(let i=0;i<samples.length;i++) samples[i]=Math.random()*2-1;
+    }
+    const start=context.currentTime+.015;
+    const peak=start+dawn;
+    const bus=context.createGain();
+    bus.connect(city);
+    const air=context.createBufferSource();
+    air.buffer=rush;
+    const filter=context.createBiquadFilter();
+    filter.type="bandpass";
+    filter.Q.value=1.3;
+    filter.frequency.setValueAtTime(190,start);
+    filter.frequency.exponentialRampToValueAtTime(2700,peak-.08);
+    filter.frequency.exponentialRampToValueAtTime(155,peak+.65);
+    const volume=context.createGain();
+    volume.gain.setValueAtTime(0,start);
+    volume.gain.linearRampToValueAtTime(.32,peak-.08);
+    volume.gain.exponentialRampToValueAtTime(.001,peak+.68);
+    air.connect(filter).connect(volume).connect(bus);
+    air.start(start,0,dawn+.7);
+    function pulse(at:number,hz:number,end:number,length:number,level:number) {
+      const tone=context.createOscillator();
+      tone.frequency.setValueAtTime(hz,at);
+      tone.frequency.exponentialRampToValueAtTime(end,at+length);
+      const amp=context.createGain();
+      amp.gain.setValueAtTime(0,at);
+      amp.gain.linearRampToValueAtTime(level,at+.004);
+      amp.gain.exponentialRampToValueAtTime(.0001,at+length);
+      tone.connect(amp).connect(bus);
+      tone.start(at);
+      tone.stop(at+length);
+    }
+    for(let i=0;i<9;i++){
+      const progress=1-(1-i/10)**1.65;
+      pulse(start+progress*dawn,i%2?1420:1860,520,.043,.028+.004*i);
+    }
+    pulse(peak-.035,154,42,.61,.23);
+    fadeRush=()=>bus.gain.setTargetAtTime(0,context.currentTime,.016);
+  };
+  scene.interfaceSound = action => cue(ui[action]);
   scene.openBuilding = id => {
     const [name, volume, offset, duration] = entrances[id] ?? ["leather", .5];
     cue([name, volume * BUILDING_LEVEL, offset, duration]);
@@ -262,11 +341,16 @@ export function createMixer(scene: AudioScene) {
       };
       for (const source of scene.sources) position(source);
       if (scene.cart) position(scene.cart);
+      if (scene.conversation) position(scene.conversation);
       for (const [id, boat] of scene.boats) position(boat, "boat-" + id);
       const zoom = audioZoom(camera);
       const cityBed = (nighttime ? .19 : .25) + .105 * zoom;
-      if (nighttime) place("crickets", .16 + .10 * zoom, 0);
-      place("wind", storming ? .49 + .105 * Math.sin(context.currentTime * 2.6) : scene.weather === "clear" ? .105 : .18, 0);
+      if (nighttime && scene.weather !== "snow") place("crickets", .16 + .10 * zoom, 0);
+      const wind = storming ? .49 + .105 * Math.sin(context.currentTime * 2.6) : scene.weather === "clear" ? .105 : .18;
+      place("wind", wind, 0);
+      if (lastCamera !== camera) canopy = canopyMix(camera);
+      // A distant rustle remains across town, with stronger gusts near foliage.
+      place("leaves", (.082 + canopy.gain) * (.8 + wind * 1.9), canopy.pan * .7);
       place(nighttime ? "night" : "day", cityBed, 0);
       // The shore is always audible near water, including after the fleet goes home.
       if (lastCamera !== camera || lastWater !== scene.water) {
@@ -293,20 +377,25 @@ export function createMixer(scene: AudioScene) {
     if (player?.paused) void player.play().catch(() => {});
   }
   function visibility() {
-    if (document.hidden) { weatherMix(); player?.pause(); void context.suspend(); }
+    if (document.hidden) { fadeRush?.(); weatherMix(); player?.pause(); void context.suspend(); }
     else resume();
   }
   document.addEventListener("visibilitychange", visibility);
   return {
     resume,
-    configure(next: string | null, night: boolean, effects: boolean, musicVolume = 1, cityVolume = 1) {
+    configure(next: string | null, night: boolean, effects: boolean, musicVolume = 1, cityVolume = 1, voiceVolume = 1) {
+      voicesEnabled = voiceVolume > 0;
+      voices.gain.setTargetAtTime(VOICE_LEVEL * EFFECTS_LEVEL * voiceVolume, context.currentTime, .035);
       if (effects && !ambience && scene.camera) {
         for (const kind of ["wood", "smith", "feet", "armor", "play"]) {
           sample(kind).then(buffer => impacts.set(kind, buffer)).catch(failed);
         }
       }
-      nighttime = night;
       ambience = effects;
+      if (!transitioning && nighttime !== undefined && nighttime !== night) {
+        cue(night ? ["owl", .38, .45, 2.1] : ["rooster", .32]);
+      }
+      nighttime = night;
       city.gain.setTargetAtTime(effects ? EFFECTS_LEVEL * cityVolume : 0, context.currentTime, .05);
       if (track !== next) {
         player?.pause();
@@ -315,7 +404,9 @@ export function createMixer(scene: AudioScene) {
         if (track === AUTOMATIC) {
           theme ??= loop("theme", "theme", music);
         } else if (track) {
-          player = new Audio(musicUrl(track));
+          const url = musicUrl(track);
+          player = scene.preloadedMusic?.url===url ? scene.preloadedMusic.player : new Audio(url);
+          scene.preloadedMusic = undefined;
           player.loop = true;
           context.createMediaElementSource(player).connect(music);
         }
@@ -325,7 +416,9 @@ export function createMixer(scene: AudioScene) {
       mix();
     },
     close() {
+      scene.timeLapse = undefined;
       scene.speak = undefined;
+      scene.interfaceSound = undefined;
       scene.openBuilding = undefined;
       scene.thunder = undefined;
       scene.strike = undefined;

@@ -1,5 +1,9 @@
 import { useTranslation } from "@/lib/i18n";
-export default function CitizenStatusBadge({ status, away, gender }: { gender?: string; status: string; away?: number }) {
+export default function CitizenStatusBadge({ status, away, gender, offDuty }: { offDuty?: number; gender?: string; status: string; away?: number }) {
+  if (offDuty && status !== "dead") return <span className="inline-flex flex-wrap gap-1">
+    <CitizenStatusBadge status={status} away={away} gender={gender} />
+    <StatusBadge status="offDuty" />
+  </span>;
   if (away && status === "exhausted") {
     return <span style={{ display: "inline-flex", flexWrap: "wrap", gap: 3 }}>
       <StatusBadge gender={gender} status="away" />
@@ -12,6 +16,7 @@ export default function CitizenStatusBadge({ status, away, gender }: { gender?: 
 function StatusBadge({ status, gender }: { gender?: string; status: string }) {
   const tr = useTranslation();
   const cfg =
+    status === "offDuty" ? { label: "Off duty · 1 day", color: "#78500e", bg: "#ab702011", border: "#ab702055" } :
     status === "away" ? { label: "Away",    color: "#4a6a9a", bg: "rgba(74,106,154,0.10)",  border: "rgba(74,106,154,0.30)"  } :
     status === "exhausted" ? { label: "Exhausted", color: "#78500e", bg: "rgba(170,112,20,0.12)", border: "rgba(170,112,20,0.35)" } :
     status === "healthy" ? { label: "Healthy", color: "#3a7a3a", bg: "rgba(58,122,58,0.10)",   border: "rgba(58,122,58,0.30)"   } :

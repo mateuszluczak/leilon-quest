@@ -1,5 +1,7 @@
 "use client";
 
+import { resourceDisplay } from "@/lib/resource-display";
+
 import { useTranslation } from "@/lib/i18n";
 import { useState } from "react";
 import { formatHarptosDate } from "@/lib/harptos";
@@ -10,11 +12,12 @@ import { useIsMobile } from "@/lib/useMediaQuery";
 import CivicFilter from "./CivicFilter";
 
 const COLORS = { gold: "#8b6a20", materials: "#3a6a7a", food: "#58733c" };
-const fmt = (n: number | null) => n === null ? "No reliable balance" : n.toLocaleString("en-US", { maximumFractionDigits: 2 });
 const shortDate = (date: string) => formatHarptosDate(date).split(",")[0];
 
 export default function ResourceHistoryChart({ history, currentDate }: { history: ResourceHistory; currentDate: string }) {
   const tr = useTranslation();
+  const { number } = resourceDisplay(tr.language);
+  const fmt = (n: number | null) => n === null ? "No reliable balance" : number(n);
   const isMobile = useIsMobile();
   const canvasWidth = isMobile ? 400 : 720;
   const [resource, setResource] = useState<Resource>("gold");

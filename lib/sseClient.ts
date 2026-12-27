@@ -15,7 +15,9 @@ function connect() {
   if (typeof window === "undefined") return;
   if (es) return;
   es = new EventSource("/api/events");
-  es.addEventListener("city-update", () => {
+  es.addEventListener("city-update", (message) => {
+    const notice = JSON.parse(message.data);
+    if (notice.date) window.dispatchEvent(new CustomEvent("leilon-morning", {detail: notice}));
     for (const fn of cityListeners) fn();
   });
   es.addEventListener("portrait-update", () => {

@@ -6,7 +6,7 @@ import { eq, isNotNull, or } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { buildings, citizens, citizenParents, citizenSiblings, city, townRecords } from "@/lib/schema";
 import { BUILDING_BLUEPRINTS, type Level } from "@/lib/game-data";
-import { canWork } from "@/lib/names";
+import { canWork, holdsWorkerSlot } from "@/lib/names";
 import { syncPopulation } from "@/lib/create-citizen";
 import { emitCityUpdate } from "@/lib/sse";
 import { availableWalkers, type Walker } from "@/lib/walkers";
@@ -112,7 +112,7 @@ export async function PATCH(
         .select()
         .from(citizens)
         .where(eq(citizens.buildingId, buildingId))
-        .all().filter(canWork).length;
+        .all().filter(holdsWorkerSlot).length;
       if (currentWorkers >= stats.workersMax) {
         return NextResponse.json(
           { error: `${building.name} is full (${currentWorkers}/${stats.workersMax} workers).` },
@@ -325,10 +325,10 @@ export async function PATCH(
     }
     // Away keeps the previous posting but reserves no seat. Never displace a replacement.
     let buildingId = citizen.buildingId;
-    if (!newAway && buildingId && canWork({ ...citizen, away: 0 })) {
+    if (!newAway && buildingId && holdsWorkerSlot({ ...citizen, away: 0 })) {
       const building = buildingId === "palisade" ? gatePost(cityRow.palisadeLevel) : db.select().from(buildings).where(eq(buildings.id, buildingId)).get();
       const capacity = building ? BUILDING_BLUEPRINTS[buildingId]?.[building.level as Level]?.workersMax ?? 0 : 0;
-      const occupied = db.select().from(citizens).where(eq(citizens.buildingId, buildingId)).all().filter(canWork).length;
+      const occupied = db.select().from(citizens).where(eq(citizens.buildingId, buildingId)).all().filter(holdsWorkerSlot).length;
       if (occupied >= capacity) buildingId = null;
     }
     db.update(citizens).set({ away: newAway, buildingId }).where(eq(citizens.id, citizenId)).run();

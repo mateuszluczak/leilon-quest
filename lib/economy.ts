@@ -3,7 +3,7 @@ import { foodBudget, isWorker, TRAITS } from "./traits";
 import type { Building, Citizen, City } from "./schema";
 import { BUILDING_BLUEPRINTS, builderDiscount, palisadeBonus, isBuildingClosed, townSafety, type Level } from "./game-data";
 import { calculateDailyRates, cityConditions, type DailyRates } from "./resources";
-import { canWork, hasWorkingHealth, citizenTypeLabel } from "./names";
+import { canWork, holdsWorkerSlot, hasWorkingHealth, citizenTypeLabel } from "./names";
 import { tradeForBuilding, tradeLevel, withWorkforce } from "./trades";
 
 export type Resource = "gold" | "materials" | "food";
@@ -179,7 +179,7 @@ export function buildEconomySnapshot(input: {
         name: privateIdentity ? "???" : `${c.firstName} ${c.lastName}`,
         notable, working, exhausted: !privateIdentity && c.status === "exhausted",
         traits: privateIdentity ? [] : c.traits.filter(t => t.revealed).map(t => TRAITS[t.id].name),
-        reason: working ? null : c.away ? "Away" : c.status === "injured" ? "Injured" : "Cannot work",
+        reason: working ? null : c.away ? "Away" : c.status === "injured" ? "Injured" : c.offDuty ? "Off duty · 1 day" : "Cannot work",
         level: level?.name ?? null,
         proficiency: level ? Math.round(level.efficiency * 100) : null,
         strongerTrade: stronger ? `${stronger.name} · ${Math.round(stronger.proficiency * 100)}%` : null,
@@ -187,7 +187,7 @@ export function buildEconomySnapshot(input: {
     }
     const crew = assigned.map(worker).sort((a, b) => Number(b.working) - Number(a.working) || a.name.localeCompare(b.name));
     const capacity = stats?.workersMax ?? 0;
-    const vacancies = status === "active" || status === "closed" ? Math.max(0, capacity - regular.length) : 0;
+    const vacancies = status === "active" || status === "closed" ? Math.max(0, capacity - assigned.filter(holdsWorkerSlot).length) : 0;
     const candidates = vacancies > 0 ? population.filter((c) => c.buildingId === null && c.concealed !== 1 && canWork(c))
       .sort((a, b) => trade ? b[trade.field] - a[trade.field] || a.id - b.id : a.lastName.localeCompare(b.lastName)).slice(0, 3).map(worker) : [];
     const rowRates = calculateDailyRates([building], 0, 0, 0, morale, 100, 0, city.materials);

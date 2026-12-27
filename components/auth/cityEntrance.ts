@@ -1,3 +1,5 @@
+import { preloadCity } from "../map/preloadCity";
+import type { AudioScene } from "@/lib/city-audio";
 import styles from "./cityEntrance.module.css";
 
 // The login route unmounts before the city paints. Keep only a noninteractive,
@@ -21,7 +23,7 @@ export function coverCityEntrance(screen: HTMLElement) {
   }
   copy.querySelector(".password-visibility")?.remove();
   const submit = copy.querySelector("button[type=submit]");
-  if (submit) submit.textContent = "Entering Leilon…";
+  if (submit) submit.textContent = document.documentElement.lang === "pl" ? "Wczytywanie miasta…" : "Loading city…";
 
   for (const side of ["left", "right"]) {
     const panel = document.createElement("div");
@@ -34,23 +36,25 @@ export function coverCityEntrance(screen: HTMLElement) {
   window.setTimeout(() => cover.remove(), 8000);
 }
 
-export function revealCity(city: HTMLElement) {
+export function revealCity(city: HTMLElement, ready: () => void, assets:string[], scene:AudioScene, track:string|null) {
   const cover = document.querySelector<HTMLElement>("." + styles.cover);
-  if (!cover) return;
+
 
   let cancelled = false;
   const open = () => {
-    if (cancelled || !cover.isConnected || cover.classList.contains(styles.opening)) return;
+    if (cancelled) return;
+    window.clearTimeout(fallback);
+    ready();
+    if (!cover?.isConnected || cover.classList.contains(styles.opening)) return;
     cover.addEventListener("animationend", () => cover.remove(), { once: true });
     cover.classList.add(styles.opening);
   };
 
   // The mobile layout swaps the map for the buildings list on mount.
   const frame = requestAnimationFrame(() => {
-    const images = Array.from(city.querySelectorAll<HTMLImageElement>("img:not([loading=lazy])"));
-    void Promise.allSettled(images.map(image => image.decode())).then(open);
+    void preloadCity(city,assets,scene,track,()=>cancelled).then(open,open);
   });
-  const fallback = window.setTimeout(open, 2200);
+  const fallback = window.setTimeout(open, 20000);
   return () => {
     cancelled = true;
     cancelAnimationFrame(frame);

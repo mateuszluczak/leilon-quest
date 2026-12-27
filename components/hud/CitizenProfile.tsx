@@ -56,7 +56,7 @@ export default function CitizenProfile({ citizen, assignment, onRefresh, profess
       </div>}>
       <div className="citizen-profile-content">
       <div className="citizen-profile-facts">
-        <CitizenStatusBadge gender={citizen.gender} status={citizen.status} away={citizen.away} />
+        <CitizenStatusBadge offDuty={citizen.offDuty} gender={citizen.gender} status={citizen.status} away={citizen.away} />
         <span>{tr(citizenLocationLabel(citizen))}</span>
         {!concealed && citizen.status !== "dead" && !citizen.draft && <div className="citizen-upkeep">
           <span><Wheat size={14} aria-hidden />{citizen.dailyFood} {tr("food / day")}</span>

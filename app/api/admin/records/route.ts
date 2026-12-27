@@ -8,7 +8,6 @@ export async function GET() {
     .select()
     .from(townRecords)
     .orderBy(desc(townRecords.gameDate), desc(townRecords.id))
-    .limit(200)
     .all();
 
   return NextResponse.json({ records });

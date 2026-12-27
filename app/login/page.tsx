@@ -4,6 +4,7 @@ import { useTranslation } from "@/lib/i18n";
 import { LanguagePicker } from "@/lib/i18n";
 
 import { useRef, useState } from "react";
+import { unlockLoginAudio, discardLoginAudio } from "@/lib/audio-start";
 import { coverCityEntrance } from "@/components/auth/cityEntrance";
 import PasswordInput from "@/components/auth/PasswordInput";
 import { useRouter } from "next/navigation";
@@ -22,6 +23,7 @@ export default function PlayerLoginPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    unlockLoginAudio();
     setLoading(true);
     setError("");
 
@@ -29,15 +31,16 @@ export default function PlayerLoginPage() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ password }),
-    });
+    }).catch(() => null);
 
-    if (res.ok) {
+    if (res?.ok) {
       if (screen.current) coverCityEntrance(screen.current);
       setPassword("");
       router.replace("/");
     } else {
-      const data = await res.json().catch(() => ({}));
-      setError(data.error ?? "Invalid password.");
+      discardLoginAudio();
+      const data = await res?.json().catch(() => ({}));
+      setError(data?.error ?? "Network error.");
       setLoading(false);
     }
   }

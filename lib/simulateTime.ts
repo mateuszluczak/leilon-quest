@@ -33,12 +33,15 @@ export function simulateTime(initial: { city: City; buildings: Building[]; citiz
     const daily = calculateDailyRates(active, total, 0, injured, morale, productionPercent, citizens.length ? foodBudget(citizens, active).total : undefined, city.materials);
     return { daily, patrol };
   }
+  const reports: {date:string; net:number[]; percent:number}[] = [];
+  let lastDay: import("./morning").DailyOutput | undefined;
   const initialRates = rates(city.currentDate, firstDayProduction);
   const round = (n: number) => Math.round(n * 10000) / 10000;
   for (let day = 0; day < days; day++) {
     const date = addDays(initial.city.currentDate, day);
     const nextDate = addDays(date, 1);
     const { daily, patrol } = day === 0 ? initialRates : rates(date);
+    const before = [city.gold, city.materials, city.food];
     city.lastPatrol = patrol;
     city.gold = round(city.gold + daily.gold);
     city.debtDays = city.gold < 0 ? city.debtDays + 1 : 0;
@@ -47,6 +50,17 @@ export function simulateTime(initial: { city: City; buildings: Building[]; citiz
     const foodBalance = round(city.food + daily.food);
     city.foodShortage = Math.max(0, -foodBalance);
     city.food = Math.max(0, foodBalance);
+    const net = [city.gold, city.materials, city.food].map((n,i) => round(n - before[i]));
+    const percent = day===0 ? firstDayProduction : 100;
+    reports.push({date:nextDate,net,percent});
+    if (day === days - 1) {
+      lastDay = {
+        percent,
+        gross: [daily.gold + daily.wages, daily.materials + daily.materialsUsed, daily.food + daily.foodConsumption].map(round),
+        net,
+        shortage: city.foodShortage, debt: Math.max(0, -city.gold),
+      };
+    }
     // A full day without a posting counts as rest, independent of production or training.
     for (const citizen of citizens) {
       if (!citizen.draft && citizen.status === "exhausted" && citizen.buildingId === null) {
@@ -89,6 +103,7 @@ export function simulateTime(initial: { city: City; buildings: Building[]; citiz
         });
       }
     }
+    for (const c of citizens) if (c.offDuty) c.offDuty = 0;
     for (const building of buildings) {
       if (!building.upgradeEndDate || building.upgradeEndDate > nextDate) continue;
       const level = NEXT_LEVEL[building.level as Level];
@@ -101,7 +116,7 @@ export function simulateTime(initial: { city: City; buildings: Building[]; citiz
   city.currentDate = toDate;
   if (days > 0 && toDate > (city.experienceThroughDate ?? "")) city.experienceThroughDate = toDate;
   return {
-    city, buildings: buildings.filter(b => b.id !== PALISADE_PROJECT || b.upgradeEndDate), citizens, completed, discoveries, accidents, rested, days, rates: initialRates.daily,
+    city, buildings: buildings.filter(b => b.id !== PALISADE_PROJECT || b.upgradeEndDate), citizens, completed, discoveries, accidents, rested, days, reports, lastDay, rates: initialRates.daily,
     gold: round(city.gold - starting.gold), materials: round(city.materials - starting.materials), food: round(city.food - starting.food),
   };
 }

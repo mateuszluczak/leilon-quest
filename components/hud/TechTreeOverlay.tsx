@@ -2,11 +2,12 @@
 
 import { useTranslation } from "@/lib/i18n";
 import { useEffect, useRef, useState } from "react";
-import { Check, Coins, Feather, Fence, Hammer, Hourglass, Layers, LockKeyhole, ScrollText, Sparkles } from "lucide-react";
+import { Check, Coins, Feather, Fence, Hammer, Hourglass, Layers, LockKeyhole, Swords, Sparkles } from "lucide-react";
 import { formatHarptosDate } from "@/lib/harptos";
 import { GUILD_NAME, numerals } from "@/lib/guild";
 import { techTree, type Branch } from "@/lib/tech-tree";
 import type { CitySnapshot } from "@/lib/types";
+import { QuestDetails } from "./QuestBoardOverlay";
 import CivicFilters from "./CivicFilters";
 import CivicModal from "./CivicModal";
 import styles from "./TechTreeOverlay.module.css";
@@ -43,6 +44,8 @@ export default function TechTreeOverlay({ snapshot, onClose }: { snapshot: CityS
     document.addEventListener("keydown", dismiss);
     return () => document.removeEventListener("keydown", dismiss);
   }, [hint]);
+  const [questId,setQuestId]=useState<number|null>(null);
+  const quest=snapshot.buildings.find(b=>b.upgradeQuest?.id===questId)?.upgradeQuest;
   const branches = techTree(snapshot);
   const query = search.trim().toLowerCase();
   const matches = branches.filter(b => [b.name, b.quest, ...b.steps.flatMap(s => [s.feature, ...s.effects])]
@@ -62,13 +65,18 @@ export default function TechTreeOverlay({ snapshot, onClose }: { snapshot: CityS
         const status = b.concealed ? "Unknown" : b.finish ? "Under construction" : b.blueprint ? "Blueprint" :
           b.current ? "Level " + numerals[b.current] : "Ruined";
         const cost = step?.cost;
+        const blocker = b.quest && snapshot.buildings.find(site=>site.id===b.id)?.upgradeQuest;
+        const questLink = b.quest && (blocker && !blocker.draft
+          ? <button type="button" className={styles.questLink} aria-haspopup="dialog"
+              onClick={()=>setQuestId(blocker.id)}><Swords size={14} aria-hidden />{tr.quest(b.quest)}</button>
+          : <span><Swords size={14} aria-hidden /> {tr.quest(b.quest)}</span>);
         return <article className={styles.branch} key={b.id}>
           <div className={styles.row}>
             <div className={styles.site}>
               {b.concealed ? <LockKeyhole /> : b.id === "palisade" ? <Fence /> :
                 <span aria-hidden className={styles.sprite} style={{backgroundImage: `url(/sprites/buildings/${b.id}-${b.id === "barge_yard" ? "ruined" : "level_1"}.png)`}} />}
               <div><h3>{tr(b.name)}</h3><span>{tr(status)}</span>
-                {b.quest && b.steps.length > b.current && <small><ScrollText size={12} /> {tr.quest(b.quest)}</small>}
+                {b.quest && b.steps.length > b.current && <small>{questLink}</small>}
               </div>
             </div>
             <div className={styles.steps}>
@@ -117,7 +125,7 @@ export default function TechTreeOverlay({ snapshot, onClose }: { snapshot: CityS
                 </div>
                 {step.requirement && <p>{tr(step.requirement)}</p>}
                 {step.tier > b.current + 1 && <p>{tr("Requires Level")} {numerals[step.tier - 1]} {tr("first.")}</p>}
-                {b.quest && <p>{tr("Quest required ·")} {tr.quest(b.quest)}</p>}
+                {b.quest && <p>{tr("Quest required ·")} {questLink}</p>}
                 {b.blueprint && <p>{tr("This blueprint is not yet available on the city map.")}</p>}
               </>}
           </section>}
@@ -131,5 +139,6 @@ export default function TechTreeOverlay({ snapshot, onClose }: { snapshot: CityS
         </div>
       </aside>}
     </div>
+    {quest && !quest.draft && <QuestDetails quest={quest} cityDate={snapshot.city.currentDate} onClose={()=>setQuestId(null)} />}
   </CivicModal>;
 }

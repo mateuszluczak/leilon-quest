@@ -82,3 +82,72 @@
   .date { font-size: 12px; }
   .toggle { min-height: 44px; }
 }
+
+.day {
+  display:flex;
+  align-items:center;
+  gap:14px;
+  padding:10px 16px;
+  color:var(--civic-muted);
+  background:rgba(139,106,32,.09);
+  font:600 12px/1.5 var(--font-cinzel),serif;
+  letter-spacing:.06em;
+}
+.day::after { content:""; flex:1; border-top:1px solid var(--civic-border); }
+@media (min-width:768px) {
+  .columns.gazette, .gazette .entry { grid-template-columns:minmax(0,1fr) 150px; }
+  .gazette .category { text-align:right; }
+}
+
+.chronicle { padding:0 20px 20px }
+.chronicle .gazette + .gazette { margin-top:20px }
+.chronicle .day {
+  padding:12px 0 7px;
+  color:var(--civic-ink);
+  font-size:15px;
+  letter-spacing:.03em;
+  background:none;
+  border-bottom:2px solid var(--civic-border-strong);
+}
+.chronicle .day::after { content:none }
+.chronicle .entry {
+  padding:12px 0;
+  background:none;
+  border-bottom:1px solid var(--civic-border);
+}
+.chronicle .entry:last-child { border-bottom:0 }
+.chronicle .icon { width:26px; height:26px; background:none; color:var(--civic-muted) }
+.chronicle .category { font-weight:500; color:var(--civic-muted) }
+.columns.gazette { padding-inline:20px }
+@media(max-width:767px) {
+  .chronicle { padding-inline:14px }
+  .chronicle .category { margin-left:36px }
+}
+
+.timeline { display:flex; flex:1 1 auto; min-height:0; overflow:hidden }
+.timeline .chronicle { position:relative; min-width:0; padding-right:8px; scrollbar-width:none }
+.timeline .chronicle::-webkit-scrollbar { display:none }
+.rail {
+  position:relative;
+  display:flex;
+  flex-direction:column;
+  flex:0 0 34px;
+  max-height:420px;
+  margin:20px 4px;
+  touch-action:none;
+  user-select:none;
+}
+.rail button { display:flex; justify-content:flex-end; align-items:center; flex:1 1 0; min-height:0; padding:0 8px 0 0 }
+.rail button::before { content:""; height:1px; width:10px; background:var(--civic-muted); opacity:.5 }
+.rail button:nth-child(5n+1)::before { width:16px }
+.rail button[aria-current]::before,.rail button[data-highlight=true]::before {
+  width:22px; height:3px; border-radius:2px; opacity:1; background:var(--civic-gold)
+}
+.rail span {
+  position:absolute; right:100%; transform:translateY(-50%); pointer-events:none; white-space:nowrap;
+  padding:5px 10px; background:#392918; color:#f9edcf; font:500 12px var(--font-cinzel),serif;
+  border-radius:4px; box-shadow:0 2px 6px #31220840;
+}
+.timeline .chronicle:has(+ .rail) { padding-bottom:0 }
+.timeline .chronicle:has(+ .rail) > div > :last-child { min-height:var(--day-height,0); }
+.columns.gazette { padding-right:46px }

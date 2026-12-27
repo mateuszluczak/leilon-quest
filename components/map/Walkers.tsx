@@ -1,4 +1,5 @@
 "use client";
+import { leaveMark } from "./trails";
 
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { forgeLane, type Point } from "./builderRoutes";
@@ -44,7 +45,7 @@ function Torch() {
   const ref = useRef<HTMLDivElement>(null);
   useFlicker(ref, true);
   return (
-    <div ref={ref} className="absolute inset-0" style={{ transform: "scaleX(var(--facing, 1))" }}>
+    <div ref={ref} className="absolute inset-0" style={{ transform: "scaleX(var(--chat-facing, var(--facing, 1)))" }}>
       <div className="absolute rounded-full" style={{
         left: -54, top: -45, width: 96, height: 70,
         background: "radial-gradient(ellipse, #ffae475c, #ff862529 44%, transparent 72%)",
@@ -110,8 +111,10 @@ const footOffsets = {
 const gateTowers: Point[] = [[1048,636], [1239,536], [3541,1645]];
 const occupiedTowers = new Set<Point>();
 
-function Pedestrian({ originX=0, originY=0, ratio=1, name, path: originalPath, constructionPath, crewPhase, patrolPhase, night, guests, neighbor }: {
-  originX?:number; originY?:number; ratio?:number;
+type Loft = React.RefObject<HTMLDivElement | null>;
+
+function Pedestrian({ galioLoft, originX=0, originY=0, ratio=1, name, path: originalPath, constructionPath, crewPhase, patrolPhase, night, guests, neighbor }: {
+  galioLoft?:Loft; originX?:number; originY?:number; ratio?:number;
   name: Walker; path: Point[]; constructionPath?: Point[] | null; crewPhase?: number; patrolPhase?: number; night?: boolean; guests?: boolean; neighbor?: Neighbor;
 }) {
   const scene = useContext(FootstepContext);
@@ -150,12 +153,23 @@ function Pedestrian({ originX=0, originY=0, ratio=1, name, path: originalPath, c
     }
     function updateLoad() {
       if (!builder || !person) return;
-      const sprite = direction === 1 ? "builder" : "builder-empty";
-      person.style.setProperty("--load", `url(/sprites/buildings-workers/${sprite}.png)`);
+      person.style.setProperty("--load", direction === 1 ? "var(--builder-loaded)" : "var(--builder-empty)");
     }
     updateLoad();
     let stride = distance;
+    const bored = name === "hazz" ? new Image() : null;
+    if (bored) bored.src = "/sprites/walking/hazz-bored.png";
+    let untilBreak = bored ? 5 + Math.random() * 6 : Infinity;
+    let breakTime = 0;
+    let breakLength = 0;
     let pose = -1;
+    const resumePatrol = () => {
+      if (!breakLength) return;
+      person.style.removeProperty("--hazz-sheet");
+      breakTime = breakLength = 0;
+      untilBreak = 14 + Math.random() * 14;
+      pose = -1;
+    };
     const showPose = (frame: number) => {
       if (frame === pose) return;
       pose = frame;
@@ -171,10 +185,42 @@ function Pedestrian({ originX=0, originY=0, ratio=1, name, path: originalPath, c
     let request = 0;
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
+    let facing = "";
+    let depth = "";
     const tick = (now: number) => {
       const elapsed = Math.min(now - (last ?? now), 100) / 1000;
       last = now;
-      if (!elapsed) person.style.opacity = "1";
+      if (person.dataset.chatting) {
+        resumePatrol();
+        showPose(0);
+        request = requestAnimationFrame(tick);
+        return;
+      }
+      if (!elapsed) {
+        person.style.opacity = "1";
+        person.toggleAttribute("data-social", !guests);
+      }
+      // Count only time spent walking. Hold the gaze on each side before
+      // returning to the exact same stride, without footsteps or snow marks.
+      if (bored && bored.complete && bored.naturalWidth && elapsed && (untilBreak -= elapsed) <= 0) {
+        if (!breakLength) {
+          breakLength = 6 + Math.random() * 4;
+          person.style.setProperty("--hazz-sheet", "url(/sprites/walking/hazz-bored.png)");
+          pose = -1;
+        }
+        breakTime += elapsed;
+        if (breakTime < breakLength) {
+          const frame = [0,1,2,2,2,3,4,5,6,6,6,7,0][Math.floor(13 * breakTime / breakLength)];
+          if (pose !== frame) {
+            pose = frame;
+            person.style.setProperty("--frame", `${-frame * 26}px`);
+            person.style.setProperty("--ground", frame >= 4 && frame <= 6 ? "-35.26px" : "-35px");
+          }
+          request = requestAnimationFrame(tick);
+          return;
+        }
+        resumePatrol();
+      }
       const [x,y] = path[index];
       const [toX,toY] = path[index + direction];
       const length = Math.hypot(toX - x, toY - y) * scale;
@@ -187,9 +233,14 @@ function Pedestrian({ originX=0, originY=0, ratio=1, name, path: originalPath, c
       const lane = builder ? (crewPhase - 1) * 8 : 0;
       const footX = (x + (toX - x) * fraction) * scale + lane;
       const footY = (y + (toY - y) * fraction) * scale + lane;
-      person.style.transform = `translate3d(${footX}px, ${footY}px, 0)`;
-      person.style.zIndex = String(Math.round(footY));
-      person.style.setProperty("--facing", (toX < x) !== guard ? "-1" : "1");
+      person.style.transform = `translate3d(${footX}px, ${footY}px, 0) scale(var(--stature, 1))`;
+      const nextDepth = String(Math.round(footY));
+      if (nextDepth !== depth) person.style.zIndex = depth = nextDepth;
+      const nextFacing = (toX < x) !== guard ? "-1" : "1";
+      if (nextFacing !== facing) {
+        facing = nextFacing;
+        person.style.setProperty("--facing", facing);
+      }
       if (neighbor === "child") scene?.setChild({x: footX, y: footY});
       const unit = guests ? 5 : builder ? 6.4 : stepLength;
       const cycle = (stride / unit) % 4;
@@ -197,6 +248,7 @@ function Pedestrian({ originX=0, originY=0, ratio=1, name, path: originalPath, c
       const footfall = guests || builder ? 2 * unit : unit;
       if (Math.floor(stride / footfall) !== Math.floor((stride - step) / footfall)) {
         const point = {x:originX + footX*ratio, y:originY + footY*ratio};
+        leaveMark(person, point.x, point.y, Math.atan2(toY-y,toX-x), Math.floor(stride/footfall)%2 ? 2 : -2);
         scene?.strike?.("feet", point);
         if (guard) scene?.strike?.("armor", point);
       }
@@ -270,7 +322,8 @@ function Pedestrian({ originX=0, originY=0, ratio=1, name, path: originalPath, c
       occupiedTowers.add(tower);
       const [x, y] = tower;
       showPose(0);
-      person!.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+      person!.style.transform = `translate3d(${x}px, ${y}px, 0) scale(var(--stature, 1))`;
+      depth = facing = "";
       person!.style.zIndex = String(y);
       person!.style.setProperty("--facing", (x < 2000) !== guard ? "-1" : "1");
       person!.style.opacity = "1";
@@ -289,13 +342,43 @@ function Pedestrian({ originX=0, originY=0, ratio=1, name, path: originalPath, c
       }, 18000 + Math.random() * 24000);
     }
 
+    let sleeping: HTMLDivElement | null = null;
+    function leaveLoft() {
+      if (sleeping) sleeping.hidden = true;
+      sleeping = null;
+    }
     function syncMotion() {
+      leaveLoft();
+      resumePatrol();
       if (neighbor === "child") scene?.setChild();
       cancelAnimationFrame(request);
       clearTimeout(timer);
       releaseTower();
+      person!.removeAttribute("data-social");
       last = undefined;
       if (motion.matches) return;
+      if (galioLoft?.current && !followed() && (pauseMs > 0 || Math.random() < .5)) {
+        const loft = galioLoft.current;
+        person!.style.opacity = "0";
+        pauseMs = 0;
+        timer = window.setTimeout(() => {
+          if (!loft.isConnected) {
+            request = requestAnimationFrame(tick);
+            return;
+          }
+          sleeping = loft;
+          loft.hidden = false;
+          timer = window.setTimeout(function wake() {
+            if (loft.hasAttribute("data-followed")) {
+              timer = window.setTimeout(wake, 1000);
+              return;
+            }
+            leaveLoft();
+            timer = window.setTimeout(()=>{ request = requestAnimationFrame(tick); }, 1800);
+          }, 8400 * (2 + Math.floor(Math.random()*3)));
+        }, 1200);
+        return;
+      }
       if (canWatch && !followed() && Math.random() < 0.35) {
         person!.style.opacity = "0";
         timer = window.setTimeout(startWatch, pauseMs);
@@ -312,23 +395,25 @@ function Pedestrian({ originX=0, originY=0, ratio=1, name, path: originalPath, c
     return () => {
       if (neighbor === "child") scene?.setChild();
       releaseTower();
+      resumePatrol();
+      leaveLoft();
       motion.removeEventListener("change", syncMotion);
       clearTimeout(timer);
       cancelAnimationFrame(request);
     };
-  }, [scene, originX, originY, ratio, name, originalPath, constructionPath, crewPhase, patrolPhase, guard, guests, neighbor]);
+  }, [galioLoft, scene, originX, originY, ratio, name, originalPath, constructionPath, crewPhase, patrolPhase, guard, guests, neighbor]);
 
   const frame = {
     position: "absolute",
     left: -13, top: -44, width: 26, height: 45,
     backgroundImage: neighbor ? `url(/sprites/buildings-workers/residential-${neighbors[neighbor].sheet}.png)`
       : guests ? "url(/sprites/buildings-workers/tavern.png)" : guard ? `url(/sprites/buildings-workers/barracks-${night ? "night" : "day"}.png)`
-      : crewPhase !== undefined ? "var(--load)" : `url(/sprites/walking/${name}.png)`,
+      : crewPhase !== undefined ? "var(--load)" : name === "hazz" ? "var(--hazz-sheet, url(/sprites/walking/hazz.png))" : `url(/sprites/walking/${name}.png)`,
     backgroundSize: "208px 117px",
     backgroundPosition: "var(--frame, 0px) var(--ground, -35px)",
     backgroundRepeat: "no-repeat",
     transformOrigin: "50% 44px",
-    transform: neighbor === "child" ? "scale(.85) scaleX(var(--facing, 1))" : "scaleX(var(--facing, 1))",
+    transform: neighbor === "child" ? "scale(.85) scaleX(var(--chat-facing, var(--facing, 1)))" : "scaleX(var(--chat-facing, var(--facing, 1)))",
   } as const;
   return (
     <div ref={ref} data-pedestrian aria-hidden="true" className="pointer-events-none absolute left-0 top-0 transition-opacity duration-500 motion-reduce:hidden"
@@ -346,8 +431,9 @@ function Pedestrian({ originX=0, originY=0, ratio=1, name, path: originalPath, c
   );
 }
 
-export default function Walkers({ names, constructionPath }: { names: Walker[]; constructionPath: Point[] | null }) {
+export default function Walkers({ names, constructionPath, galioLoft }: { galioLoft: Loft; names: Walker[]; constructionPath: Point[] | null }) {
   return names.map(name => <Pedestrian key={name} name={name}
+    galioLoft={name === "galio" ? galioLoft : undefined}
     constructionPath={name === "grizzelda" ? constructionPath : null}
     path={Object.hasOwn(routes, name) ? routes[name] : routes.gustaf} />);
 }
@@ -401,7 +487,7 @@ export function Neighbors({ child, elder, adult, homes, camp }: Record<Neighbor,
       active.set(i, { path, kind });
       publish();
       timers[i] = window.setTimeout(function leave() {
-        if (document.querySelector(`[data-resident="${kind}"][data-followed]`)) {
+        if (document.querySelector(`[data-resident="${kind}"][data-followed], [data-chatting] [data-resident="${kind}"]`)) {
           timers[i] = window.setTimeout(leave, 1000);
           return;
         }

@@ -9,8 +9,6 @@
   display: flex;
   gap: 5px;
   overflow-x: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--civic-border-strong) transparent;
   margin: 0 -6px 5px;
   padding: 6px;
 }

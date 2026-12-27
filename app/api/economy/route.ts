@@ -15,6 +15,6 @@ export async function GET() {
     city: cityRow, buildings: db.select().from(buildings).all(), citizens: roster(),
     fallbackPopulation: db.select().from(population).where(eq(population.id, 1)).get(), isDm,
   });
-  const records = db.select().from(townRecords).where(inArray(townRecords.type, ["resource", "time_advance", "upgrade", "stash"])).orderBy(desc(townRecords.id)).limit(5000).all();
+  const records = db.select().from(townRecords).where(inArray(townRecords.type, ["resource", "time_advance", "upgrade", "stash", "event"])).orderBy(desc(townRecords.id)).limit(5000).all();
   return NextResponse.json({ ...snapshot, history: buildResourceHistory(snapshot.date, snapshot.stock, records) });
 }

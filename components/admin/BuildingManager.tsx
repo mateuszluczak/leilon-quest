@@ -1,4 +1,6 @@
 "use client";
+import Editor from "./Editor";
+import StaffEditor from "./StaffEditor";
 import { useTranslation } from "@/lib/i18n";
 import { missingSpriteWarning } from "@/lib/building-sprites";
 import { PALISADE_PROJECT } from "@/lib/gates";
@@ -46,44 +48,145 @@ export default function BuildingManager({
   onAction,
 }: BuildingManagerProps) {
   const tr = useTranslation();
+  const [selected,setSelected] = useState<string>();
+  const [section,setSection]=useState("level");
+  function inspect(id:string, tab=selected ? section : "level") {
+    const wall = id==="palisade";
+    const staffAvailable=!wall || city.palisadeLevel>=2;
+    const available=tab==="staff" ? staffAvailable : !wall || tab==="map";
+    setSection(available ? tab : "level");
+    setSelected(id);
+  }
+  const current = buildings.find(b=>b.id===selected);
+  const project = buildings.find(b=>b.upgradeEndDate);
   const [search, setSearch] = useState("");
   const query = search.trim().toLowerCase();
-  const filtered = buildings.filter(b => b.id !== PALISADE_PROJECT && tr(b.name).toLowerCase().includes(query));
+  const [status,setStatus] = useState("all");
+  const pl = tr.language === "pl";
+  const hidden = new Set<string>(JSON.parse(city.hiddenBuildings));
+  const concealed = new Set<string>(JSON.parse(city.concealedBuildings));
+  const visibility = (id:string)=>hidden.has(id)?"hidden":concealed.has(id)?"concealed":"visible";
+  const labels = {
+    visible:pl?"Widoczny":"Visible",
+    concealed:pl?"Ukryte szczegóły":"Details concealed",
+    hidden:pl?"Poza mapą":"Hidden from map",
+  };
+  const filters = [
+    ["all",pl?"Wszystkie":"All"],["construction",pl?"W budowie":"Under construction"],
+    ["closed",pl?"Zamknięte":"Closed"],["ruined",pl?"Ruiny":"Ruined"],
+    ["staffed",pl?"Z obsadą":"Staffed"],
+    ["vacancies",pl?"Wolne miejsca":"Vacancies"],
+    ["quest",pl?"Rozbudowa wymaga zadania":"Quest blocks upgrade"], ...Object.entries(labels),
+  ];
+  const filtered = buildings.filter(b => {
+    if (b.id === PALISADE_PROJECT || ![tr(b.name),b.name].some(n=>n.toLowerCase().includes(query))) return false;
+    if (Object.hasOwn(labels,status)) return visibility(b.id)===status;
+    if (status==="construction") return !!b.upgradeEndDate;
+    if (status==="closed") return b.level!=="ruined" && !b.upgradeEndDate && isBuildingClosed(b);
+    if (status==="ruined") return b.level==="ruined" && !b.upgradeEndDate;
+    if (status==="quest") return !!NEXT_LEVEL[b.level as Level] && !b.upgradeEndDate && !!b.upgradeQuest && b.upgradeQuest.status!=="completed";
+    if (status==="vacancies") return b.level!=="ruined" && !hidden.has(b.id) &&
+      b.workers+(b.reservedSlots??0)<BUILDING_BLUEPRINTS[b.id][b.level as Level].workersMax;
+    if (status==="staffed") return b.workers>0 || (b.notableWorkers??0)>0;
+    return true;
+  });
+  const showWall = [tr("Palisade"),"Palisade"].some(n=>n.toLowerCase().includes(query)) &&
+    (status==="all" || (status==="construction" && buildings.some(b=>b.id===PALISADE_PROJECT && b.upgradeEndDate)) ||
+      (status==="vacancies" && city.palisadeLevel>=2 && gateGuards<4) || (status==="staffed" && !!gateGuards) || (status==="ruined" && !city.palisadeLevel && !buildings.some(b=>b.id===PALISADE_PROJECT)));
   const guild = buildings.find(b => b.id === "builders_guild");
   const builders = guild && guild.level !== "ruined" && !guild.upgradeEndDate && !JSON.parse(city.hiddenBuildings).includes(guild.id)
     ? guild.effectiveWorkers ?? guild.workers : 0;
 
   return (
-    <div className="space-y-4">
-      {/* Search */}
+    <div data-manager>
+      <div className="flex flex-wrap items-center gap-2">
       <input
-        type="text"
+        type="search"
         placeholder={tr("Search buildings…")}
         value={search}
         onChange={(e) => setSearch(e.target.value)}
         className="w-full max-w-xs rounded-lg border border-stone-700/60 bg-stone-800/60 px-3 py-2 text-sm text-stone-100 placeholder-stone-600 focus:border-amber-600/60 focus:outline-none"
       />
 
-      {tr("Palisade").toLowerCase().includes(query) && <PalisadeCard gateGuards={gateGuards} guildTier={tierOf(guild?.level)}
-        builders={builders} construction={buildings.find(b => b.upgradeEndDate)} city={city} onAction={onAction} />}
-
-      {/* Buildings */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-        {filtered.map((b) => (
-          <BuildingCard
-            key={b.id}
-            sprites={sprites}
-            building={b}
-            city={city}
-            buildings={buildings}
-            onAction={onAction}
-          />
-        ))}
-        {filtered.length === 0 && !tr("Palisade").toLowerCase().includes(query) && (
-          <p className="col-span-full py-8 text-center text-sm italic text-stone-600">
-            {tr("No buildings match “")}{search}&rdquo;.
-          </p>
-        )}
+      <select aria-label={pl?"Stan budynku":"Building status"} value={status} onChange={e=>setStatus(e.target.value)}
+        className="rounded-lg border border-stone-700 bg-stone-800 px-3 py-2">
+        {filters.map(([id,label])=><option key={id} value={id}>{label}</option>)}
+      </select>
+      <span className="text-sm text-stone-400">{pl?"Wyniki":"Results"} · {filtered.length+Number(showWall)}</span>
+      </div>
+      <div data-workspace>
+      <div data-list>
+      <div data-directory>
+        <div><span>{pl?"Budynek":"Building"}</span><span>{tr("Level")}</span><span>{pl?"Obsada":"Staff"}</span><span>{pl?"Stan":"Status"}</span></div>
+        {showWall && <article data-current={selected==="palisade"}>
+          <button data-record onClick={()=>inspect("palisade")}>
+            <strong>{tr("Palisade")}</strong><span>{city.palisadeLevel || tr("Ruined")}</span>
+            <span>{city.palisadeLevel>=2 ? (gateGuards??0)+" / 4" : "—"}</span>
+            <span>{project?.id===PALISADE_PROJECT && project.upgradeEndDate ? formatHarptosDate(project.upgradeEndDate) : "—"}</span>
+          </button>
+          <div data-shortcuts>
+            <button onClick={()=>inspect("palisade","level")}>{pl?"Rozbudowa":"Upgrade"}</button>
+            {city.palisadeLevel>=2 && <button onClick={()=>inspect("palisade","staff")}>{pl?"Obsada":"Staff"}</button>}
+            <button onClick={()=>inspect("palisade","map")}>{pl?"Mapa":"Map"}</button>
+          </div>
+        </article>}
+        {filtered.map(b=>{
+          const max = BUILDING_BLUEPRINTS[b.id][b.level as Level].workersMax;
+          const closed = b.level!=="ruined" && isBuildingClosed(b);
+          return <article key={b.id} data-current={selected===b.id}>
+            <button data-record onClick={()=>inspect(b.id)}>
+            <strong>{tr(b.name)}{visibility(b.id)!=="visible" && <small>{labels[visibility(b.id)]}</small>}</strong>
+            <span>{tr(LEVEL_LABEL[b.level as Level])}</span>
+            <span>{max ? (b.workers+(b.reservedSlots??0))+" / "+max : b.notableWorkers?"":"—"}{b.notableWorkers ? (max?" + ":"")+b.notableWorkers+" NPC" : ""}</span>
+            <span className={b.upgradeEndDate?"text-amber-300":closed?"text-red-300":""}>
+              {b.upgradeEndDate ? (pl?"Do ":"Until ")+formatHarptosDate(b.upgradeEndDate)
+                : hidden.has(b.id) ? (pl?"Wyłączony":"Disabled")
+                : b.level==="ruined" ? "—" : closed ? tr("Closed") : (pl?"Aktywny":"Active")}
+            </span>
+            </button>
+            <div data-shortcuts>
+              <button onClick={()=>inspect(b.id,"level")}>{pl?"Rozbudowa":"Upgrade"}</button>
+              <button onClick={()=>inspect(b.id,"staff")}>{pl?"Obsada":"Staff"}</button>
+              <button onClick={()=>inspect(b.id,"production")}>{pl?"Produkcja":"Production"}</button>
+              <button onClick={()=>inspect(b.id,"map")}>{pl?"Mapa":"Map"}</button>
+            </div>
+          </article>;
+        })}
+      </div>
+      {!filtered.length && !showWall && <p>{pl?"Brak pasujących budynków":"No matching buildings"}</p>}
+      </div>
+      {selected && <Editor dock key={selected} title={current ? tr(current.name) : tr("Palisade")} close={()=>setSelected(undefined)}>
+        <div data-inspector>
+        <nav>
+          {Object.entries({
+            level:pl?"Rozbudowa":"Upgrade",
+            ...((current || city.palisadeLevel>=2) && {staff:pl?"Obsada":"Staff"}),
+            ...(current && {production:pl?"Produkcja":"Production", description:tr("Description")}),
+            map:pl?"Mapa":"Map",
+          }).map(([id,label])=><button key={id} aria-pressed={section===id} onClick={()=>setSection(id)}>{label}</button>)}
+        </nav>
+        {section==="map" && (current ? <>
+        <label className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          {tr("Building Visibility")}
+          <select className="rounded border border-stone-600 bg-stone-800 px-3 py-2" value={visibility(current.id)}
+            onChange={e=>onAction("/api/admin/settings",{visibility:{id:current.id,mode:e.target.value}})}>
+            <option value="visible">{pl?"Widoczny z nazwą i poziomem":"Show name and level"}</option>
+            <option value="concealed">{pl?"Pokaż bez nazwy i poziomu":"Hide name and level"}</option>
+            <option value="hidden">{pl?"Usuń z mapy i gospodarki":"Hide from map and economy"}</option>
+          </select>
+        </label>
+        <MapPositionEditor building={current} onAction={onAction} />
+        </> : <PalisadePositionEditor mapX={city.palisadeMapX} mapY={city.palisadeMapY} onAction={onAction} />)}
+        {section==="description" && current && <DescriptionEditor building={current} onAction={onAction} />}
+        {section==="staff" && <StaffEditor id={selected} ruined={current?.level==="ruined"} locked={selected==="builders_guild" && !!project}
+          capacity={current ? BUILDING_BLUEPRINTS[current.id][current.level as Level].workersMax : city.palisadeLevel>=2?4:0}
+          onAction={onAction} />}
+        {section==="production" && current && <ResourceEditor key={current.level} building={current} onAction={onAction}/>}
+        {section==="level" && (current ? <BuildingCard sprites={sprites} building={current} city={city} buildings={buildings} onAction={onAction}/>
+          : <PalisadeCard gateGuards={gateGuards} guildTier={tierOf(guild?.level)}
+            builders={builders} construction={project} city={city} onAction={onAction} />)}
+        </div>
+      </Editor>}
       </div>
     </div>
   );
@@ -115,10 +218,10 @@ function PalisadeCard({
 
 
   return (
-    <div className="rounded-xl border border-stone-700/60 bg-stone-900/60 p-4">
+    <div>
       <div className="mb-3 flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <span className="font-bold text-stone-200">{tr("Palisade")}</span>
+
           <span className={`rounded px-2 py-0.5 text-xs font-semibold ${LEVEL_BADGE[levels[level]]}`}>
             {tr(upgradeLabel)}
           </span>
@@ -132,11 +235,6 @@ function PalisadeCard({
       <LevelActions key={level} id="palisade" name="Palisade" level={levels[level]} started={!!due}
         canStart={!construction && !requirement} cost={cost} days={next?.days} stepName={next?.name}
         cantAfford={cantAfford} onAction={onAction} />
-      <PalisadePositionEditor
-        mapX={city.palisadeMapX}
-        mapY={city.palisadeMapY}
-        onAction={onAction}
-      />
     </div>
   );
 }
@@ -151,7 +249,6 @@ function PalisadePositionEditor({
   onAction: (url: string, body: object) => Promise<void>;
 }) {
   const tr = useTranslation();
-  const [open, setOpen] = useState(false);
   const [x, setX] = useState(mapX);
   const [y, setY] = useState(mapY);
   const [saving, setSaving] = useState(false);
@@ -168,15 +265,8 @@ function PalisadePositionEditor({
   }
 
   return (
-    <div className="mt-3 border-t border-stone-800/60 pt-3">
-      <button
-        onClick={() => setOpen((o) => !o)}
-        className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-widest text-stone-600 hover:text-stone-400 transition"
-      >
-        <span>{open ? "▾" : "▸"}</span> {tr("Map Position")}
-      </button>
-
-      {open && (
+    <section>
+      <h3>{tr("Map Position")}</h3>
         <div className="mt-2 space-y-2">
           <div className="flex gap-2 items-end flex-wrap">
             <NumInput label={"X px"} value={x} min={0} max={99999} onChange={setX} />
@@ -190,8 +280,7 @@ function PalisadePositionEditor({
             </button>
           </div>
         </div>
-      )}
-    </div>
+    </section>
   );
 }
 
@@ -247,11 +336,11 @@ function BuildingCard({
   const nextStats = nextLevel ? bp[nextLevel] : null;
 
   return (
-    <div className="rounded-xl border border-stone-700/50 bg-stone-900/50 p-4">
+    <div>
       {/* Header */}
       <div className="mb-3 flex items-start justify-between">
         <div>
-          <span className="font-bold text-stone-200">{tr(building.name)}</span>
+
           <div className="mt-0.5">
             <span className={`rounded px-2 py-0.5 text-xs font-semibold ${LEVEL_BADGE[currentLevel]}`}>
               {tr(LEVEL_LABEL[currentLevel])}
@@ -350,8 +439,8 @@ function BuildingCard({
         </div>
       )}
 
-      <QuestLinkEditor key={building.upgradeQuestId} building={building} onAction={onAction} />
-
+      {nextLevel && !underConstruction && isAnyUnderConstruction && <p className="mb-2 text-sm text-amber-300">{tr(buildings.find(b=>b.upgradeEndDate)?.name)} {tr("is already under construction.")}</p>}
+      {cantAfford && !underConstruction && <p className="mb-2 text-sm text-amber-300">{tr.language==="pl"?"Brakuje złota lub materiałów.":"Insufficient gold or materials."}</p>}
       {/* Actions */}
       {requirement && <p className="mb-2 text-xs text-amber-300">{tr(requirement)}</p>}
       {downgradeBlocked && <p className="mb-2 text-xs text-stone-400">{tr("Downgrade blocked by other buildings.")}</p>}
@@ -360,14 +449,8 @@ function BuildingCard({
         cantAfford={cantAfford} downgradeBlocked={!!downgradeBlocked}
         upWarning={upWarning} downWarning={downWarning} onAction={onAction} />
 
-      {/* Worker assignment for worker-based buildings */}
-      {bp[currentLevel].workersMax > 0 && (
-        <WorkerEditor key={building.workers} building={building} stats={bp[currentLevel]} crew={crew} onAction={onAction} />
-      )}
+      <div className="mt-5"><QuestLinkEditor key={building.upgradeQuestId} building={building} onAction={onAction} /></div>
 
-      <ResourceEditor building={building} onAction={onAction} />
-      <DescriptionEditor building={building} onAction={onAction} />
-      <MapPositionEditor building={building} onAction={onAction} />
     </div>
   );
 }
@@ -386,17 +469,17 @@ function QuestLinkEditor({
   onAction: (url: string, body: object) => Promise<void>;
 }) {
   const tr = useTranslation();
-  const [open, setOpen] = useState(false);
-  const [quests, setQuests] = useState<QuestOption[]>([]);
+  const [questError,setQuestError]=useState(false);
+  const [quests, setQuests] = useState<QuestOption[]>(building.upgradeQuest ? [building.upgradeQuest] : []);
   const [selected, setSelected] = useState<string>(String(building.upgradeQuestId ?? ""));
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (!open) return;
     fetch("/api/quests")
       .then((r) => r.json())
-      .then((d) => setQuests(d.quests ?? []));
-  }, [open]);
+      .then((d) => {if(d.quests) setQuests(d.quests)})
+      .catch(()=>setQuestError(true));
+  }, []);
 
   async function save() {
     setSaving(true);
@@ -406,34 +489,14 @@ function QuestLinkEditor({
       questId: selected ? parseInt(selected) : null,
     });
     setSaving(false);
-    setOpen(false);
   }
 
-  const currentQuest = building.upgradeQuest as { id: number; title: string; status: string } | null;
-
   return (
-    <div className="mb-3">
-      <button
-        onClick={() => {
-          if (!open) setSelected(String(building.upgradeQuestId ?? ""));
-          setOpen(!open);
-        }}
-        className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-widest text-stone-600 hover:text-stone-400 transition"
-      >
-        <span>{open ? "▾" : "▸"}</span>
-        {tr("Upgrade Requirement")}
-        {currentQuest && (
-          <span className={`ml-2 rounded px-1.5 py-0.5 text-[9px] font-semibold ${
-            currentQuest.status === "completed" ? "bg-green-900/50 text-green-400" : "bg-amber-900/50 text-amber-500"
-          }`}>
-            {tr.quest(currentQuest.title)}
-          </span>
-        )}
-      </button>
-
-      {open && (
-        <div className="mt-2 space-y-2">
-          <select
+    <section>
+      <h3>{tr("Upgrade Requirement")}</h3>
+        {questError && <p role="alert">{tr.language==="pl"?"Nie udało się pobrać zadań.":"Failed to load quests."}</p>}
+        <div className="flex items-center gap-2">
+          <select aria-label={tr("Upgrade Requirement")}
             value={selected}
             onChange={(e) => setSelected(e.target.value)}
             className="w-full rounded border border-stone-700/60 bg-stone-800/60 px-2 py-1.5 text-xs text-stone-100 focus:border-amber-600/60 focus:outline-none"
@@ -448,82 +511,15 @@ function QuestLinkEditor({
           <div className="flex gap-2">
             <button
               onClick={save}
-              disabled={saving}
+              disabled={saving || selected===String(building.upgradeQuestId??"")}
               className="rounded bg-amber-700 px-3 py-1.5 text-xs font-semibold text-amber-100 hover:bg-amber-600 transition disabled:opacity-40"
             >
               {saving ? "…" : tr("Save")}
             </button>
-            <button
-              onClick={() => setOpen(false)}
-              className="rounded border border-stone-700 px-3 py-1.5 text-xs text-stone-400 hover:text-stone-200 transition"
-            >
-              {tr("Cancel")}
-            </button>
+
           </div>
         </div>
-      )}
-    </div>
-  );
-}
-
-function WorkerEditor({
-  crew,
-  building,
-  stats,
-  onAction,
-}: {
-  building: BuildingWithNpcs;
-  stats: LevelStats;
-  crew: ReturnType<typeof dailyCrewTotals>;
-  onAction: (url: string, body: object) => Promise<void>;
-}) {
-  const tr = useTranslation();
-  const [workers, setWorkers] = useState(building.workers);
-  const [saving, setSaving] = useState(false);
-
-  async function save(n: number) {
-    const clamped = Math.max(0, Math.min(stats.workersMax, n));
-    setWorkers(clamped);
-    setSaving(true);
-    await onAction("/api/admin/buildings", { buildingId: building.id, action: "set_workers", workers: clamped });
-    setSaving(false);
-  }
-
-  const { output, gold, food, materials, wages, materialsUsed } = crew;
-  const dailyProd = output > 0 || wages > 0
-    ? [
-        gold > 0 && `+${gold.toFixed(1)} gold/day`,
-        food > 0 && `+${food.toFixed(1)} food/day`,
-        materials > 0 && `+${materials.toFixed(1)} mats/day`,
-        materialsUsed > 0 && `−${materialsUsed.toFixed(1)} mats/day`,
-        wages > 0 && `-${wages.toFixed(1)} gold/day wages`,
-      ].filter(Boolean).map(tr).join(", ")
-    : "No production";
-
-  return (
-    <div className="mt-3 border-t border-stone-800/60 pt-3">
-      <p className="mb-2 text-[10px] font-bold uppercase tracking-widest text-stone-500">{tr("Workers")}</p>
-      <div className="flex items-center gap-3">
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => save(workers - 1)}
-            disabled={workers === 0 || saving}
-            className="rounded border border-stone-700 px-1.5 py-0.5 text-xs text-stone-400 hover:text-stone-200 hover:border-stone-500 transition disabled:opacity-30"
-          >−</button>
-          <span className="w-16 text-center text-sm font-bold text-stone-200 tabular-nums">
-            {workers} / {stats.workersMax}
-          </span>
-          <button
-            type="button"
-            onClick={() => save(workers + 1)}
-            disabled={workers >= stats.workersMax || saving}
-            className="rounded border border-stone-700 px-1.5 py-0.5 text-xs text-stone-400 hover:text-stone-200 hover:border-stone-500 transition disabled:opacity-30"
-          >+</button>
-        </div>
-        <span className="text-xs text-stone-500">{saving ? tr("Saving…") : tr(dailyProd)}</span>
-      </div>
-    </div>
+    </section>
   );
 }
 
@@ -540,7 +536,6 @@ function ResourceEditor({
   const bpStats = bp?.[currentLevel];
   const hasWorkers = (bpStats?.workersMax ?? 0) > 0;
 
-  const [open, setOpen] = useState(false);
   const [gold, setGold] = useState(building.goldPerDay);
   const [mats, setMats] = useState(building.matsPerDay);
   const [food, setFood] = useState(building.foodPerDay);
@@ -548,18 +543,6 @@ function ResourceEditor({
   const [foodW, setFoodW] = useState(building.foodPerWorker ?? bpStats?.foodPerWorker ?? 0);
   const [matsW, setMatsW] = useState(building.matsPerWorker ?? bpStats?.matsPerWorker ?? 0);
   const [saving, setSaving] = useState(false);
-
-  function handleOpen() {
-    setOpen((o) => !o);
-    if (!open) {
-      setGold(building.goldPerDay);
-      setMats(building.matsPerDay);
-      setFood(building.foodPerDay);
-      setWage(building.wagePerWorker ?? bpStats?.wagePerWorker ?? 0);
-      setFoodW(building.foodPerWorker ?? bpStats?.foodPerWorker ?? 0);
-      setMatsW(building.matsPerWorker ?? bpStats?.matsPerWorker ?? 0);
-    }
-  }
 
   async function save() {
     setSaving(true);
@@ -572,23 +555,15 @@ function ResourceEditor({
       ...(hasWorkers ? { wagePerWorker: wage, foodPerWorker: foodW, matsPerWorker: matsW } : {}),
     });
     setSaving(false);
-    setOpen(false);
   }
 
   return (
-    <div className="mt-3 border-t border-stone-800/60 pt-3">
-      <button
-        onClick={handleOpen}
-        className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-widest text-stone-600 hover:text-stone-400 transition"
-      >
-        <span>{open ? "▾" : "▸"}</span> {tr("Resource Production")}
-      </button>
-
-      {open && (
+    <section>
+      <h3>{tr("Resource Production")}</h3>
         <div className="mt-2 space-y-3">
           <div>
-            <p className="mb-1.5 text-[9px] font-bold uppercase tracking-widest text-stone-600">{tr("Flat rates (per day)")}</p>
-            <p className="mb-1.5 text-[10px] text-stone-500">{tr("Positive = produces, negative = consumes. Decimals allowed.")}</p>
+            <p className="mb-1.5 text-xs font-medium text-stone-600">{tr("Flat rates (per day)")}</p>
+            <p className="mb-1.5 text-xs text-stone-500">{tr("Positive = produces, negative = consumes. Decimals allowed.")}</p>
             <div className="flex gap-2 items-end flex-wrap">
               <RealInput label={tr("Gold/day")} value={gold} onChange={setGold} />
               <RealInput label={tr("Mats/day")} value={mats} onChange={setMats} />
@@ -598,9 +573,9 @@ function ResourceEditor({
 
           {hasWorkers && (
             <div>
-              <p className="mb-1.5 text-[9px] font-bold uppercase tracking-widest text-stone-600">{tr("Per-worker rates (per worker per day)")}</p>
+              <p className="mb-1.5 text-xs font-medium text-stone-600">{tr("Per-worker rates (per worker per day)")}</p>
               {bpStats && (
-                <p className="mb-1.5 text-[10px] text-stone-500">
+                <p className="mb-1.5 text-xs text-stone-500">
                   {tr("Blueprint defaults: wage")} {bpStats.wagePerWorker}{tr(", food")} {bpStats.foodPerWorker}{tr(", mats")} {bpStats.matsPerWorker}
                 </p>
               )}
@@ -620,16 +595,10 @@ function ResourceEditor({
             >
               {saving ? "…" : tr("Save")}
             </button>
-            <button
-              onClick={() => setOpen(false)}
-              className="rounded border border-stone-700 px-3 py-1.5 text-xs text-stone-400 hover:text-stone-200 transition"
-            >
-              {tr("Cancel")}
-            </button>
+
           </div>
         </div>
-      )}
-    </div>
+    </section>
   );
 }
 
@@ -641,7 +610,6 @@ function DescriptionEditor({
   onAction: (url: string, body: object) => Promise<void>;
 }) {
   const tr = useTranslation();
-  const [open, setOpen] = useState(false);
   const [value, setValue] = useState(building.description ?? "");
   const [saving, setSaving] = useState(false);
 
@@ -653,24 +621,16 @@ function DescriptionEditor({
       description: value,
     });
     setSaving(false);
-    setOpen(false);
   }
 
   return (
-    <div className="mt-3 border-t border-stone-800/60 pt-3">
-      <button
-        onClick={() => { setOpen((o) => !o); if (!open) setValue(building.description ?? ""); }}
-        className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-widest text-stone-600 hover:text-stone-400 transition"
-      >
-        <span>{open ? "▾" : "▸"}</span> {tr("Description")}
-      </button>
-
-      {open && (
+    <section>
+      <h3>{tr("Description")}</h3>
         <div className="mt-2 space-y-2">
-          <textarea
+          <textarea aria-label={tr("Description")}
             value={value}
             onChange={(e) => setValue(e.target.value)}
-            rows={3}
+            rows={7}
             placeholder={tr("Building description…")}
             className="w-full rounded border border-stone-700/60 bg-stone-800/60 px-2 py-1.5 text-xs text-stone-100 placeholder-stone-600 focus:outline-none focus:border-amber-600/60 resize-none"
           />
@@ -682,16 +642,10 @@ function DescriptionEditor({
             >
               {saving ? "…" : tr("Save")}
             </button>
-            <button
-              onClick={() => setOpen(false)}
-              className="rounded border border-stone-700 px-3 py-1.5 text-xs text-stone-400 hover:text-stone-200 transition"
-            >
-              {tr("Cancel")}
-            </button>
+
           </div>
         </div>
-      )}
-    </div>
+    </section>
   );
 }
 
@@ -703,7 +657,6 @@ function MapPositionEditor({
   onAction: (url: string, body: object) => Promise<void>;
 }) {
   const tr = useTranslation();
-  const [open, setOpen] = useState(false);
   const [x, setX] = useState(building.mapX);
   const [y, setY] = useState(building.mapY);
   const [w, setW] = useState(building.spriteSize);
@@ -724,15 +677,8 @@ function MapPositionEditor({
   }
 
   return (
-    <div className="mt-3 border-t border-stone-800/60 pt-3">
-      <button
-        onClick={() => setOpen((o) => !o)}
-        className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-widest text-stone-600 hover:text-stone-400 transition"
-      >
-        <span>{open ? "▾" : "▸"}</span> {tr("Map Position")}
-      </button>
-
-      {open && (
+    <section>
+      <h3>{tr("Map Position")}</h3>
         <div className="mt-2 space-y-2">
           <div className="flex gap-2 items-end flex-wrap">
             <NumInput label={"X px"} value={x} min={0} max={99999} onChange={setX} />
@@ -748,8 +694,7 @@ function MapPositionEditor({
             </button>
           </div>
         </div>
-      )}
-    </div>
+    </section>
   );
 }
 
@@ -768,8 +713,8 @@ function NumInput({
 }) {
   const tr = useTranslation();
   return (
-    <div className="flex flex-col gap-0.5">
-      <span className="text-[9px] font-bold uppercase tracking-widest text-stone-600">{tr(label)}</span>
+    <label className="flex flex-col gap-0.5">
+      <span className="text-xs font-medium text-stone-600">{tr(label)}</span>
       <input
         type="number"
         min={min}
@@ -778,7 +723,7 @@ function NumInput({
         onChange={(e) => onChange(Number(e.target.value))}
         className="w-16 rounded border border-stone-700/60 bg-stone-800/60 px-2 py-1 text-xs text-stone-100 tabular-nums focus:outline-none focus:border-amber-600/60"
       />
-    </div>
+    </label>
   );
 }
 
@@ -793,8 +738,8 @@ function RealInput({
 }) {
   const tr = useTranslation();
   return (
-    <div className="flex flex-col gap-0.5">
-      <span className="text-[9px] font-bold uppercase tracking-widest text-stone-600">{tr(label)}</span>
+    <label className="flex flex-col gap-0.5">
+      <span className="text-xs font-medium text-stone-600">{tr(label)}</span>
       <input
         type="number"
         step="0.5"
@@ -802,7 +747,7 @@ function RealInput({
         onChange={(e) => onChange(parseFloat(e.target.value) || 0)}
         className="w-20 rounded border border-stone-700/60 bg-stone-800/60 px-2 py-1 text-xs text-stone-100 tabular-nums focus:outline-none focus:border-amber-600/60"
       />
-    </div>
+    </label>
   );
 }
 

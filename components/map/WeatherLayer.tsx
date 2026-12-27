@@ -118,7 +118,9 @@ export default function WeatherLayer({ scene, weather, nightMode, viewport, scal
     const resize = new ResizeObserver(() => {
       w = container.clientWidth;
       h = container.clientHeight;
-      ratio = Math.min(window.devicePixelRatio, 2);
+      // Keep the translucent rain layer below two million pixels on Retina tablets.
+      const budget = window.matchMedia("(pointer: coarse)").matches ? 2_000_000 : 6_000_000;
+      ratio = Math.min(window.devicePixelRatio, 2, Math.sqrt(budget / Math.max(1,w*h)));
       el.width = Math.round(w * ratio);
       el.height = Math.round(h * ratio);
       el.style.width = w + "px";
@@ -126,7 +128,8 @@ export default function WeatherLayer({ scene, weather, nightMode, viewport, scal
       draw();
     });
     resize.observe(container);
-    repaint.current = draw;
+    // Animated weather already picks up camera changes on its next frame.
+    repaint.current = () => { if (motion.matches) draw(); };
     motion.addEventListener("change", restart);
     document.addEventListener("visibilitychange", restart);
     restart();

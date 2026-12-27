@@ -6,7 +6,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { buildings, citizens, city, quests, townRecords } from "@/lib/schema";
-import { canWork } from "@/lib/names";
+import { canWork, holdsWorkerSlot } from "@/lib/names";
 import {
   BUILDING_BLUEPRINTS,
   NEXT_LEVEL,
@@ -115,12 +115,15 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: "Building not found" }, { status: 404 });
     }
     const stats = blueprint[building.level as Level];
-    const target = Math.max(0, Math.min(stats.workersMax, body.workers ?? 0));
+
 
     // Current workers assigned to this building
-    const assigned = db.select().from(citizens)
+    const posted = db.select().from(citizens)
       .where(eq(citizens.buildingId, buildingId))
-      .all().filter(canWork);
+      .all().filter(holdsWorkerSlot);
+    const assigned = posted.filter(canWork);
+    const reserved = posted.length - assigned.length;
+    const target = Math.max(0, Math.min(stats.workersMax - reserved, body.workers ?? 0));
 
     if (buildingId === "builders_guild" && target < assigned.length) {
       const construction = db.select().from(buildings).where(isNotNull(buildings.upgradeEndDate)).get();

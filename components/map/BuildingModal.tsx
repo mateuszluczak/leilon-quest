@@ -507,13 +507,13 @@ export function WorkerSection({
             aria-label={tr("Add one worker")}
             className="building-worker-stepper"
             onClick={() => setW(workers + 1)}
-            disabled={workers >= stats.workersMax || freeWorkers <= 0 || saving || !!lockReason}
+            disabled={workers + (building.reservedSlots ?? 0) >= stats.workersMax || freeWorkers <= 0 || saving || !!lockReason}
             title={tr(lockReason ?? undefined)}
             style={{
               width: "20px", height: "20px", borderRadius: "3px",
               border: `1px solid ${P.border}`, background: "rgba(139,106,48,0.06)",
-              color: P.ink, cursor: (workers >= stats.workersMax || freeWorkers <= 0 || lockReason) ? "default" : "pointer",
-              opacity: (workers >= stats.workersMax || freeWorkers <= 0 || lockReason) ? 0.3 : 1, fontSize: "13px", lineHeight: 1,
+              color: P.ink, cursor: (workers + (building.reservedSlots ?? 0) >= stats.workersMax || freeWorkers <= 0 || lockReason) ? "default" : "pointer",
+              opacity: (workers + (building.reservedSlots ?? 0) >= stats.workersMax || freeWorkers <= 0 || lockReason) ? 0.3 : 1, fontSize: "13px", lineHeight: 1,
               display: "flex", alignItems: "center", justifyContent: "center",
             }}
           >+</button>

@@ -122,6 +122,18 @@ function translator(language: Language) {
       return n + " " + (language === "pl" ? nouns.year[form(n)] : "yrs");
     },
     record(type: string, text: string, translated?: string | null) {
+      if (type === "time_advance") {
+        const match = text.match(/^(?:Time advanced (\d+) days? to .+?|Morning report)(?: \(production(?: on [^:]+)?: (\d+)%\))?\. Net: (\S+) gold, (\S+) materials, (\S+) food\.$/i);
+        if (match) {
+          const [,days,production,...values] = match;
+          const pl = language==="pl";
+          const title = pl ? "Raport poranny" : "Morning report";
+          const period = Number(days)>1 ? (pl ? ` · bilans za ${days} dni` : ` · ${days}-day balance`) : "";
+          const limit = production ? ` · ${pl?"produkcja":"production"} ${production}%` : "";
+          const labels = pl ? ["Złoto","Materiały","Żywność"] : ["Gold","Materials","Food"];
+          return title+period+limit+" — "+values.map((n,i)=>labels[i]+" "+(pl?n.replace(".",","):n)).join(" · ");
+        }
+      }
       if (language === "en") return text;
       if (translated) return translated;
       if (type === "dm_note") return text;

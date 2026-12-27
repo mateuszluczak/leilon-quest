@@ -8,9 +8,10 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const { gameDate, description, type } = (await req.json()) as {
+  const { gameDate, description, descriptionPl, type } = (await req.json()) as {
     gameDate?: string;
     description?: string;
+    descriptionPl?: string;
     type?: string;
   };
 
@@ -31,6 +32,7 @@ export async function PATCH(
     .set({
       ...(validDate  ? { gameDate: gameDate! }          : {}),
       ...(validDesc  ? { description: description!.trim() } : {}),
+      ...(typeof descriptionPl==="string" && descriptionPl.trim() ? {descriptionPl:descriptionPl.trim()} : {}),
       ...(validType  ? { type: type!.trim() }            : {}),
     })
     .where(eq(townRecords.id, Number(id)))

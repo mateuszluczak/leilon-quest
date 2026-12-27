@@ -7,6 +7,7 @@
 }
 .puddle-ring { opacity: 0; transform-box: fill-box; transform-origin: center; }
 @media (prefers-reduced-motion: no-preference) {
+  .tree-crown { animation-name:leilon-wind; animation-timing-function:ease-in-out; animation-iteration-count:infinite }
   .road-puddles { animation: puddle-fill 3s ease-out; }
   .puddle-ring { animation: puddle-drop 2.1s linear infinite; }
 }
@@ -38,3 +39,50 @@
 [data-storm-wind] .chimney-smoke { rotate: -68deg; }
 [data-storm-wind] .chimney-smoke > span { animation-duration: 2.2s !important; }
 [data-storm-wind] .work-dust span { animation-duration: 1.95s !important; }
+.leilon-leaf[data-offscreen], .tree-crown[data-offscreen], .road-puddles [data-offscreen] .puddle-ring {
+  animation-play-state:paused;
+  visibility:hidden;
+}
+.leilon-leaf {
+  width: 7px;
+  height: 4px;
+  border-radius: 80% 0;
+  animation: leilon-fall ease-in-out infinite;
+}
+@keyframes leilon-fall {
+  0%, 74%, 100% { opacity: 0; }
+  10%, 55% { opacity: .9; }
+  0% { transform: translate(0,0); }
+  24% { transform: translate(28px,26px) rotate(140deg) scaleY(.55); }
+  43% { transform: translate(14px,47px) rotate(240deg); }
+  74%, 100% { transform: translate(43px,78px) rotate(380deg); }
+}
+
+/* Feet at (129,154) on the broken upper floor. The rebuilt tower only
+   exposes the upper body through its arched window. */
+.galio-loft {
+  position: absolute;
+  left: 116px;
+  top: 110px;
+  width: 26px;
+  height: 45px;
+  background: url(/sprites/walking/galio-sleep.png) 0 -35px / 208px 117px no-repeat;
+  filter: brightness(.81) drop-shadow(1px 2px 1px #110c09aa);
+  animation: galio-doze 8.4s steps(1,end) infinite;
+}
+.galio-loft:not(.galio-window) { filter: brightness(.55) saturate(.8) drop-shadow(1px 2px 1px #110c09aa); }
+.galio-loft.galio-window {
+  left: 124px;
+  top: 140px;
+  clip-path: polygon(20% 81%,20% 36%,31% 23%,50% 12%,69% 23%,80% 36%,80% 85%);
+}
+@keyframes galio-doze {
+  0%, 96% { background-position-x: 0; }
+  12% { background-position-x: -26px; }
+  23% { background-position-x: -52px; }
+  31% { background-position-x: -78px; }
+  40% { background-position-x: -104px; }
+  51% { background-position-x: -130px; }
+  80% { background-position-x: -156px; }
+  86% { background-position-x: -182px; }
+}

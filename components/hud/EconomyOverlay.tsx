@@ -1,5 +1,7 @@
 "use client";
 
+import { resourceDisplay } from "@/lib/resource-display";
+
 import { useTranslation } from "@/lib/i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronDown, Coins, Hammer, Search, Users, Wheat } from "lucide-react";
@@ -17,13 +19,12 @@ import CitizenProfile from "./CitizenProfile";
 const SECTIONS = ["Overview", "Population", "Workplaces", "History"] as const;
 const RESOURCES = ["gold", "materials", "food"] as const;
 const ICONS = { gold: Coins, materials: Hammer, food: Wheat };
-const number = (value: number) => value.toLocaleString("en-US", { maximumFractionDigits: 2 });
-const signed = (value: number) => `${value > 0 ? "+" : ""}${number(value)}`;
 type Filter = "All" | "Production" | "Support" | "Needs attention";
 type Profiles = { citizens: CitizenWithDetails[]; assignment: CitizenAssignmentOptions; isDm: boolean };
 
 export default function EconomyOverlay({ onClose }: { onClose: () => void }) {
   const tr = useTranslation();
+  const { number, signed } = resourceDisplay(tr.language);
   const isMobile = useIsMobile();
   const [section, setSection] = useState<typeof SECTIONS[number]>("Overview");
   const request = useRef<AbortController | null>(null);
@@ -124,6 +125,7 @@ export default function EconomyOverlay({ onClose }: { onClose: () => void }) {
 
 function BuildingRow({ building: b, expanded, enabled, onToggle, onCitizen }: { building: EconomyBuilding; expanded: boolean; enabled: boolean; onToggle: () => void; onCitizen: (id: number) => void }) {
   const tr = useTranslation();
+  const { number, signed } = resourceDisplay(tr.language);
   return <article className={`economy-building ${expanded ? "is-expanded" : ""}`}>
     <button type="button" className="economy-building-summary" aria-expanded={expanded} aria-controls={`economy-detail-${b.id}`} onClick={onToggle}>
       <div className="economy-building-name"><strong>{tr(b.name)}</strong><small>{b.status === "active" ? tr(b.level.replace("_", " ")) : b.status === "closed" ? tr("Closed") : b.status === "ruined" ? tr("Ruined · restoration opportunity") : tr("Under construction")}{b.attention.length > 0 && <span className="economy-attention-dot" aria-label={tr("Needs attention")} />}</small></div>
@@ -146,5 +148,6 @@ function Worker({ worker: w, onCitizen }: { worker: EconomyWorker; onCitizen: (i
 }
 function LedgerLine({ label, values, total }: { label: string; values: Record<Resource, number>; total?: boolean }) {
   const tr = useTranslation();
+  const { signed } = resourceDisplay(tr.language);
   return <div className={`economy-ledger-line ${total ? "is-total" : ""}`}><span>{tr(label)}</span>{RESOURCES.map((r) => <span key={r} className={values[r] < 0 ? "economy-negative" : ""}><small>{tr.resource(r)}</small>{signed(values[r])}</span>)}</div>;
 }

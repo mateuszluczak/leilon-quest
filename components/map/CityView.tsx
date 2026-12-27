@@ -1,10 +1,13 @@
 "use client";
+import { citizenLines } from "@/lib/citizen-voices";
+import { forecast } from "@/lib/weather";
+import MorningReport from "./MorningReport";
 import { useTranslation } from "@/lib/i18n";
 import { formatHarptosDate } from "@/lib/harptos";
 import { PALISADE_PROJECT } from "@/lib/gates";
 
 import { revealCity } from "@/components/auth/cityEntrance";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useCityUpdate } from "@/lib/sseClient";
 import { useIsMobile } from "@/lib/useMediaQuery";
 import type { BuildingWithNpcs, CitySnapshot } from "@/lib/types";
@@ -22,6 +25,7 @@ import { AudioScene } from "@/lib/city-audio";
 import MusicPlayer from "@/components/hud/MusicPlayer";
 import type { PointOfInterest } from "@/lib/points-of-interest";
 import LocationModal from "./LocationModal";
+import CityLoader from "./CityLoader";
 import CityMap from "./CityMap";
 import { tierOf } from "@/lib/guild";
 import BuildingModal from "./BuildingModal";
@@ -29,15 +33,21 @@ import BuildingsList from "./BuildingsList";
 import PalisadeModal from "./PalisadeModal";
 
 interface CityViewProps {
+  assets:string[];
   initial: CitySnapshot;
+  loadingLine: string;
 }
 
-export default function CityView({ initial }: CityViewProps) {
+export default function CityView({ initial, loadingLine, assets }: CityViewProps) {
   const tr = useTranslation();
+  const [ready, setReady] = useState(false);
+  const voices = useMemo(()=>citizenLines(assets),[assets]);
+  const [sprites] = useState(()=>new Set(assets));
+  const [scene] = useState(() => new AudioScene());
   const cityRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (cityRef.current) return revealCity(cityRef.current);
-  }, []);
+    if (cityRef.current) return revealCity(cityRef.current, () => setReady(true),assets,scene,initial.city.musicTrack);
+  }, [assets,scene,initial.city.musicTrack]);
 
   const [snapshot, setSnapshot] = useState<CitySnapshot>(initial);
   useEffect(() => {
@@ -52,14 +62,18 @@ export default function CityView({ initial }: CityViewProps) {
   const [palisadeOpen, setPalisadeOpen] = useState(false);
   const isMobile = useIsMobile();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const season = snapshot.city.seasonOverride ?? forecast(snapshot.city.currentDate).start;
+  const weather = snapshot.city.weather;
   const [immersive, setImmersive] = useState(true);
   useEffect(() => {
-    const frame = requestAnimationFrame(() => setImmersive(localStorage.getItem("leilon_map_mode") !== "classic"));
+    const frame = requestAnimationFrame(() => {
+      setImmersive(localStorage.getItem("leilon_map_mode") !== "classic");
+    });
     return () => cancelAnimationFrame(frame);
   }, []);
-  const [scene] = useState(() => new AudioScene());
   const track = snapshot.city.musicTrack;
-  const nightMode = snapshot.mapSettings.nightMode ?? false;
+  const [overnight, setOvernight] = useState(false);
+  const nightMode = overnight || (snapshot.mapSettings.nightMode ?? false);
 
   const refresh = useCallback(async () => {
     try {
@@ -123,14 +137,23 @@ export default function CityView({ initial }: CityViewProps) {
     setPalisadeAnchor(null);
     setPalisadeOpen(false);
     setPoi(null);
+    if (section !== activeSection) scene.interfaceSound?.(section);
     setActiveSection(section);
   }
 
+  const walkerLines = useMemo(()=>({...voices,...snapshot.mapSettings.walkerLines}),[voices,snapshot.mapSettings.walkerLines]);
   return (
     <MobileNavigationProvider value={{ active: activeSection, onNavigate: navigate, mobile: isMobile }}>
-    <div ref={cityRef} className="city-view relative flex flex-col">
+    <MorningReport scene={scene} onNight={setOvernight} />
+    <div ref={cityRef} className="city-view relative flex flex-col" onClickCapture={event => {
+      if (event.target instanceof Element && event.target.closest("button.civic-filter[aria-pressed=false]")) {
+        scene.interfaceSound?.("filter");
+      }
+    }}>
       {isMobile ? (
         <>
+          <div aria-hidden className="pointer-events-none fixed inset-0 z-[100] bg-[#080b1b] transition-opacity duration-1000 motion-reduce:transition-none"
+            style={{opacity:overnight ? .78 : 0}} />
           <MobileTopBar city={snapshot.city} onRefresh={refresh} />
           <BuildingsList
             snapshot={snapshot}
@@ -159,30 +182,34 @@ export default function CityView({ initial }: CityViewProps) {
           />
 
           <div className="relative flex flex-col flex-1 overflow-hidden">
-            <CityMap scene={scene}
-              immersive={immersive}
-              buildings={snapshot.buildings.filter(b => b.id !== PALISADE_PROJECT)}
-              palisadeBuilding={!!palisadeDue}
-              palisadeLevel={snapshot.city.palisadeLevel}
-              palisadeMapX={snapshot.city.palisadeMapX}
-              palisadeMapY={snapshot.city.palisadeMapY}
-              selectedPoiId={poi?.point.id ?? null}
-              selectedBuildingId={palisadeOpen || palisadeAnchor ? "palisade" : selectedBuilding?.id ?? null}
-              onBuildingClick={handleBuildingClick}
-              onPoiClick={(point, anchor) => setPoi({ point, anchor })}
-              onPalisadeClick={rect => { scene.openBuilding?.("palisade"); setPalisadeAnchor(rect); }}
-              hiddenBuildings={mapSettings.hiddenBuildings}
-              concealedBuildings={mapSettings.concealedBuildings}
-              walkers={mapSettings.walkers}
-              walkerProfiles={mapSettings.walkerProfiles}
-              walkerCandidates={mapSettings.walkerCandidates}
-              walkerLines={mapSettings.walkerLines}
-              residential={mapSettings.residential}
-              weather={snapshot.city.weather}
-              stormActive={mapSettings.stormActive}
-              stormMessage={mapSettings.stormMessage}
-              nightMode={nightMode}
-            />
+            {!ready && <CityLoader line={loadingLine} />}
+            <div inert={!ready} className="isolate flex flex-1 flex-col">
+              <CityMap scene={scene} sprites={sprites}
+                immersive={immersive}
+                buildings={snapshot.buildings.filter(b => b.id !== PALISADE_PROJECT)}
+                palisadeBuilding={!!palisadeDue}
+                palisadeLevel={snapshot.city.palisadeLevel}
+                palisadeMapX={snapshot.city.palisadeMapX}
+                palisadeMapY={snapshot.city.palisadeMapY}
+                selectedPoiId={poi?.point.id ?? null}
+                selectedBuildingId={palisadeOpen || palisadeAnchor ? "palisade" : selectedBuilding?.id ?? null}
+                onBuildingClick={handleBuildingClick}
+                onPoiClick={(point, anchor) => setPoi({ point, anchor })}
+                onPalisadeClick={rect => { scene.openBuilding?.("palisade"); setPalisadeAnchor(rect); }}
+                hiddenBuildings={mapSettings.hiddenBuildings}
+                concealedBuildings={mapSettings.concealedBuildings}
+                showWalkers={snapshot.city.showWalkers === 1}
+                walkers={mapSettings.walkers}
+                walkerProfiles={mapSettings.walkerProfiles}
+                walkerCandidates={mapSettings.walkerCandidates}
+                walkerLines={walkerLines}
+                residential={mapSettings.residential}
+                weather={weather} season={season}
+                stormActive={mapSettings.stormActive}
+                stormMessage={mapSettings.stormMessage}
+                nightMode={nightMode}
+              />
+            </div>
           </div>
         </>
       )}
@@ -223,7 +250,7 @@ export default function CityView({ initial }: CityViewProps) {
         />
       )}
 
-      <button type="button" aria-label={tr("Settings")} title={tr("Settings")} onClick={() => setSettingsOpen(true)}
+      <button type="button" aria-label={tr("Settings")} title={tr("Settings")} onClick={() => { scene.interfaceSound?.("settings"); setSettingsOpen(true); }}
         className={`fixed z-20 grid place-items-center rounded border border-stone-700/60 bg-stone-950/85 text-stone-300 hover:bg-stone-800 hover:text-white ${isMobile ? "right-[68px] top-[calc(12px+env(safe-area-inset-top))] size-10" : "bottom-[5.5rem] left-4 size-8"}`}>
         <Settings size={17} />
       </button>

@@ -2,10 +2,10 @@
 
 import { useEffect, useRef } from "react";
 
-// Foot positions in the farm's 333 × 196 sprite, in the yard and inside the pen.
+// Foot positions in the farm's 333 × 196 sprite, on separate paths below the fence.
 const paths = [
-  { left: 165, right: 301, y: 142, speed: 20, start: 0.18, direction: 1 },
-  { left: 213, right: 292, y: 70, speed: 17, start: 0.72, direction: -1 },
+  { left: 183, right: 302, y: 141, speed: 20, start: 0.18, direction: 1 },
+  { left: 103, right: 205, y: 171, speed: 17, start: 0.72, direction: -1 },
 ];
 const feet = [293, 292, 292, 290, 292, 289, 292, 293];
 

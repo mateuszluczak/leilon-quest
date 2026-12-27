@@ -1,4 +1,5 @@
 "use client";
+import { leaveMark } from "./trails";
 
 import type { AudioScene } from "@/lib/city-audio";
 import { useEffect, useRef } from "react";
@@ -46,6 +47,10 @@ export default function MarketCart({scene}:{scene:AudioScene}) {
       }
       distance = Math.min(length, distance + speed * dt);
       const point = curve.getPointAtLength(inbound ? distance : length - distance);
+      if (Math.floor(distance*scale/10) !== Math.floor((distance-speed*dt)*scale/10) && dt>0) {
+        const rear = curve.getPointAtLength(inbound ? distance-9 : length-distance+9);
+        leaveMark(cart!,rear.x*scale,rear.y*scale,0,Math.random()*10-5,true);
+      }
       scene.setCart(distance < length ? {
         sound:"cart", x:point.x*scale, y:point.y*scale, volume:.82, rate:.76+speed/90,
       } : undefined);

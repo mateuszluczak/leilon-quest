@@ -1,5 +1,6 @@
 "use client";
 
+import WorkerFrame from "./WorkerFrame";
 import { memo, useEffect, useRef } from "react";
 
 // One pour per visit. Hold the bucket upright before and after the throw,
@@ -25,7 +26,7 @@ export default memo(function TavernOwner({width, height}: {width:number; height:
         return;
       }
       const [frame, delay] = pour[index];
-      owner.style.setProperty("--bucket", -26*frame+"px");
+      owner.dataset.pose = String(frame);
       owner.style.opacity = "1";
       timer = window.setTimeout(() => play(index+1), delay);
     }
@@ -48,14 +49,9 @@ export default memo(function TavernOwner({width, height}: {width:number; height:
 
   // The door is on the right facade of the 308×274 tavern artwork.
   const scale = Math.min(width/308,height/274);
-  const pose = {
-    background:"url(/sprites/walking/ailon.png) no-repeat var(--bucket, 0px) -41px / 208px 117px",
-    transformOrigin:"50% 38px",
-  };
   return <div ref={ref} data-pedestrian aria-hidden="true" className="absolute pointer-events-none transition-opacity duration-300 motion-reduce:hidden"
     style={{opacity:0, left:width/2+90*scale-13, top:height/2+81*scale-38,
       width:26,height:41,transformOrigin:"50% 38px",transform:`scale(${scale}) scale(var(--stature, 1))`}}>
-    <div className="absolute inset-0" style={{...pose,transform:"matrix(1,0,-.22,-.4,0,0)",filter:"brightness(0) blur(1.2px)",opacity:.25}} />
-    <div data-walker="ailon" className="sprite-outline absolute inset-0" style={pose} />
+    <WorkerFrame kind="ailon" />
   </div>;
 });

@@ -690,7 +690,7 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
       assert(high.includes(token), token);
       assert(!medium.includes(token) && !low.includes(token), token);
     }
-    for (const token of ['quay-cat', 'bay-gull', 'road-puddles', 'data-weather="rain"']) {
+    for (const token of ['chimney-smoke', 'quay-cat', 'bay-gull', 'road-puddles', 'data-weather="rain"']) {
       assert(high.includes(token) && medium.includes(token) && !low.includes(token), token);
     }
     for (const html of [high, medium, low]) {
@@ -699,6 +699,17 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
     }
     assert(render('Medium','snow').includes('terrain-snow.webp'));
     assert(!render('Low','snow').includes('terrain-snow.webp'));
+  });
+  test('low graphics suppress daytime fire but keep night lighting', () => {
+    const CityMap = require('../components/map/CityMap.tsx').default;
+    const render = (graphics, nightMode) => renderToStaticMarkup(React.createElement(CityMap, {
+      graphics, nightMode, buildings: [{ ...snapshot().buildings[0], id:'settlers_camp', level:'level_1', upgradeEndDate:null }],
+      palisadeLevel:0, palisadeMapX:0, palisadeMapY:0,
+    }));
+    const fire = '/sprites/lights/settlers_camp-level_1-day.png';
+    assert(render('Medium',false).includes(fire));
+    assert(!render('Low',false).includes(fire));
+    assert(render('Low',true).includes('/sprites/lights/settlers_camp-level_1.png'));
   });
   test('construction dust follows daylight at building sites and the palisade', () => {
     const CityMap = require('../components/map/CityMap.tsx').default;

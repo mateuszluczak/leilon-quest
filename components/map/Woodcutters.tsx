@@ -1,4 +1,5 @@
 "use client";
+import WorkerFrame from "./WorkerFrame";
 import { leaveMark } from "./trails";
 
 import type { AudioScene } from "@/lib/city-audio";
@@ -61,13 +62,7 @@ function Woodcutter({ scene, trail, index }: { scene: AudioScene; trail: string;
       if (time >= cycle - 2) frame = 7;
       if (frame !== previousFrame) {
         if (chopping && frame === 5) scene.strike?.("wood", {x,y});
-        // The impact pose extends 25px into the previous 100px cell.
-        // Cut around the raised pose's boot and keep the axe with its handle.
-        const clip = frame === 4 ? "polygon(25px 0,100% 0,100% 75px,99px 75px,99px 110px,100% 110px,100% 100%,25px 100%)"
-          : frame === 5 ? "polygon(25px 0,100% 0,100% 100%,25px 100%,25px 110px,0 110px,0 75px,25px 75px)"
-          : "inset(0 0 0 25px)";
-        worker.style.setProperty("--clip", clip);
-        worker.style.setProperty("--cell", `${25 - frame * 100}px`);
+        worker.dataset.pose = String(frame);
         previousFrame = frame;
       }
       if (time < cycle) return false;
@@ -76,16 +71,9 @@ function Woodcutter({ scene, trail, index }: { scene: AudioScene; trail: string;
     }, 10, 25);
   }, [scene, trail, index]);
 
-  const pose = {
-    position: "absolute", left: -75, top: -167, width: 125, height: 170,
-    background: "var(--woodcutter) no-repeat var(--cell) -135px",
-    clipPath: "var(--clip)", transformOrigin: "75px 167px", transform: "scale(.26)",
-  } as const;
   return <div ref={ref} data-pedestrian aria-hidden="true" className="pointer-events-none absolute left-0 top-0 transition-opacity duration-700 motion-reduce:hidden"
     style={{ transform: "translateX(-200px)" }}>
-    <div style={{ ...pose, transform: "matrix(1, 0, var(--shadow-x), -0.4, 0, 0) scale(.26)",
-      filter: "brightness(0) blur(4px)", opacity: 0.28 }} />
-    <div data-resident="lumberyard" className="sprite-outline woodcutter" style={pose} />
+    <WorkerFrame kind="lumberyard" />
   </div>;
 }
 

@@ -122,16 +122,5 @@
   to { opacity:0; scale:1.9; translate:5px -13px }
 }
 
-[data-pedestrian] {
-  --builder-loaded: url(/sprites/buildings-workers/builder.png);
-  --builder-empty: url(/sprites/buildings-workers/builder-empty.png);
-  --woodcutter: url(/sprites/buildings-workers/lumberyard.png);
-}
-[data-pedestrian][data-female-worker] {
-  --builder-loaded: url(/sprites/buildings-workers/builder-female.png);
-  --builder-empty: url(/sprites/buildings-workers/builder-female-empty.png);
-  --woodcutter: url(/sprites/buildings-workers/lumberyard-female.png);
-}
-
 [data-pedestrian][data-halfling] { --stature: .75; }
 .torver-smith[data-halfling] { transform-origin:50% 66%; scale:.75; }

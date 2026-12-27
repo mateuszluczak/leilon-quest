@@ -2,6 +2,7 @@
 import { leaveMark } from "./trails";
 
 import { createContext, useContext, useEffect, useRef, useState } from "react";
+import WorkerFrame from "./WorkerFrame";
 import { forgeLane, type Point } from "./builderRoutes";
 import { useFlicker } from "./useFlicker";
 import type { AudioScene } from "@/lib/city-audio";
@@ -153,7 +154,7 @@ function Pedestrian({ galioLoft, originX=0, originY=0, ratio=1, name, path: orig
     }
     function updateLoad() {
       if (!builder || !person) return;
-      person.style.setProperty("--load", direction === 1 ? "var(--builder-loaded)" : "var(--builder-empty)");
+      person.toggleAttribute("data-empty", direction !== 1);
     }
     updateLoad();
     let stride = distance;
@@ -173,6 +174,11 @@ function Pedestrian({ galioLoft, originX=0, originY=0, ratio=1, name, path: orig
     const showPose = (frame: number) => {
       if (frame === pose) return;
       pose = frame;
+      if (builder) {
+        person.dataset.pose = String(frame);
+        person.dataset.lift = String(offsets[frame]);
+        return;
+      }
       person.style.setProperty("--frame", `${-frame * 26}px`);
       person.style.setProperty("--ground", `${neighbor === "child" ? -32 : guests ? -31 + ([0,4,2,1][frame - 4] * -0.26) : guard ? -38 + (frame % 2 ? 0 : 1) : -35 + offsets[frame] * 0.26}px`);
     };
@@ -408,7 +414,7 @@ function Pedestrian({ galioLoft, originX=0, originY=0, ratio=1, name, path: orig
     left: -13, top: -44, width: 26, height: 45,
     backgroundImage: neighbor ? `url(/sprites/buildings-workers/residential-${neighbors[neighbor].sheet}.png)`
       : guests ? "url(/sprites/buildings-workers/tavern.png)" : guard ? `url(/sprites/buildings-workers/barracks-${night ? "night" : "day"}.png)`
-      : crewPhase !== undefined ? "var(--load)" : name === "hazz" ? "var(--hazz-sheet, url(/sprites/walking/hazz.png))" : `url(/sprites/walking/${name}.png)`,
+      : name === "hazz" ? "var(--hazz-sheet, url(/sprites/walking/hazz.png))" : `url(/sprites/walking/${name}.png)`,
     backgroundSize: "208px 117px",
     backgroundPosition: "var(--frame, 0px) var(--ground, -35px)",
     backgroundRepeat: "no-repeat",
@@ -421,11 +427,13 @@ function Pedestrian({ galioLoft, originX=0, originY=0, ratio=1, name, path: orig
       {/* Mirror the pose first, then project it southeast from the feet. */}
       <div className="absolute -left-[10px] -top-[3px] h-[7px] w-[20px]"
         style={{ background: "radial-gradient(ellipse, #1d130b70, transparent 70%)" }} />
-      <div style={{ ...frame, transform: `matrix(1, 0, -0.22, -0.4, 0, 0) ${frame.transform}`,
-        filter: "brightness(0) blur(1.35px)", opacity: 0.25 }} />
-      <div data-resident={guard ? "barracks" : crewPhase !== undefined ? "builders_guild" : guests ? "tavern" : neighbor}
-        data-walker={guard || guests || neighbor || crewPhase !== undefined ? undefined : name}
-        className={guests ? "sprite-outline tavern-guests" : "sprite-outline"} style={frame} />
+      {crewPhase !== undefined ? <WorkerFrame kind="builder" /> : <>
+        <div style={{ ...frame, transform: `matrix(1, 0, -0.22, -0.4, 0, 0) ${frame.transform}`,
+          filter: "brightness(0) blur(1.35px)", opacity: 0.25 }} />
+        <div data-resident={guard ? "barracks" : guests ? "tavern" : neighbor}
+          data-walker={guard || guests || neighbor ? undefined : name}
+          className={guests ? "sprite-outline tavern-guests" : "sprite-outline"} style={frame} />
+      </>}
       {guard && night && <Torch />}
     </div>
   );

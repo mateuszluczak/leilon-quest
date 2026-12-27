@@ -175,7 +175,7 @@ export default function CityMap({
     const zoom = scaleRef.current;
     const {width,height} = size.current;
     const resized = scene.camera?.scale !== zoom;
-    world.style.transform = `translate3d(${x}px,${y}px,0) scale(${zoom})`;
+    world.style.transform = `translate(${x}px,${y}px) scale(${zoom})`;
     scene.setCamera({x,y,scale:zoom,width,height,fit:Math.max(width/MAP_W,height/MAP_H)});
     if (resized) {
       world.querySelectorAll<HTMLElement>("[data-counter-scale]").forEach(label => {
@@ -558,7 +558,7 @@ export default function CityMap({
           {buildings
             .filter((b) => !hiddenBuildings.includes(b.id))
             .map((building) => (
-              <BuildingSpot animated={animated} scene={scene} assets={sprites}
+              <BuildingSpot detailed={detailed} animated={animated} scene={scene} assets={sprites}
                 galioLoft={building.id === "tower_of_talivar" && showWalkers && !nightMode && walkers?.includes("galio") ? galioLoft : undefined}
                 onHighlight={immersive ? setHighlight : undefined}
                 ailon={showWalkers && building.id === "tavern" && walkers?.includes("ailon")}

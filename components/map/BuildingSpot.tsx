@@ -122,6 +122,7 @@ interface BuildingSpotProps {
   onClick: (building: BuildingWithNpcs, rect: DOMRect) => void;
   isSelected: boolean;
   nightMode: boolean;
+  detailed?: boolean;
   animated?: boolean;
   snow: boolean;
   cropStorm?: boolean;
@@ -141,6 +142,7 @@ export default function BuildingSpot({
   onClick,
   isSelected,
   nightMode,
+  detailed = true,
   animated = true,
   snow,
   crops,
@@ -160,7 +162,7 @@ export default function BuildingSpot({
   }, [src]);
   const sprite = src?.split("/").pop()?.replace(/\.png$/, "");
   const dayFire = sprite === "smithy-level_1" || sprite === "settlers_camp-level_1";
-  const lit = (nightMode || dayFire) && !isBuildingClosed(building) && sprite && nightLights.includes(sprite);
+  const lit = (nightMode || (detailed && dayFire)) && !isBuildingClosed(building) && sprite && nightLights.includes(sprite);
 
   const spriteH = building.spriteHeight || building.spriteSize;
   // The quay passes the left edge of the fishery halfway down the sprite.
@@ -232,7 +234,7 @@ export default function BuildingSpot({
             className="pointer-events-none absolute inset-0 h-full w-full object-contain" />
         )}
 
-        {sprite && !concealed && !building.upgradeEndDate && !isBuildingClosed(building) && (
+        {detailed && sprite && !concealed && !building.upgradeEndDate && !isBuildingClosed(building) && (
           <ChimneySmoke sprite={sprite} width={building.spriteSize} height={spriteH} night={nightMode} />
         )}
         {ailon && !nightMode && !concealed && !building.upgradeEndDate && !isBuildingClosed(building) && sprite === "tavern-level_1" && (

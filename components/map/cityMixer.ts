@@ -52,7 +52,46 @@ export function createMixer(scene: AudioScene) {
   let lastWater: AudioScene["water"] | undefined;
   let canopy = {gain:0,pan:0};
   let water = {gain:0,pan:0};
-  let theme: Channel | undefined;
+  const playlist = ["theme", "harbour", "orchard", "market", "lanterns"];
+  const playing = new Set<AudioBufferSourceNode>();
+  let played: string[] = [];
+  let generation = 0;
+  let nextSong = 0;
+
+  async function rotateMusic() {
+    const session = generation;
+    nextSong = Infinity;
+    const { line, history } = drawLine(playlist, played);
+    played = history;
+    try {
+      const buffer = await sample(line);
+      // Keep compressed assets in the loader, release decoded songs after playback.
+      samples.delete(line);
+      if (session !== generation || controller.signal.aborted) return;
+      const source = context.createBufferSource();
+      source.buffer = buffer;
+      const fade = context.createGain();
+      const start = context.currentTime;
+      const end = start + buffer.duration;
+      const overlap = Math.min(3, buffer.duration / 3);
+      fade.gain.setValueAtTime(0, start);
+      fade.gain.linearRampToValueAtTime(1, start + (playing.size ? overlap : .4));
+      fade.gain.setValueAtTime(1, end - overlap);
+      fade.gain.linearRampToValueAtTime(0, end);
+      source.connect(fade).connect(music);
+      source.onended = () => {
+        playing.delete(source);
+        fade.disconnect();
+      };
+      source.start(start);
+      playing.add(source);
+      nextSong = end - overlap;
+    } catch (error) {
+      if (session !== generation) return;
+      nextSong = context.currentTime + 1;
+      failed(error);
+    }
+  }
 
   function sample(name: string) {
     const cached = samples.get(name);
@@ -332,7 +371,7 @@ export function createMixer(scene: AudioScene) {
     playChild();
     for (const channel of channels.values()) channel.target = 0;
     weatherMix();
-    if (theme && track === AUTOMATIC) theme.target = 1;
+    if (track === AUTOMATIC && context.currentTime >= nextSong) void rotateMusic();
     const camera = scene.camera;
     if (ambience && camera) {
       const position = (source: Source, key?: string) => {
@@ -400,10 +439,12 @@ export function createMixer(scene: AudioScene) {
       if (track !== next) {
         player?.pause();
         player = undefined;
+        generation++;
+        for (const song of playing) song.stop();
+        playing.clear();
+        nextSong = 0;
         track = next;
-        if (track === AUTOMATIC) {
-          theme ??= loop("theme", "theme", music);
-        } else if (track) {
+        if (track && track !== AUTOMATIC) {
           const url = musicUrl(track);
           player = scene.preloadedMusic?.url===url ? scene.preloadedMusic.player : new Audio(url);
           scene.preloadedMusic = undefined;

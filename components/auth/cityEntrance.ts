@@ -31,30 +31,28 @@ export function coverCityEntrance(screen: HTMLElement) {
     panel.append(copy.cloneNode(true));
     cover.append(panel);
   }
+  cover.addEventListener("animationend", event => {
+    if ((event.target as Element).classList.contains(styles.panel)) cover.remove();
+  });
   document.body.append(cover);
+  cover.classList.add(styles.opening);
   // Never leave an error page or interrupted navigation covered.
   window.setTimeout(() => cover.remove(), 8000);
 }
 
 export function revealCity(city: HTMLElement, ready: () => void, assets:string[], scene:AudioScene, track:string|null) {
-  const cover = document.querySelector<HTMLElement>("." + styles.cover);
-
-
   let cancelled = false;
-  const open = () => {
+  const finish = () => {
     if (cancelled) return;
     window.clearTimeout(fallback);
     ready();
-    if (!cover?.isConnected || cover.classList.contains(styles.opening)) return;
-    cover.addEventListener("animationend", () => cover.remove(), { once: true });
-    cover.classList.add(styles.opening);
   };
 
   // The mobile layout swaps the map for the buildings list on mount.
   const frame = requestAnimationFrame(() => {
-    void preloadCity(city,assets,scene,track,()=>cancelled).then(open,open);
+    void preloadCity(city,assets,scene,track,()=>cancelled).then(finish,finish);
   });
-  const fallback = window.setTimeout(open, 20000);
+  const fallback = window.setTimeout(finish, 20000);
   return () => {
     cancelled = true;
     cancelAnimationFrame(frame);

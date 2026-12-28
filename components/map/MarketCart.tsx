@@ -1,4 +1,5 @@
 "use client";
+import { mapFrame, cancelMapFrame } from "./mapFrames";
 import { leaveMark } from "./trails";
 
 import type { AudioScene } from "@/lib/city-audio";
@@ -28,7 +29,7 @@ export default function MarketCart({scene,dust}:{dust:boolean;scene:AudioScene})
     function wait(seconds: number) {
       last = 0;
       timer = window.setTimeout(() => {
-        request = requestAnimationFrame(tick);
+        request = mapFrame(tick);
       }, seconds * 1000);
     }
 
@@ -59,7 +60,7 @@ export default function MarketCart({scene,dust}:{dust:boolean;scene:AudioScene})
       cart!.style.zIndex = String(Math.round(point.y * scale));
       cart!.style.backgroundPosition = `${-frame * 84}px -165px`;
       if (distance < length) {
-        request = requestAnimationFrame(tick);
+        request = mapFrame(tick);
         return;
       }
       distance = 0;
@@ -69,7 +70,7 @@ export default function MarketCart({scene,dust}:{dust:boolean;scene:AudioScene})
 
     function stop() {
       scene.setCart();
-      cancelAnimationFrame(request);
+      cancelMapFrame(request);
       clearTimeout(timer);
     }
     function sync() {

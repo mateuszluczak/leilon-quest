@@ -8,7 +8,8 @@ const chimneys: Record<string, [number, number, ...[number, number][]]> = {
   "tavern-level_1": [308, 274, [105, 7]],
 };
 
-export default function ChimneySmoke({ sprite, width, height, night }: {
+export default function ChimneySmoke({ sprite, width, height, night, light }: {
+  light: boolean;
   sprite: string; width: number; height: number; night: boolean;
 }) {
   if (!chimneys[sprite]) return null;
@@ -17,7 +18,7 @@ export default function ChimneySmoke({ sprite, width, height, night }: {
   const forge = sprite === "smithy-level_1";
   if (forge && night) return null;
   return vents.map(([x, y]) => {
-    const density = forge ? 14 : 8;
+    const density = (forge ? 14 : 8) / (light ? 2 : 1);
     const duration = 4.8 + (x % 13) / 10;
     return (
       <div key={x} aria-hidden="true" className="chimney-smoke" style={{

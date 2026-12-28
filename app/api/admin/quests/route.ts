@@ -1,3 +1,4 @@
+import { questCopy } from "@/lib/quest-fields";
 import { NextRequest, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
@@ -5,9 +6,11 @@ import { city, quests, townRecords } from "@/lib/schema";
 import { emitCityUpdate } from "@/lib/sse";
 
 export async function POST(req: NextRequest) {
-  const { title, description, dateAdded, expiresAfterDays, draft } = (await req.json()) as {
+  const input = await req.json();
+  const copy = questCopy(input);
+  if (!copy) return NextResponse.json({error: "Invalid quest text."}, {status:400});
+  const { title, dateAdded, expiresAfterDays, draft } = input as {
     title: string;
-    description: string;
     dateAdded?: string;
     expiresAfterDays?: number | null;
     draft?: boolean;
@@ -28,7 +31,8 @@ export async function POST(req: NextRequest) {
     .insert(quests)
     .values({
       title: title.trim(),
-      description: description?.trim() ?? "",
+      description: "",
+      ...copy,
       status: "active",
       dateAdded: resolvedDate,
       expiresAfterDays: expiresAfterDays ?? null,

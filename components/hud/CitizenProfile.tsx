@@ -2,7 +2,8 @@
 
 import { useTranslation } from "@/lib/i18n";
 import { useState } from "react";
-import { Coins, Wheat, Axe, Fish, Hammer, Shield, Heart, Users, Sprout, Anvil } from "lucide-react";
+import { useMobileNavigation } from "./MobileNavigation";
+import { Crosshair, Coins, Wheat, Axe, Fish, Hammer, Shield, Heart, Users, Sprout, Anvil } from "lucide-react";
 import { usePortraitUrl } from "@/lib/sseClient";
 import { canWork, citizenLocationLabel } from "@/lib/names";
 import CivicModal from "./CivicModal";
@@ -28,6 +29,8 @@ export default function CitizenProfile({ citizen, assignment, onRefresh, profess
   onViewCitizen: (id: number) => void;
 }) {
   const tr = useTranslation();
+  const navigation = useMobileNavigation();
+  const [missing, setMissing] = useState<number | null>(null);
   const work = useWorkplace(assignment, onRefresh);
   const disabledReason = work.actionDisabledReason(citizen);
   const [portraitError, setPortraitError] = useState(false);
@@ -45,9 +48,18 @@ export default function CitizenProfile({ citizen, assignment, onRefresh, profess
     <CivicModal title={name} closeLabel={tr("Close citizen profile")}
       subtitle={concealed ? "???" : [tr.race(citizen.race), tr.age(citizen.age), tr.individual(citizenRoleLabel(citizen), citizen.gender)].join(" · ")}
       className="citizen-profile-modal" onClose={onClose}
-      actions={!concealed && <CitizenActions citizen={citizen} locked={!!assignment?.locked} disabledReason={disabledReason}
+      actions={!concealed && <div className="flex items-center gap-2">
+        {navigation?.locateCitizen && !citizen.away && !citizen.draft && citizen.status !== "dead" &&
+          <button type="button" className="civic-modal-close" title={tr("Show on map")} aria-label={tr("Show on map")}
+            onClick={() => {
+              const {id, age, gender, race, portrait, status, buildingId} = citizen;
+              if (!navigation.locateCitizen?.({id, name, age, gender, race, portrait, status, buildingId,
+                role:citizenRoleLabel(citizen)}, citizen.role === "notable")) setMissing(citizen.id);
+              else onClose();
+            }}><Crosshair size={18} /></button>}
+        <CitizenActions citizen={citizen} locked={!!assignment?.locked} disabledReason={disabledReason}
         saving={work.savingId !== null} onChangeLocation={() => work.startEditing(citizen.id)}
-        onUnassign={() => void work.assignCitizen(citizen, null)} />}
+        onUnassign={() => void work.assignCitizen(citizen, null)} /></div>}
       leading={<div className="citizen-profile-portrait">
         {portraitUrl && !concealed && !portraitError
           // eslint-disable-next-line @next/next/no-img-element
@@ -55,6 +67,7 @@ export default function CitizenProfile({ citizen, assignment, onRefresh, profess
           : concealed ? "??" : `${citizen.firstName[0]}${citizen.lastName[0]}`}
       </div>}>
       <div className="citizen-profile-content">
+      {missing === citizen.id && <p role="status">{tr("Current location unknown.")}</p>}
       <div className="citizen-profile-facts">
         <CitizenStatusBadge offDuty={citizen.offDuty} gender={citizen.gender} status={citizen.status} away={citizen.away} />
         <span>{tr(citizenLocationLabel(citizen))}</span>

@@ -1,4 +1,5 @@
 "use client";
+import { configureMapFrames } from "./mapFrames";
 import { citizenLines } from "@/lib/citizen-voices";
 import { forecast } from "@/lib/weather";
 import MorningReport from "./MorningReport";
@@ -18,10 +19,11 @@ import TechTreeOverlay from "@/components/hud/TechTreeOverlay";
 import EconomyOverlay from "@/components/hud/EconomyOverlay";
 import CitizensOverlay from "@/components/hud/CitizensOverlay";
 import QuestBoardOverlay from "@/components/hud/QuestBoardOverlay";
-import MobileNavigation, { MobileNavigationProvider, type MobileSection } from "@/components/hud/MobileNavigation";
+import MobileNavigation, { MobileNavigationProvider, type LocateCitizen, type MobileSection } from "@/components/hud/MobileNavigation";
 import MobileTopBar from "@/components/hud/MobileTopBar";
 import { Settings } from "lucide-react";
 import { AudioScene } from "@/lib/city-audio";
+import { useMapSettings } from "../hud/PlayerSettings";
 import MusicPlayer from "@/components/hud/MusicPlayer";
 import type { PointOfInterest } from "@/lib/points-of-interest";
 import LocationModal from "./LocationModal";
@@ -44,6 +46,7 @@ export default function CityView({ initial, loadingLine, assets }: CityViewProps
   const voices = useMemo(()=>citizenLines(assets),[assets]);
   const [sprites] = useState(()=>new Set(assets));
   const [scene] = useState(() => new AudioScene());
+  const locator = useRef<LocateCitizen | null>(null);
   const cityRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (cityRef.current) return revealCity(cityRef.current, () => setReady(true),assets,scene,initial.city.musicTrack);
@@ -64,16 +67,12 @@ export default function CityView({ initial, loadingLine, assets }: CityViewProps
   const [settingsOpen, setSettingsOpen] = useState(false);
   const season = snapshot.city.seasonOverride ?? forecast(snapshot.city.currentDate).start;
   const weather = snapshot.city.weather;
-  const [graphics, setGraphics] = useState<"Low" | "Medium" | "High">("High");
-  const [immersive, setImmersive] = useState(true);
+  const {graphics, immersive} = useMapSettings();
+  const covered = activeSection !== "city" || settingsOpen || !ready;
   useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      const saved = localStorage.getItem("leilon_graphics");
-      if (saved === "Low" || saved === "Medium") setGraphics(saved);
-      setImmersive(localStorage.getItem("leilon_map_mode") !== "classic");
-    });
-    return () => cancelAnimationFrame(frame);
-  }, []);
+    configureMapFrames(covered, graphics === "Low");
+    return () => configureMapFrames(false, false);
+  }, [covered, graphics]);
   const track = snapshot.city.musicTrack;
   const [overnight, setOvernight] = useState(false);
   const nightMode = overnight || (snapshot.mapSettings.nightMode ?? false);
@@ -144,9 +143,15 @@ export default function CityView({ initial, loadingLine, assets }: CityViewProps
     setActiveSection(section);
   }
 
+  const locateCitizen: LocateCitizen = (person, notable) => {
+    if (!locator.current?.(person, notable)) return false;
+    navigate("city");
+    return true;
+  };
+
   const walkerLines = useMemo(()=>({...voices,...snapshot.mapSettings.walkerLines}),[voices,snapshot.mapSettings.walkerLines]);
   return (
-    <MobileNavigationProvider value={{ active: activeSection, onNavigate: navigate, mobile: isMobile }}>
+    <MobileNavigationProvider value={{ active: activeSection, locateCitizen: isMobile ? undefined : locateCitizen, onNavigate: navigate, mobile: isMobile }}>
     <MorningReport scene={scene} onNight={setOvernight} />
     <div ref={cityRef} className="city-view relative flex flex-col" onClickCapture={event => {
       if (event.target instanceof Element && event.target.closest("button.civic-filter[aria-pressed=false]")) {
@@ -186,8 +191,8 @@ export default function CityView({ initial, loadingLine, assets }: CityViewProps
 
           <div className="relative flex flex-col flex-1 overflow-hidden">
             {!ready && <CityLoader line={loadingLine} />}
-            <div inert={!ready} className="isolate flex flex-1 flex-col">
-              <CityMap scene={scene} sprites={sprites}
+            <div data-map-paused={covered || undefined} inert={!ready} className="isolate flex flex-1 flex-col">
+              <CityMap locator={locator} scene={scene} sprites={sprites}
                 immersive={immersive} graphics={graphics}
                 buildings={snapshot.buildings.filter(b => b.id !== PALISADE_PROJECT)}
                 palisadeBuilding={!!palisadeDue}
@@ -257,38 +262,7 @@ export default function CityView({ initial, loadingLine, assets }: CityViewProps
         className={`fixed z-20 grid place-items-center rounded border border-stone-700/60 bg-stone-950/85 text-stone-300 hover:bg-stone-800 hover:text-white ${isMobile ? "right-[68px] top-[calc(12px+env(safe-area-inset-top))] size-10" : "bottom-[5.5rem] left-4 size-8"}`}>
         <Settings size={17} />
       </button>
-      <MusicPlayer scene={scene} night={nightMode} track={track ?? null} settingsOpen={settingsOpen} onClose={() => setSettingsOpen(false)}>
-        {!isMobile && <fieldset>
-          <legend>{tr("Map mode")}</legend>
-          <div className="flex rounded border border-[#c8a84b]/40 p-0.5">
-            {["Classic", "Immersive"].map(mode => (
-              <button type="button" key={mode} aria-pressed={immersive === (mode === "Immersive")}
-                onClick={() => {
-                  setImmersive(mode === "Immersive");
-                  localStorage.setItem("leilon_map_mode", mode.toLowerCase());
-                }}
-                className="flex-1 rounded-sm py-1 text-sm hover:bg-white/10 aria-pressed:bg-[#ead299] aria-pressed:text-[#24180e]">
-                {tr(mode)}
-              </button>
-            ))}
-          </div>
-        </fieldset>}
-        {!isMobile && <fieldset>
-          <legend>{tr("Graphics quality")}</legend>
-          <div className="flex rounded border border-[#c8a84b]/40 p-0.5">
-            {(["Low", "Medium", "High"] as const).map(level => (
-              <button type="button" key={level} aria-pressed={graphics === level}
-                onClick={() => {
-                  setGraphics(level);
-                  localStorage.setItem("leilon_graphics", level);
-                }}
-                className="flex-1 rounded-sm py-1 text-sm hover:bg-white/10 aria-pressed:bg-[#ead299] aria-pressed:text-[#24180e]">
-                {tr(level)}
-              </button>
-            ))}
-          </div>
-        </fieldset>}
-      </MusicPlayer>
+      <MusicPlayer scene={scene} night={nightMode} track={track ?? null} settingsOpen={settingsOpen} onClose={() => setSettingsOpen(false)} />
 
       {selectedBuilding && (isMobile || anchorRect) && (
         <BuildingModal

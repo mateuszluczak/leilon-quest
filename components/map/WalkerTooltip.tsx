@@ -1,5 +1,6 @@
 "use client";
 
+import { mapFrame, cancelMapFrame } from "./mapFrames";
 import { citizenVoice } from "@/lib/citizen-voices";
 import { useTranslation } from "@/lib/i18n";
 import { useEffect, useRef, useState } from "react";
@@ -13,7 +14,9 @@ import type { MapSettings } from "@/lib/types";
 import type { WalkerProfile } from "@/lib/walkers";
 
 type Target = { sprite: HTMLElement; people: WalkerProfile[]; key?: string };
+export type TrackResident = (id: number | null) => boolean;
 type Props = {
+  trackerRef: React.RefObject<TrackResident | null>;
   profiles?: MapSettings["walkerProfiles"];
   candidates?: MapSettings["walkerCandidates"];
   lines?: MapSettings["walkerLines"];
@@ -42,13 +45,29 @@ function CitizenRow({person}: {person: WalkerProfile}) {
   </div>;
 }
 
+export function ResidentCard({card,people,close,position}: {
+  card?: React.RefObject<HTMLElement | null>; people: WalkerProfile[]; close: () => void; position: React.CSSProperties;
+}) {
+  const tr = useTranslation();
+  return (
+      <aside ref={card} data-resident-card aria-label={tr("Following citizen")} onMouseDown={e=>e.stopPropagation()}
+        className="absolute left-0 top-0 z-30 w-[304px] cursor-default rounded border pr-6"
+        style={{...position, background:"var(--civic-parchment)", borderColor:"var(--civic-border-strong)", boxShadow:"var(--civic-shadow)"}}>
+        <div className="absolute right-2 top-2">
+          <button type="button" className="civic-modal-close cursor-pointer" style={{width:26,height:26}}
+            aria-label={tr("Stop following")} onClick={close}><X size={15}/></button>
+        </div>
+        {people.map(person=><CitizenRow key={person.id} person={person} />)}
+      </aside>
+  );
+}
+
 function visible(sprite: HTMLElement) {
   return sprite.isConnected && sprite.style.opacity !== "0" && sprite.parentElement?.style.opacity !== "0";
 }
 
 // Read bounds instead of letting transparent sprite sheets block map gestures.
-export default function WalkerTooltip({profiles, candidates, lines, scene, follow}: Props) {
-  const tr = useTranslation();
+export default function WalkerTooltip({trackerRef, profiles, candidates, lines, scene, follow}: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const marker = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLElement>(null);
@@ -114,6 +133,21 @@ export default function WalkerTooltip({profiles, candidates, lines, scene, follo
     const stopMeetings = world && encounters(world, map, peopleFor, nextMeeting, scene);
     if (world) arrivals.observe(world, {childList: true, subtree: true});
 
+    trackerRef.current = id => {
+      if (id === null) { setTarget(null); return false; }
+      for (const sprite of map.querySelectorAll<HTMLElement>("[data-walker],[data-resident]")) {
+        const people = peopleFor(sprite);
+        if (!people.some(person => person.id === id) || !visible(sprite)) continue;
+        const actor = sprite.closest<HTMLElement>("[data-pedestrian]") ?? sprite;
+        if (!sprite.getBoundingClientRect().width || getComputedStyle(actor).visibility === "hidden") continue;
+        const key = sprite.dataset.walker;
+        const voice = key ?? citizenVoice(sprite.dataset.resident, people[0].gender, lines ?? {});
+        scene.speak?.(people.map(person => person.id).join(","), voice ?? "", voice ? lines?.[voice] ?? [] : []);
+        setTarget({sprite, people, key});
+        return true;
+      }
+      return false;
+    };
     const hitAt = (x: number, y: number) => {
       for (const sprite of map.querySelectorAll<HTMLElement>("[data-walker],[data-resident]")) {
         const key = sprite.dataset.walker;
@@ -185,6 +219,7 @@ export default function WalkerTooltip({profiles, candidates, lines, scene, follo
     map.addEventListener("click", click, true);
     return () => {
       hide();
+      trackerRef.current = null;
       stopMeetings?.();
       arrivals.disconnect();
       map.removeEventListener("pointermove", move);
@@ -193,7 +228,7 @@ export default function WalkerTooltip({profiles, candidates, lines, scene, follo
       map.removeEventListener("pointercancel", cancel);
       map.removeEventListener("click", click, true);
     };
-  }, [profiles, candidates, lines, scene, target]);
+  }, [profiles, candidates, lines, scene, target, trackerRef]);
 
   const pool = target?.key ? [profiles?.[target.key]] : candidates?.[target?.sprite.dataset.resident ?? ""];
   const people = target?.people.map(previous => pool?.find(p => p?.id === previous.id))
@@ -211,7 +246,7 @@ export default function WalkerTooltip({profiles, candidates, lines, scene, follo
       const {sprite} = target;
       const rect = sprite.getBoundingClientRect();
       if (!visible(sprite) || !rect.width || !panel.isConnected) return setTarget(null);
-      frame = requestAnimationFrame(tick);
+      frame = mapFrame(tick);
       if (now-last < 24) return;
       const bounds = map.getBoundingClientRect();
       const x = rect.left + rect.width/2 - bounds.left;
@@ -231,11 +266,11 @@ export default function WalkerTooltip({profiles, candidates, lines, scene, follo
     };
     const escape = (event: KeyboardEvent) => { if (event.key === "Escape") setTarget(null); };
     window.addEventListener("keydown", escape);
-    frame = requestAnimationFrame(tick);
+    frame = mapFrame(tick);
     return () => {
       target.sprite.removeAttribute("data-followed");
       window.removeEventListener("keydown", escape);
-      cancelAnimationFrame(frame);
+      cancelMapFrame(frame);
     };
   }, [target, follow, active]);
 
@@ -248,15 +283,7 @@ export default function WalkerTooltip({profiles, candidates, lines, scene, follo
       <SelectionArrow />
     </div>}
     {active && (
-      <aside ref={card} aria-label={tr("Following citizen")} onMouseDown={e=>e.stopPropagation()}
-        className="absolute left-0 top-0 z-30 w-[304px] cursor-default rounded border pr-6"
-        style={{visibility:"hidden", background:"var(--civic-parchment)", borderColor:"var(--civic-border-strong)", boxShadow:"var(--civic-shadow)"}}>
-        <div className="absolute right-2 top-2">
-          <button type="button" className="civic-modal-close cursor-pointer" style={{width:26,height:26}}
-            aria-label={tr("Stop following")} onClick={()=>setTarget(null)}><X size={15}/></button>
-        </div>
-        {people.map(person=><CitizenRow key={person.id} person={person} />)}
-      </aside>
+      <ResidentCard card={card} people={people} close={()=>setTarget(null)} position={{visibility:"hidden"}} />
     )}
   </>;
 }

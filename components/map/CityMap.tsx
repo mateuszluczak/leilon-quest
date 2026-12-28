@@ -8,7 +8,10 @@ import type { BuildingWithNpcs, MapSettings } from "@/lib/types";
 import BuildingSpot, { BuildingNameplate } from "./BuildingSpot";
 import { builderRoute } from "./builderRoutes";
 import { isBuildingClosed } from "@/lib/game-data";
-import WalkerTooltip from "./WalkerTooltip";
+import type { LocateCitizen } from "@/components/hud/MobileNavigation";
+import { citizenVoice } from "@/lib/citizen-voices";
+import type { WalkerProfile } from "@/lib/walkers";
+import WalkerTooltip, { ResidentCard, type TrackResident } from "./WalkerTooltip";
 import Walkers, { FootstepContext, Builders, Patrols, TavernGuests, Neighbors } from "./Walkers";
 import BayDepth from "./BayDepth";
 import BayWaves from "./BayWaves";
@@ -67,6 +70,7 @@ function clampOffset(
 }
 
 interface CityMapProps {
+  locator?: React.RefObject<LocateCitizen | null>;
   scene: AudioScene;
   sprites:ReadonlySet<string>;
   season:string;
@@ -97,6 +101,7 @@ interface CityMapProps {
 }
 
 export default function CityMap({
+  locator,
   scene,
   sprites,
   season,
@@ -134,14 +139,22 @@ export default function CityMap({
   const constructionPath = useMemo(() => guild && (project || palisadeBuilding)
     ? builderRoute(guild, project ?? null, palisadeMapX, palisadeMapY) : null,
     [guild, project, palisadeBuilding, palisadeMapX, palisadeMapY]);
+  const tracker = useRef<TrackResident | null>(null);
+  const [located, setLocated] = useState<{x:number;y:number;person:WalkerProfile} | null>(null);
+  useEffect(() => {
+    if (!located) return;
+    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") setLocated(null); };
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  }, [located]);
   const selected = immersive && selectedBuildingId
     ? buildings.find(b => b.id === selectedBuildingId && !hiddenBuildings.includes(b.id))
     : undefined;
   const selectedPoi = immersive && selectedPoiId ? POINTS_OF_INTEREST.find(p => p.id === selectedPoiId) : undefined;
-  const marker = selectedPoi ? { x:selectedPoi.x, y:selectedPoi.y - selectedPoi.height/2 }
+  const marker = located ?? (selectedPoi ? { x:selectedPoi.x, y:selectedPoi.y - selectedPoi.height/2 }
     : selected ? { x:selected.mapX + selected.spriteSize/2, y:selected.mapY }
     : immersive && selectedBuildingId === "palisade" ? {x:palisadeMapX + 55, y:palisadeMapY}
-    : null;
+    : null);
   const [scale, setScale] = useState(0.3);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
 
@@ -315,6 +328,39 @@ export default function CityMap({
       settle();
     }
   }, [brake, moveCamera, settle]);
+
+  useLayoutEffect(() => {
+    if (!locator) return;
+    locator.current = (person, notable) => {
+      const {id,buildingId} = person;
+      if (tracker.current?.(id)) {
+        setLocated(null);
+        return true;
+      }
+      if (!buildingId || hiddenBuildings.includes(buildingId) || concealedBuildings.includes(buildingId)) return false;
+      const building = buildings.find(b => b.id === buildingId);
+      const point = buildingId === "palisade" && palisadeLevel >= 2
+        ? {x:palisadeMapX+55, y:palisadeMapY, height:100}
+        : building && {x:building.mapX+building.spriteSize/2, y:building.mapY, height:building.spriteHeight || building.spriteSize};
+      if (!point) return false;
+      tracker.current?.(null);
+      brake();
+      const {width,height} = size.current;
+      const zoom = Math.max(Math.min(1.35, (height-96)/point.height), width/MAP_W, height/MAP_H);
+      moveCamera(zoom,clampOffset(width/2-point.x*zoom,height/2-(point.y+point.height/2)*zoom,
+        width,height,MAP_W*zoom,MAP_H*zoom));
+      settle();
+      setLocated({...point, person});
+      const voice = notable
+        ? Object.keys(walkerProfiles ?? {}).find(key => walkerProfiles?.[key].id === id)
+        : citizenVoice(buildingId === "palisade" ? "barracks" : buildingId, person.gender, walkerLines ?? {});
+      const lines = voice ? walkerLines?.[voice] ?? [] : [];
+      scene.speak?.(String(id), voice ?? "", lines);
+      if (!lines.length) scene.openBuilding?.(buildingId);
+      return true;
+    };
+    return () => { locator.current = null; };
+  }, [locator, walkerProfiles, walkerLines, scene, buildings, hiddenBuildings, concealedBuildings, palisadeLevel, palisadeMapX, palisadeMapY, brake, moveCamera, settle]);
 
   // ── Mouse pan ────────────────────────────────────────────────────────────
   const onMouseDown = useCallback((e: React.MouseEvent) => {
@@ -504,7 +550,7 @@ export default function CityMap({
           />
         )}
 
-        {!bgError && <BayDepth terrain={terrainRef}
+        {detailed && !bgError && <BayDepth terrain={terrainRef}
           sunlight={nightMode ? 0 : weather === "storm" ? .2 : weather === "clear" ? 1 : .55} />}
         {winter && !bgError && (
           <img
@@ -514,7 +560,7 @@ export default function CityMap({
             draggable={false}
           />
         )}
-        {!bgError && <TerrainWeather animated={animated} spring={spring} winter={winter} autumn={autumn} weather={weather} />}
+        {detailed && !bgError && <TerrainWeather animated={animated} spring={spring} winter={winter} autumn={autumn} weather={weather} />}
         {!bgError && <BayWaves animated={animated} scene={scene} />}
         <div key={`trails-${trailSurface}`} data-trails={trailSurface} aria-hidden="true" className="absolute inset-0 pointer-events-none overflow-hidden" />
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 transition-opacity duration-1000"
@@ -569,7 +615,7 @@ export default function CityMap({
                 nightMode={nightMode}
                 snow={winter}
                 cropStorm={weather === "storm"}
-                crops={spring ? "seedlings" : detailed && season === "Kythorn" ? "grain" : undefined}
+                crops={!detailed ? undefined : spring ? "seedlings" : season === "Kythorn" ? "grain" : undefined}
                 onClick={onBuildingClick}
                 isSelected={selectedBuildingId === building.id}
                 concealed={concealedBuildings.includes(building.id)}
@@ -599,6 +645,7 @@ export default function CityMap({
       ref={containerRef}
       className="relative flex-1 overflow-hidden bg-stone-950 select-none cursor-grab active:cursor-grabbing"
       style={{ touchAction: "none" }}
+      onPointerDownCapture={e => { if (!(e.target as Element).closest("[data-resident-card]")) setLocated(null); }}
       onMouseDown={onMouseDown}
       onMouseMove={onMouseMove}
       onMouseUp={stopDrag}
@@ -624,7 +671,7 @@ export default function CityMap({
         )}
 
         {weather !== "clear" && (
-          <WeatherLayer scene={scene} key={weather} weather={weather} nightMode={nightMode} viewport={containerRef}
+          <WeatherLayer medium={!animated} scene={scene} key={weather} weather={weather} nightMode={nightMode} viewport={containerRef}
             scale={scale} offset={offset} />
         )}
 
@@ -678,7 +725,7 @@ export default function CityMap({
         />
       </div>
 
-      {(autumn || summerSun) && <div aria-hidden className="absolute inset-0 pointer-events-none mix-blend-soft-light"
+      {detailed && (autumn || summerSun) && <div aria-hidden className="absolute inset-0 pointer-events-none mix-blend-soft-light"
         style={summerSun
           ? { background: "linear-gradient(145deg,#ffedbb,#e6a862)", opacity: .13 }
           : { background: "linear-gradient(145deg,#ffa43a,#a13920)", opacity: nightMode ? .05 : weather === "clear" ? .2 : .11 }
@@ -688,7 +735,10 @@ export default function CityMap({
         <SelectionArrow />
       </div>}
 
-      {showWalkers && <WalkerTooltip profiles={walkerProfiles} follow={follow} candidates={walkerCandidates} lines={walkerLines} scene={scene} />}
+      {located && <ResidentCard people={[located.person]} close={() => setLocated(null)}
+        position={{left:`clamp(8px, ${offset.x + located.x*scale + 52}px, 100% - 312px)`,
+          top:`clamp(8px, ${offset.y + located.y*scale}px, 100% - 220px)`}} />}
+      {showWalkers && <WalkerTooltip trackerRef={tracker} profiles={walkerProfiles} follow={follow} candidates={walkerCandidates} lines={walkerLines} scene={scene} />}
 
       {/* ── Storm modal — outside the scaled world so fixed positioning works correctly ── */}
       {stormActive && stormModalOpen && (

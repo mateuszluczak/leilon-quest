@@ -2,6 +2,7 @@
 
 import { useTranslation } from "@/lib/i18n";
 import { useCallback, useEffect, useState } from "react";
+import { questCopy, type QuestCopy } from "@/lib/quest-fields";
 import type { Quest } from "@/lib/schema";
 import { formatHarptosDate } from "@/lib/harptos";
 import HarptosDatePicker from "./HarptosDatePicker";
@@ -24,6 +25,28 @@ interface QuestManagerProps {
   cityDate: string;
 }
 
+const blankCopy: QuestCopy = {description:"", descriptionPl:"", objective:"", objectivePl:"", reward:"", rewardPl:""};
+
+function JournalFields({value, change}: {value:QuestCopy; change:(value:QuestCopy)=>void}) {
+  const tr = useTranslation();
+  const [pl, setPl] = useState(tr.language === "pl");
+  return <section className="space-y-3">
+    <div className="flex gap-1">
+      {[true,false].map(polish => <button key={String(polish)} type="button" aria-pressed={pl===polish}
+        className="rounded border border-stone-700 px-3 py-1 text-xs text-stone-300 aria-pressed:bg-amber-900/50 aria-pressed:text-amber-200"
+        onClick={()=>setPl(polish)}>{polish ? "Polski" : "English"}</button>)}
+    </div>
+    {([["description","Description",5],["objective","Objective",2],["reward","Reward",2]] as const).map(([name,label,rows])=>{
+      const key:keyof QuestCopy = pl ? `${name}Pl` : name;
+      return <label key={name} className="block text-xs text-stone-300">{tr(label)}
+        <textarea value={value[key]} rows={rows} lang={pl?"pl":"en"}
+          onChange={e=>change({...value,[key]:e.target.value})} className={`mt-1 block w-full resize-y ${field}`} />
+      </label>;
+    })}
+    <p className="text-xs text-stone-400">{tr("Rewards are descriptive. No resources are transferred automatically.")}</p>
+  </section>;
+}
+
 export default function QuestManager({ cityDate }: QuestManagerProps) {
   const tr = useTranslation();
   const [quests, setQuests] = useState<Quest[]>([]);
@@ -31,7 +54,7 @@ export default function QuestManager({ cityDate }: QuestManagerProps) {
 
   // Add form
   const [newTitle, setNewTitle] = useState("");
-  const [newDescription, setNewDescription] = useState("");
+  const [newCopy, setNewCopy] = useState(blankCopy);
   const [newDate, setNewDate] = useState(cityDate);
   const [newExpiry, setNewExpiry] = useState("");
   const [newDraft, setNewDraft] = useState(false);
@@ -40,7 +63,7 @@ export default function QuestManager({ cityDate }: QuestManagerProps) {
   // Edit state
   const [editId, setEditId] = useState<number | null>(null);
   const [editTitle, setEditTitle] = useState("");
-  const [editDescription, setEditDescription] = useState("");
+  const [editCopy, setEditCopy] = useState(blankCopy);
   const [editDate, setEditDate] = useState("");
   const [editExpiry, setEditExpiry] = useState("");
 
@@ -65,7 +88,7 @@ export default function QuestManager({ cityDate }: QuestManagerProps) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         title: newTitle,
-        description: newDescription,
+        ...newCopy,
         dateAdded: newDate || undefined,
         expiresAfterDays: newExpiry ? parseInt(newExpiry) : null,
         draft: newDraft,
@@ -73,7 +96,7 @@ export default function QuestManager({ cityDate }: QuestManagerProps) {
     });
     if (res.ok) {
       setNewTitle("");
-      setNewDescription("");
+      setNewCopy(blankCopy);
       setNewDate(cityDate);
       setNewExpiry("");
       setNewDraft(false);
@@ -103,22 +126,23 @@ export default function QuestManager({ cityDate }: QuestManagerProps) {
   function startEdit(q: Quest) {
     setEditId(q.id);
     setEditTitle(q.title);
-    setEditDescription(q.description ?? "");
+    setEditCopy({...blankCopy, ...questCopy(q)});
     setEditDate(q.dateAdded);
     setEditExpiry(q.expiresAfterDays != null ? String(q.expiresAfterDays) : "");
   }
 
   async function saveEdit(id: number) {
-    await fetch(`/api/admin/quests/${id}`, {
+    const response = await fetch(`/api/admin/quests/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         title: editTitle,
-        description: editDescription,
+        ...editCopy,
         dateAdded: editDate || undefined,
         expiresAfterDays: editExpiry ? parseInt(editExpiry) : null,
       }),
     });
+    if (!response.ok) return;
     setEditId(null);
     await fetchQuests();
   }
@@ -143,13 +167,7 @@ export default function QuestManager({ cityDate }: QuestManagerProps) {
             required
             className={`w-full ${field}`}
           />
-          <textarea
-            placeholder={tr("Description (optional)")}
-            value={newDescription}
-            onChange={(e) => setNewDescription(e.target.value)}
-            rows={2}
-            className={`w-full ${field} resize-none`}
-          />
+          <JournalFields value={newCopy} change={setNewCopy} />
           <div className="flex flex-wrap gap-3">
             <div className="flex flex-col gap-1 flex-1 min-w-[250px]">
               <label className="text-[10px] font-semibold uppercase tracking-widest text-stone-500">{tr("Date posted")}</label>
@@ -208,12 +226,7 @@ export default function QuestManager({ cityDate }: QuestManagerProps) {
                     onChange={(e) => setEditTitle(e.target.value)}
                     className={`w-full ${field}`}
                   />
-                  <textarea
-                    value={editDescription}
-                    onChange={(e) => setEditDescription(e.target.value)}
-                    rows={2}
-                    className={`w-full ${field} resize-none`}
-                  />
+                  <JournalFields value={editCopy} change={setEditCopy} />
                   <div className="flex flex-wrap gap-3">
                     <div className="flex flex-col gap-1 flex-1 min-w-[250px]">
                       <label className="text-[10px] font-semibold uppercase tracking-widest text-stone-500">{tr("Date posted")}</label>
@@ -265,8 +278,8 @@ export default function QuestManager({ cityDate }: QuestManagerProps) {
                           </span>
                         )}
                       </div>
-                      {q.description && (
-                        <p className="mt-1 text-xs text-stone-400">{tr.questDescription(q)}</p>
+                      {(q.description || q.descriptionPl) && (
+                        <p className="mt-1 line-clamp-2 text-xs text-stone-400">{tr.questDescription(q)}</p>
                       )}
                       <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5">
                         <span className="text-[10px] text-stone-600">{tr("Posted")} {formatHarptosDate(q.dateAdded)}</span>

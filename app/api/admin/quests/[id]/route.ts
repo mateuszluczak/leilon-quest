@@ -1,3 +1,4 @@
+import { questCopy } from "@/lib/quest-fields";
 import { NextRequest, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
@@ -9,10 +10,12 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const { status, title, description, dateAdded, expiresAfterDays, draft } = (await req.json()) as {
+  const input = await req.json();
+  const copy = questCopy(input);
+  if (!copy) return NextResponse.json({error: "Invalid quest text."}, {status:400});
+  const { status, title, dateAdded, expiresAfterDays, draft } = input as {
     status?: string;
     title?: string;
-    description?: string;
     dateAdded?: string;
     expiresAfterDays?: number | null;
     draft?: boolean;
@@ -31,7 +34,7 @@ export async function PATCH(
   }
 
   const validDate = dateAdded && /^\d{4}-\d{2}-\d{2}$/.test(dateAdded);
-  const hasChanges = title?.trim() || description !== undefined || status !== undefined || validDate || expiresAfterDays !== undefined || draft !== undefined;
+  const hasChanges = title?.trim() || Object.keys(copy).length || status !== undefined || validDate || expiresAfterDays !== undefined || draft !== undefined;
   if (!hasChanges) {
     return NextResponse.json({ error: "Nothing to update." }, { status: 400 });
   }
@@ -41,7 +44,7 @@ export async function PATCH(
   db.update(quests)
     .set({
       ...(title?.trim() ? { title: title.trim() } : {}),
-      ...(description !== undefined ? { description: description.trim() } : {}),
+      ...copy,
       ...(status !== undefined ? { status } : {}),
       ...(validDate ? { dateAdded: dateAdded! } : {}),
       ...(expiresAfterDays !== undefined ? { expiresAfterDays: expiresAfterDays ?? null } : {}),

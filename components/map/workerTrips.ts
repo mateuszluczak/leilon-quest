@@ -1,3 +1,4 @@
+import { mapFrame, cancelMapFrame } from "./mapFrames";
 // A slot stays reserved during a break. Only a completed trip can start one.
 export function workerTrips(
   actor: HTMLElement,
@@ -18,11 +19,11 @@ export function workerTrips(
       timer = window.setTimeout(start, 1000 * (minRest + Math.random() * (maxRest - minRest)));
       return;
     }
-    request = requestAnimationFrame(tick);
+    request = mapFrame(tick);
   }
 
   function stop() {
-    cancelAnimationFrame(request);
+    cancelMapFrame(request);
     clearTimeout(timer);
   }
 
@@ -30,7 +31,7 @@ export function workerTrips(
     stop();
     last = 0;
     actor.style.opacity = "1";
-    if (!motion.matches) request = requestAnimationFrame(tick);
+    if (!motion.matches) request = mapFrame(tick);
   }
 
   start();

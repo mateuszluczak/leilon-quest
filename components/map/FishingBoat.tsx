@@ -1,5 +1,6 @@
 "use client";
 
+import { mapFrame, cancelMapFrame } from "./mapFrames";
 import type { AudioScene } from "@/lib/city-audio";
 import { useEffect, useRef } from "react";
 
@@ -172,19 +173,19 @@ export default function FishingFleet({ count, scene, showWake = true }: { showWa
         boat.style.transform = `translate3d(${x * mapScale - 50}px, ${y * mapScale - 40 + bob * 1.5}px, 0) scaleX(${a.facing}) rotate(${bob * 1.4}deg)`;
         boat.style.backgroundPosition = `${-a.frame * 100}px -190px`;
       });
-      request = requestAnimationFrame(draw);
+      request = mapFrame(draw);
     }
     function sync() {
       scene.boats.clear();
-      cancelAnimationFrame(request);
+      cancelMapFrame(request);
       last = 0;
-      if (!motion.matches) request = requestAnimationFrame(draw);
+      if (!motion.matches) request = mapFrame(draw);
     }
     sync();
     motion.addEventListener("change", sync);
     return () => {
       scene.boats.clear();
-      cancelAnimationFrame(request);
+      cancelMapFrame(request);
       motion.removeEventListener("change", sync);
     };
   }, [count,scene,showWake]);

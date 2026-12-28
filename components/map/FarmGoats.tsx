@@ -1,5 +1,6 @@
 "use client";
 
+import { mapFrame, cancelMapFrame } from "./mapFrames";
 import { useEffect, useRef } from "react";
 
 // Foot positions in the farm's 333 × 196 sprite, on separate paths below the fence.
@@ -64,11 +65,11 @@ export default function FarmGoats({ width, height }: { width: number; height: nu
         paint(sheet);
         ctx.restore();
       }
-      if (!motion.matches) request = requestAnimationFrame(draw);
+      if (!motion.matches) request = mapFrame(draw);
     };
 
     function syncMotion() {
-      cancelAnimationFrame(request);
+      cancelMapFrame(request);
       last = 0;
       draw(performance.now());
     }
@@ -86,7 +87,7 @@ export default function FarmGoats({ width, height }: { width: number; height: nu
     return () => {
       sheet.onload = null;
       motion.removeEventListener("change", syncMotion);
-      cancelAnimationFrame(request);
+      cancelMapFrame(request);
     };
   }, []);
 

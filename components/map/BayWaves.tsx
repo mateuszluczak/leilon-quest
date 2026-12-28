@@ -1,5 +1,6 @@
 "use client";
 
+import { mapFrame, cancelMapFrame } from "./mapFrames";
 import type { AudioScene } from "@/lib/city-audio";
 import { useEffect, useRef } from "react";
 
@@ -37,7 +38,8 @@ export default function BayWaves({scene,animated=true}:{animated?:boolean;scene:
     scene.setWater(waterPoints);
     if (!canvas) return () => scene.setWater([]);
     // Spend fewer fill pixels on the translucent crests on touch devices.
-    const density = window.matchMedia("(pointer: coarse)").matches ? 1.5 : 2;
+    const touch = window.matchMedia("(pointer: coarse)").matches;
+    const density = touch ? 1 : 2;
     canvas.width = 800*density;
     canvas.height = Math.ceil(cropHeight*density);
     ctx.save();
@@ -62,11 +64,12 @@ export default function BayWaves({scene,animated=true}:{animated?:boolean;scene:
     let request = 0;
     let last = -Infinity;
     function draw(now: number) {
-      request = requestAnimationFrame(draw);
-      if (!ctx || now - last < 60) return;
-      last = now;
+      request = mapFrame(draw);
       const camera = scene.camera;
-      if (!camera?.scale) return;
+      if (!ctx || !camera?.scale) return;
+      const overview = touch && camera.scale < .65;
+      if (now - last < (overview ? 98 : 60)) return;
+      last = now;
       // Keep a margin for crests and panning between animation frames.
       const sx = 900 / (4096 * camera.scale), sy = 617 / (2806 * camera.scale);
       const left = Math.max(0, -camera.x*sx - 30);
@@ -81,7 +84,10 @@ export default function BayWaves({scene,animated=true}:{animated?:boolean;scene:
       ctx.rect(left,top,right-left,bottom-top);
       ctx.clip();
       ctx.clearRect(left,top,right-left,bottom-top);
-      for (const w of waves) {
+      for (let i=0; i<waves.length; i++) {
+        const w = waves[i];
+        // At overview scale the smallest crests are subpixel on tablets.
+        if (overview && w.size < 5.3) continue;
         if (w.x < left-14 || w.x > right+14 || w.y < top-6 || w.y > bottom+6) continue;
         const t = now * 0.001 * w.speed + w.phase;
         if (wet) {
@@ -139,8 +145,8 @@ export default function BayWaves({scene,animated=true}:{animated?:boolean;scene:
 
     let visible=false;
     function sync() {
-      cancelAnimationFrame(request);
-      if(visible && !motion.matches && !document.hidden) request=requestAnimationFrame(draw);
+      cancelMapFrame(request);
+      if(visible && !motion.matches && !document.hidden) request=mapFrame(draw);
     }
     const observer = new IntersectionObserver(([entry])=>{
       visible=entry.isIntersecting;
@@ -153,7 +159,7 @@ export default function BayWaves({scene,animated=true}:{animated?:boolean;scene:
       observer.disconnect();
       ctx.restore();
       scene.setWater([]);
-      cancelAnimationFrame(request);
+      cancelMapFrame(request);
       motion.removeEventListener("change", sync);
       document.removeEventListener("visibilitychange", sync);
     };

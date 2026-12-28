@@ -4,17 +4,17 @@ import { useTranslation } from "@/lib/i18n";
 import { QuestDescription } from "@/components/hud/QuestText";
 import type { LinkedQuest as Quest } from "@/lib/quest-mentions";
 import { useCallback, useEffect, useState } from "react";
-import { ScrollText, CircleCheck, CircleX, Clock, Hourglass, AlarmClock } from "lucide-react";
-import styles from "./CivicEntries.module.css";
+import { CircleCheck, CircleX, Clock, Crosshair, Gift, CalendarDays, ChevronRight, Hourglass } from "lucide-react";
+import styles from "./QuestLog.module.css";
+import { useIsMobile } from "@/lib/useMediaQuery";
+import { localQuestText } from "@/lib/quest-fields";
 import { useCityUpdate } from "@/lib/sseClient";
 import CivicFilters from "./CivicFilters";
 import CivicModal from "./CivicModal";
-import { formatHarptosDate } from "@/lib/harptos";
-
-const INK_MUTED = "#6b5035";
+import { addDays, formatHarptosDate } from "@/lib/harptos";
 
 const QUEST_STATUS = {
-  active: { icon: ScrollText, label: "Active" },
+  active: { icon: null, label: "Active" },
   completed: { icon: CircleCheck, label: "Completed" },
   failed: { icon: CircleX, label: "Failed" },
   expired: { icon: Clock, label: "Expired" },
@@ -39,6 +39,9 @@ interface QuestBoardOverlayProps {
 export default function QuestBoardOverlay({ cityDate, onClose }: QuestBoardOverlayProps) {
   const tr = useTranslation();
   const [quests, setQuests] = useState<Quest[]>([]);
+  const mobile = useIsMobile();
+  const [selected, select] = useState<number | null>(null);
+  const [mobileOpen, setMobileOpen] = useState(false);
   const [search, setSearch] = useState("");
   const query = search.trim().toLowerCase();
   const [loading, setLoading] = useState(true);
@@ -62,9 +65,12 @@ export default function QuestBoardOverlay({ cityDate, onClose }: QuestBoardOverl
   // Partition quests: expired = active with past deadline; failed treated as expired
   const groups: Record<Tab, Quest[]> = { active: [], completed: [], expired: [] };
   for (const quest of quests) groups[questTab(quest, cityDate)].push(quest);
-  const visible = groups[tab].filter((q) =>
-    tr.quest(q.title).toLowerCase().includes(query) || tr.questDescription(q).toLowerCase().includes(query)
-  );
+  const visible = groups[tab].filter(q => [
+    tr.quest(q.title), tr.questDescription(q), localQuestText(q,"objective",tr.language==="pl"),
+    localQuestText(q,"reward",tr.language==="pl"),
+  ].some(text=>text.toLowerCase().includes(query)));
+  const selectedQuest = visible.find(q=>q.id===selected);
+  const current = selectedQuest ?? visible[0];
   const empty = {
     active: "No active quests posted.",
     completed: "No completed quests yet.",
@@ -78,60 +84,34 @@ export default function QuestBoardOverlay({ cityDate, onClose }: QuestBoardOverl
   ];
 
   return (
-    <CivicModal navigation title={tr("Quest Board")} subtitle={tr("Missions & Undertakings of Leilon")} onClose={onClose}>
-        <CivicFilters<Tab> subject={tr("quests")}
-          options={TABS.map((option) => ({ ...option, count: loading ? undefined : groups[option.key].length }))}
-          active={tab} onSelect={setTab}
-          search={search} onSearch={setSearch} placeholder={tr("Search by title or description…")} />
-
-        {!loading && visible.length > 0 && (
-          <div className={styles.columns}><span>{tr("Quest & description")}</span><span>{tr("Status")}</span><span>{tr("Posted & deadline")}</span></div>
-        )}
-        <div className={styles.records}>
-          {loading && (
-            <p style={{ textAlign: "center", color: INK_MUTED, fontStyle: "italic", fontSize: "14px", marginTop: "40px" }}>
-              {tr("Consulting the quest board…")}
-            </p>
-          )}
-
-          {!loading && (visible.length === 0
-            ? <p style={{ textAlign: "center", color: INK_MUTED, fontStyle: "italic", fontSize: "13px", marginTop: "40px" }}>
-                {query ? tr("No matching quests.") : tr(empty[tab])}
-              </p>
-            : visible.map((q) => <QuestEntry key={q.id} quest={q} cityDate={cityDate} tab={tab} />)
-          )}
-        </div>
+    <CivicModal navigation title={tr("Quest Log")} subtitle={tr("Missions & Undertakings of Leilon")} onClose={onClose}>
+      <CivicFilters<Tab> subject={tr("quests")}
+        options={TABS.map(option => ({...option, count: loading ? undefined : groups[option.key].length}))}
+        active={tab} onSelect={key=>{setTab(key);select(null);setMobileOpen(false);}}
+        search={search} onSearch={setSearch} placeholder={tr("Search quests, objectives and rewards…")} />
+      {!current ? <p className={styles.empty}>
+        {tr(loading ? "Opening the quest log…" : query ? "No matching quests." : empty[tab])}
+      </p> : <div className={styles.book}>
+        <nav className={styles.index} aria-label={tr("Quests")} key={tab}>
+          {visible.map(q=>{
+            const days = tab==="active" ? daysUntilExpiry(q,cityDate) : null;
+            return <button key={q.id} type="button" className={styles.item}
+              aria-current={!mobile && current.id===q.id ? "true" : undefined}
+              onClick={()=>{select(q.id);setMobileOpen(mobile);}}>
+              <span><strong>{tr.quest(q.title)}</strong>
+                <small className={days!==null && days<=3 ? styles.urgent : undefined}>
+                  {days===null ? formatHarptosDate(q.dateAdded) : tr.format("{0} day{1} left", days, days===1?"":"s")}
+                </small>
+              </span>
+              {q.expiresAfterDays != null && <TimeLimit days={days} />}
+              <ChevronRight size={14} aria-hidden />
+            </button>;
+          })}
+        </nav>
+        {!mobile && <JournalPage key={current.id} quest={current} cityDate={cityDate} />}
+        {mobile && mobileOpen && selectedQuest && <QuestDetails quest={selectedQuest} cityDate={cityDate} onClose={()=>setMobileOpen(false)} />}
+      </div>}
     </CivicModal>
-  );
-}
-
-function QuestEntry({ quest, cityDate, tab }: { quest: Quest; cityDate: string; tab: Tab }) {
-  const tr = useTranslation();
-  const remaining = tab === "active" ? daysUntilExpiry(quest, cityDate) : null;
-  const { icon: StatusIcon, label } = QUEST_STATUS[quest.status === "failed" ? "failed" : tab];
-  const urgent = remaining !== null && remaining <= 3;
-  const DeadlineIcon = urgent ? AlarmClock : Hourglass;
-
-  return (
-    <article className={styles.entry}>
-      <div className={styles.main}>
-        <span className={styles.icon}><StatusIcon size={17} aria-hidden /></span>
-        <div>
-          <h3>{tr.quest(quest.title)}</h3>
-          {quest.description && <p className={styles.description}><QuestDescription quest={quest} /></p>}
-        </div>
-      </div>
-      <span className={styles.category}>{tr(label)}</span>
-      <div className={styles.date}>
-        <span className="sr-only">{tr("Posted")} </span>{formatHarptosDate(quest.dateAdded)}
-        {remaining !== null && (
-          <span className={urgent ? `${styles.deadline} ${styles.urgent}` : styles.deadline}>
-            <DeadlineIcon size={14} aria-hidden />
-            {remaining} {tr.noun(remaining, "day")} {tr("left")}
-          </span>
-        )}
-      </div>
-    </article>
   );
 }
 
@@ -141,17 +121,48 @@ function questTab(quest: Quest, cityDate: string): Tab {
   return quest.status === "failed" || (remaining !== null && remaining <= 0) ? "expired" : "active";
 }
 
-export function QuestDetails({ quest, cityDate, onClose }: QuestBoardOverlayProps & { quest: Quest }) {
+function TimeLimit({days}: {days:number | null}) {
+  const tr = useTranslation();
+  const label = tr("Time-limited quest");
+  return <span className={styles.hourglass} data-urgent={days !== null && days <= 3}
+    title={label} role="img" aria-label={label}>
+    <Hourglass size={18} strokeWidth={2.3} aria-hidden />
+  </span>;
+}
+
+function JournalPage({quest, cityDate}: {quest:Quest;cityDate:string}) {
   const tr = useTranslation();
   const tab = questTab(quest, cityDate);
   const status = QUEST_STATUS[quest.status === "failed" ? "failed" : tab];
   const remaining = tab === "active" ? daysUntilExpiry(quest, cityDate) : null;
-  return <CivicModal title={tr(status.label + " quest")} className="civic-notice-modal"
-    closeLabel={tr("Close quest details")} onClose={onClose}
-    subtitle={<>{tr("Posted")} {formatHarptosDate(quest.dateAdded)}{remaining !== null && tr.format(" · {0} day{1} left", remaining, remaining === 1 ? "" : "s")}</>}>
-    <div className="civic-notice-body break-words">
-      <h3 className="font-bold">{tr.quest(quest.title)}</h3>
-      {quest.description && <p className="mt-2"><QuestDescription quest={quest} /></p>}
+  const objective = localQuestText(quest,"objective",tr.language==="pl");
+  const reward = localQuestText(quest,"reward",tr.language==="pl");
+  return <article className={styles.page} tabIndex={0} aria-label={tr.quest(quest.title)}>
+    <div className={styles.kicker}>{status.icon && <status.icon size={16} aria-hidden />}{tr(status.label+" quest")}</div>
+    <h3>{quest.expiresAfterDays != null && <TimeLimit days={remaining} />}<span>{tr.quest(quest.title)}</span></h3>
+    <div className={styles.dates}>
+      <span><CalendarDays size={14} />{tr("Posted")} {formatHarptosDate(quest.dateAdded)}</span>
+      {quest.expiresAfterDays != null && <span className={remaining!==null && remaining<=3 ? styles.urgent : undefined}>
+        {tr("Deadline")} {formatHarptosDate(addDays(quest.dateAdded,quest.expiresAfterDays))}
+        {remaining!==null && tr.format(" · {0} day{1} left", remaining, remaining===1?"":"s")}
+      </span>}
     </div>
+    {(quest.description || quest.descriptionPl) && <p className={styles.story}><QuestDescription quest={quest} /></p>}
+    {objective && <section className={styles.objective}>
+      <h4><Crosshair size={16} />{tr("Objective")}</h4>
+      <p>{objective}</p>
+    </section>}
+    <section className={styles.reward}>
+      <h4><Gift size={16} />{tr("Reward")}</h4>
+      <p>{reward || tr("No reward specified.")}</p>
+    </section>
+  </article>;
+}
+
+export function QuestDetails({ quest, cityDate, onClose }: QuestBoardOverlayProps & { quest: Quest }) {
+  const tr = useTranslation();
+  return <CivicModal title={tr("Quest Log")} className={styles.detail}
+    closeLabel={tr("Close quest details")} onClose={onClose}>
+    <JournalPage quest={quest} cityDate={cityDate} />
   </CivicModal>;
 }

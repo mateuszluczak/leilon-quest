@@ -76,6 +76,10 @@ export const quests = sqliteTable("quests", {
   title: text("title").notNull(),
   description: text("description").notNull(),
   descriptionPl: text("description_pl"),
+  objective: text("objective"),
+  objectivePl: text("objective_pl"),
+  reward: text("reward"),
+  rewardPl: text("reward_pl"),
   status: text("status").notNull().default("active"), // active | completed | failed
   dateAdded: text("date_added").notNull(), // in-game date
   expiresAfterDays: integer("expires_after_days"), // optional: days from dateAdded until quest expires

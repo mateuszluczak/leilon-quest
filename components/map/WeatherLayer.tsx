@@ -1,5 +1,6 @@
 "use client";
 
+import { mapFrame, cancelMapFrame } from "./mapFrames";
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import type { AudioScene } from "@/lib/city-audio";
 import type { Weather } from "@/lib/weather";
@@ -7,6 +8,7 @@ import type { Weather } from "@/lib/weather";
 type Props = {
   scene: AudioScene;
   nightMode: boolean;
+  medium: boolean;
   weather: Exclude<Weather, "clear">;
   viewport: RefObject<HTMLDivElement | null>;
   scale: number;
@@ -15,7 +17,7 @@ type Props = {
 
 const wrap = (value: number, period: number) => value - Math.floor(value / period) * period;
 
-export default function WeatherLayer({ scene, weather, nightMode, viewport, scale, offset }: Props) {
+export default function WeatherLayer({ scene, weather, medium, nightMode, viewport, scale, offset }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const camera = useRef({ scale, offset, nightMode });
   const repaint = useRef<(() => void) | null>(null);
@@ -36,7 +38,10 @@ export default function WeatherLayer({ scene, weather, nightMode, viewport, scal
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     // Positions repeat in map units, so panning reveals the same precipitation.
     const tile = 1024;
-    const particles = Array.from({ length: snow ? 150 : storm ? 295 : 185 }, () => ({
+    const touch = window.matchMedia("(pointer: coarse)").matches;
+    const frameMs = 1000 / (medium ? 15 : 30);
+    const count = snow ? 150 : storm ? 295 : 185;
+    const particles = Array.from({ length: Math.round(count * (medium ? .55 : 1)) }, () => ({
       x: Math.random() * tile, y: Math.random() * tile,
       depth: .65 + Math.random() * .65, phase: Math.random() * Math.PI * 2,
     }));
@@ -102,25 +107,25 @@ export default function WeatherLayer({ scene, weather, nightMode, viewport, scal
     }
 
     function tick(now: number) {
-      if (now - last >= 1000 / 30 - 1) {
+      if (now - last >= frameMs - 1) {
         elapsed += Math.min(now - last, 80) / 1000;
         last = now;
         draw();
       }
-      frame = requestAnimationFrame(tick);
+      frame = mapFrame(tick);
     }
     function restart() {
-      cancelAnimationFrame(frame);
+      cancelMapFrame(frame);
       if (document.hidden) return;
       draw();
-      if (!motion.matches) frame = requestAnimationFrame(tick);
+      if (!motion.matches) frame = mapFrame(tick);
     }
     // Allocate just the viewport, even when the map is magnified fourfold.
     const resize = new ResizeObserver(() => {
       w = container.clientWidth;
       h = container.clientHeight;
-      // Keep the translucent rain layer below two million pixels on Retina tablets.
-      const budget = window.matchMedia("(pointer: coarse)").matches ? 2_000_000 : 6_000_000;
+      // Soft rain and snow don't need the full Retina backing store.
+      const budget = medium ? 800_000 : touch ? 1_500_000 : 6_000_000;
       ratio = Math.min(window.devicePixelRatio, 2, Math.sqrt(budget / Math.max(1,w*h)));
       el.width = Math.round(w * ratio);
       el.height = Math.round(h * ratio);
@@ -137,11 +142,11 @@ export default function WeatherLayer({ scene, weather, nightMode, viewport, scal
     return () => {
       repaint.current = null;
       resize.disconnect();
-      cancelAnimationFrame(frame);
+      cancelMapFrame(frame);
       motion.removeEventListener("change", restart);
       document.removeEventListener("visibilitychange", restart);
     };
-  }, [scene, weather, viewport]);
+  }, [scene, weather, viewport, medium]);
 
   // At night the terrain and sprites are already dimmed. Keep window lights visible.
   const stormSky = nightMode

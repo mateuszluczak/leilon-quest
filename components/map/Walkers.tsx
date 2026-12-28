@@ -1,4 +1,5 @@
 "use client";
+import { mapFrame, cancelMapFrame } from "./mapFrames";
 import { leaveMark } from "./trails";
 
 import { createContext, useContext, useEffect, useRef, useState } from "react";
@@ -199,7 +200,7 @@ function Pedestrian({ galioLoft, originX=0, originY=0, ratio=1, name, path: orig
       if (person.dataset.chatting) {
         resumePatrol();
         showPose(0);
-        request = requestAnimationFrame(tick);
+        request = mapFrame(tick);
         return;
       }
       if (!elapsed) {
@@ -222,7 +223,7 @@ function Pedestrian({ galioLoft, originX=0, originY=0, ratio=1, name, path: orig
             person.style.setProperty("--frame", `${-frame * 26}px`);
             person.style.setProperty("--ground", frame >= 4 && frame <= 6 ? "-35.26px" : "-35px");
           }
-          request = requestAnimationFrame(tick);
+          request = mapFrame(tick);
           return;
         }
         resumePatrol();
@@ -310,7 +311,7 @@ function Pedestrian({ galioLoft, originX=0, originY=0, ratio=1, name, path: orig
           return;
         }
       }
-      request = requestAnimationFrame(tick);
+      request = mapFrame(tick);
     };
 
     function releaseTower() {
@@ -321,7 +322,7 @@ function Pedestrian({ galioLoft, originX=0, originY=0, ratio=1, name, path: orig
     function startWatch() {
       const free = gateTowers.filter(point => !occupiedTowers.has(point));
       if (!free.length) {
-        request = requestAnimationFrame(tick);
+        request = mapFrame(tick);
         return;
       }
       tower = free[Math.floor(Math.random() * free.length)];
@@ -343,7 +344,7 @@ function Pedestrian({ galioLoft, originX=0, originY=0, ratio=1, name, path: orig
           direction = Math.random() < 0.5 ? 1 : -1;
           index = direction === 1 ? 0 : path.length - 1;
           distance = stride = 0;
-          request = requestAnimationFrame(tick);
+          request = mapFrame(tick);
         }, 2000 + Math.random() * 4000);
       }, 18000 + Math.random() * 24000);
     }
@@ -357,7 +358,7 @@ function Pedestrian({ galioLoft, originX=0, originY=0, ratio=1, name, path: orig
       leaveLoft();
       resumePatrol();
       if (neighbor === "child") scene?.setChild();
-      cancelAnimationFrame(request);
+      cancelMapFrame(request);
       clearTimeout(timer);
       releaseTower();
       person!.removeAttribute("data-social");
@@ -369,7 +370,7 @@ function Pedestrian({ galioLoft, originX=0, originY=0, ratio=1, name, path: orig
         pauseMs = 0;
         timer = window.setTimeout(() => {
           if (!loft.isConnected) {
-            request = requestAnimationFrame(tick);
+            request = mapFrame(tick);
             return;
           }
           sleeping = loft;
@@ -380,7 +381,7 @@ function Pedestrian({ galioLoft, originX=0, originY=0, ratio=1, name, path: orig
               return;
             }
             leaveLoft();
-            timer = window.setTimeout(()=>{ request = requestAnimationFrame(tick); }, 1800);
+            timer = window.setTimeout(()=>{ request = mapFrame(tick); }, 1800);
           }, 8400 * (2 + Math.floor(Math.random()*3)));
         }, 1200);
         return;
@@ -393,7 +394,7 @@ function Pedestrian({ galioLoft, originX=0, originY=0, ratio=1, name, path: orig
       }
       timer = window.setTimeout(() => {
         pauseMs = 0;
-        request = requestAnimationFrame(tick);
+        request = mapFrame(tick);
       }, pauseMs);
     }
     syncMotion();
@@ -405,7 +406,7 @@ function Pedestrian({ galioLoft, originX=0, originY=0, ratio=1, name, path: orig
       leaveLoft();
       motion.removeEventListener("change", syncMotion);
       clearTimeout(timer);
-      cancelAnimationFrame(request);
+      cancelMapFrame(request);
     };
   }, [galioLoft, scene, originX, originY, ratio, name, originalPath, constructionPath, crewPhase, patrolPhase, guard, guests, neighbor]);
 

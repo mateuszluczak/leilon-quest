@@ -1,7 +1,9 @@
 "use client";
 
 import { useTranslation } from "@/lib/i18n";
-import { LanguagePicker } from "@/lib/i18n";
+import { Settings } from "lucide-react";
+import PlayerSettings from "@/components/hud/PlayerSettings";
+import CityLoader from "@/components/map/CityLoader";
 
 import { useRef, useState } from "react";
 import { unlockLoginAudio, discardLoginAudio } from "@/lib/audio-start";
@@ -15,6 +17,8 @@ const GOLD      = "#8b6a20";
 
 export default function PlayerLoginPage() {
   const tr = useTranslation();
+  const [settings, setSettings] = useState(false);
+  const [entering, setEntering] = useState(false);
   const [password, setPassword] = useState("");
   const [error, setError]       = useState("");
   const [loading, setLoading]   = useState(false);
@@ -35,6 +39,7 @@ export default function PlayerLoginPage() {
 
     if (res?.ok) {
       if (screen.current) coverCityEntrance(screen.current);
+      setEntering(true);
       setPassword("");
       router.replace("/");
     } else {
@@ -44,6 +49,8 @@ export default function PlayerLoginPage() {
       setLoading(false);
     }
   }
+
+  if (entering) return <CityLoader line="Loading city…" />;
 
   return (
     <main
@@ -195,7 +202,10 @@ export default function PlayerLoginPage() {
             {loading ? tr("Verifying…") : tr("Enter the City")}
           </button>
         </form>
-        <div className="mt-4 text-sm"><LanguagePicker /></div>
+        <button type="button" aria-label={tr("Settings")} title={tr("Settings")} disabled={loading}
+          className="absolute right-2 top-2 grid size-9 place-items-center rounded text-[#79581c] hover:bg-[#886122]/10"
+          onClick={() => setSettings(true)}><Settings size={18} /></button>
+        {settings && <PlayerSettings onClose={() => setSettings(false)} />}
 
         {/* Bottom ornament */}
         <div style={{ display: "flex", alignItems: "center", gap: "8px", marginTop: "20px" }}>

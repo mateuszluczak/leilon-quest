@@ -8,7 +8,7 @@ import CitizenProfileViewer from "./CitizenProfileViewer";
 
 export function QuestDescription({ quest }: { quest: QuestLinks & { description: string; descriptionPl?: string | null } }) {
   const tr = useTranslation();
-  const translated = tr.language === "pl" && quest.descriptionPl;
+  const translated = (tr.language === "pl" || !quest.description) && quest.descriptionPl;
   return <QuestText text={translated || quest.description} mentions={translated ? quest.mentions?.descriptionPl : quest.mentions?.description} />;
 }
 

@@ -41,14 +41,14 @@ function SmithAtWork({strike}:{strike:()=>void}) {
   );
 }
 
-function BuildingLight({ id, sprite }: { id: string; sprite: string }) {
+function BuildingLight({ id, sprite, flicker }: { flicker: boolean; id: string; sprite: string }) {
   const light = useRef<HTMLImageElement | HTMLDivElement>(null);
 
-  useFlicker(light, id === "settlers_camp" || id === "smithy");
+  useFlicker(light, id === "settlers_camp" || id === "smithy", flicker);
 
   if (sprite === "tower_of_talivar-ruined") {
     return <div ref={node => { light.current = node; }} aria-hidden="true" className="pointer-events-none absolute inset-0">
-      <svg className="talivar-door h-full w-full" viewBox="0 0 311 657">
+      <svg className={flicker ? "talivar-door h-full w-full" : "h-full w-full"} viewBox="0 0 311 657">
         <defs>
           <radialGradient id="talivar-glow">
             <stop stopColor="#ffba58" stopOpacity=".72" />
@@ -235,7 +235,7 @@ export default function BuildingSpot({
         )}
 
         {detailed && sprite && !concealed && !building.upgradeEndDate && !isBuildingClosed(building) && (
-          <ChimneySmoke sprite={sprite} width={building.spriteSize} height={spriteH} night={nightMode} />
+          <ChimneySmoke light={!animated} sprite={sprite} width={building.spriteSize} height={spriteH} night={nightMode} />
         )}
         {ailon && !nightMode && !concealed && !building.upgradeEndDate && !isBuildingClosed(building) && sprite === "tavern-level_1" && (
           <TavernOwner width={building.spriteSize} height={spriteH} />
@@ -258,7 +258,7 @@ export default function BuildingSpot({
         {sprite === "pinchwit_farm-level_1" && !nightMode && !concealed && (
           <FarmGoats width={building.spriteSize} height={spriteH} />
         )}
-        {!concealed && lit && <BuildingLight id={building.id} sprite={nightMode ? sprite : `${sprite}-day`} />}
+        {!concealed && lit && <BuildingLight flicker={detailed} id={building.id} sprite={nightMode ? sprite : `${sprite}-day`} />}
 
         {animated && building.upgradeEndDate && !concealed && <ConstructionDust id={building.id} night={!!nightMode} />}
 

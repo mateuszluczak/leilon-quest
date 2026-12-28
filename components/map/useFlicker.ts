@@ -1,9 +1,9 @@
 import { useEffect, type RefObject } from "react";
 
-export function useFlicker(light: RefObject<HTMLElement | null>, fire: boolean) {
+export function useFlicker(light: RefObject<HTMLElement | null>, fire: boolean, enabled = true) {
   useEffect(() => {
     const element = light.current;
-    if (!element) return;
+    if (!element || !enabled) return;
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let animation: Animation | undefined;
 
@@ -36,5 +36,5 @@ export function useFlicker(light: RefObject<HTMLElement | null>, fire: boolean) 
       motion.removeEventListener("change", updateMotion);
       animation?.cancel();
     };
-  }, [light, fire]);
+  }, [light, fire, enabled]);
 }

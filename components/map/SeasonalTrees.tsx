@@ -155,7 +155,7 @@ function meadow(canvas:HTMLCanvasElement,image:HTMLImageElement,flowers:HTMLImag
   roadMask(ink);
   const roads=ink.getImageData(0,0,1350,925).data;
   ink.putImageData(pixels,0,0);
-  ctx.setTransform(2,0,0,2,0,0);
+  ctx.setTransform(canvas.width/1350,0,0,canvas.height/925,0,0);
   ctx.clearRect(0,0,1350,925);
   ctx.drawImage(grass,0,0);
   if(!flowers.naturalWidth) return;
@@ -188,7 +188,7 @@ function litter(canvas:HTMLCanvasElement) {
   if(!ctx) return;
   let seed=812;
   const random=()=> (seed=seed*16807%2147483647)/2147483647;
-  ctx.setTransform(2,0,0,2,0,0);
+  ctx.setTransform(canvas.width/1350,0,0,canvas.height/925,0,0);
   ctx.clearRect(0,0,1350,925);
   for(const [x,y] of landings) {
     for(let i=0;i<21;i++) {
@@ -226,9 +226,9 @@ export default memo(function SeasonalTrees({animated,weather,spring}:{animated:b
     image.src="/sprites/map-background.webp";
     if (!spring) litter(ground);
     return ()=>{ image.onload=flowers.onload=flowers.onerror=null; };
-  },[spring]);
+  },[spring,animated]);
   return <div ref={ref} aria-hidden className="absolute inset-0 pointer-events-none overflow-hidden">
-    <canvas key={spring?"flowers":"leaves"} width={2700} height={1850} className="absolute inset-0 h-full w-full" />
+    <canvas key={spring?"flowers":"leaves"} width={animated ? 2700 : 1350} height={animated ? 1850 : 925} className="absolute inset-0 h-full w-full" />
     {groves.map(([x,y,w,h],i)=><canvas key={i} data-grove="" width={Math.ceil(w*4096/1350)} height={Math.ceil(h*2806/925)}
       className={animated ? "tree-crown absolute origin-bottom" : "absolute"}
       style={{left:x/13.5+"%",top:y/9.25+"%",width:w/13.5+"%",height:h/9.25+"%",

@@ -10,7 +10,7 @@ const originalLoad = Module._load;
 let database, dm = true, events = 0;
 Module._load = function (id, parent, main) {
   if (id === './TechTreeOverlay.module.css') return {questLink:'questLink'};
-  if (id === './CivicEntries.module.css' || id === './CivicFilters.module.css') return {};
+  if (id === './QuestLog.module.css' || id === './CivicEntries.module.css' || id === './CivicFilters.module.css') return {};
   if (id === './PopulationLedger.module.css') return { distribution: 'distribution', histogram: 'histogram' };
   if (id === '@/lib/auth') return { isDmAuthenticated: async () => dm, isPlayerAuthenticated: async () => true };
   if (id === '@/lib/db' || (id === './db' && parent.filename === path.join(root,'lib/lock.ts'))) return { db: database };
@@ -699,6 +699,15 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
     }
     assert(render('Medium','snow').includes('terrain-snow.webp'));
     assert(!render('Low','snow').includes('terrain-snow.webp'));
+  });
+  test('seasonal layers are scaled down on medium and skipped on low', () => {
+    const CityMap = require('../components/map/CityMap.tsx').default;
+    const render = graphics => renderToStaticMarkup(React.createElement(CityMap, {
+      graphics, season:'Ches', buildings:[], palisadeLevel:0, palisadeMapX:0, palisadeMapY:0,
+    }));
+    assert(render('High').includes('width="2700" height="1850"'));
+    assert(render('Medium').includes('width="1350" height="925"'));
+    assert(!render('Low').includes('data-grove'));
   });
   test('low graphics suppress daytime fire but keep night lighting', () => {
     const CityMap = require('../components/map/CityMap.tsx').default;
@@ -1810,6 +1819,34 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
     assert.deepEqual(linkQuests([quest],residents,true)[0].mentions.description.map(m=>m.id),[3,1,1,4,5]);
   });
   reset();
+  {
+    const createQuest = require('../app/api/admin/quests/route.ts').POST;
+    const editQuest = require('../app/api/admin/quests/[id]/route.ts').PATCH;
+    const initialCity = database.select().from(city).get();
+    const copy = {description:'A broken wheel.',descriptionPl:'Pęknięte koło.',objective:'Repair it.',
+      objectivePl:'Naprawcie koło.',reward:'A favour',rewardPl:'Przysługa'};
+    const created = await (await createQuest(request('/api/admin/quests',{title:'Cart',...copy}))).json();
+    const id = created.quest.id;
+    const patch = body => editQuest(request('/api/admin/quests/'+id,body),{params:Promise.resolve({id:String(id)})});
+    const read = () => database.select().from(schema.quests).where(eq(schema.quests.id,id)).get();
+    for (const [field,text] of Object.entries(copy)) assert.equal(read()[field],text);
+    await expectStatus(await patch({rewardPl: '  25 sztuk złota  ',objectivePl:'Dostarczcie koło.',descriptionPl:'Koło zaginęło.'}),200);
+    await expectStatus(await patch({reward:42}),400);
+    await expectStatus(await patch({status:'completed'}),200);
+    test('DM can edit Polish quest details independently without triggering a payout', () => {
+      const q = read();
+      assert.equal(q.rewardPl,'25 sztuk złota');
+      assert.equal(q.objectivePl,'Dostarczcie koło.');
+      assert.equal(q.descriptionPl,'Koło zaginęło.');
+      assert.equal(q.description,copy.description);
+      assert.equal(q.objective,copy.objective);
+      assert.equal(q.reward,copy.reward);
+      assert.equal(q.status,'completed');
+      assert.deepEqual(database.select().from(city).get(),initialCity);
+    });
+  }
+  reset();
+  database.delete(schema.quests).run();
   database.update(citizens).set({firstName:"Torver", lastName:"Stone"}).where(eq(citizens.id,1)).run();
   database.update(citizens).set({firstName:"Hidden", concealed:1}).where(eq(citizens.id,2)).run();
   database.insert(schema.quests).values([
@@ -1835,6 +1872,9 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
     const {QuestDetails} = require("../components/hud/QuestBoardOverlay.tsx");
     const renderQuest = cityDate => renderToStaticMarkup(React.createElement(QuestDetails,{quest:gazette.quests[0],cityDate,onClose:()=>{}}));
     assert.match(renderQuest("1492-01-02"),/1 day left/);
+    assert.match(renderQuest("1492-01-02"),/data-urgent="true".*lucide-hourglass/);
+    const untimed = {...gazette.quests[0], expiresAfterDays:null};
+    assert.doesNotMatch(renderToStaticMarkup(React.createElement(QuestDetails,{quest:untimed,cityDate:"1492-01-02",onClose:()=>{}})),/lucide-hourglass/);
     assert.match(renderQuest("1492-01-03"),/Expired quest/);
     assert.match(renderQuest("1492-01-03"),/View citizen profile">Torver Stone/);
   });

@@ -2,6 +2,40 @@ import { useLayoutEffect, useRef } from "react";
 
 type Kind = "builder" | "lumberyard" | "ailon";
 
+// Finite set of bundled poses, shared by every worker. Bake both blurs once,
+// then copy the outlined sprite and its soft silhouette on each pose change.
+const poses = new Map<string, HTMLCanvasElement>();
+function bakePose(sheet:HTMLImageElement, frame:number, y:number, width:number, height:number, wood:boolean) {
+  const tile = document.createElement("canvas");
+  tile.width = width * 2;
+  tile.height = height;
+  const ink = tile.getContext("2d");
+  if (!ink) return;
+  const x = frame * 100;
+  const raw = document.createElement("canvas");
+  raw.width = width;
+  raw.height = height;
+  const cell = raw.getContext("2d");
+  if (!cell) return;
+  cell.drawImage(sheet, x, y, 100, height, wood ? 25 : 0, 0, 100, height);
+  // The swinging axe crosses the boundary between cells 4 and 5.
+  if (wood && frame === 4) cell.clearRect(99, 75, 26, 35);
+  if (wood && frame === 5) cell.drawImage(sheet, x-25, y+75, 25, 35, 0, 75, 25, 35);
+  ink.shadowColor = "black";
+  ink.shadowBlur = wood ? 8 : 10;
+  ink.shadowOffsetX = width;
+  ink.drawImage(raw, 0, 0);
+  ink.clearRect(0, 0, width, height);
+  ink.beginPath();
+  ink.rect(0, 0, width, height);
+  ink.clip();
+  ink.shadowColor = "rgba(34,19,9,.85)";
+  ink.shadowBlur = 2.8;
+  ink.shadowOffsetX = 0;
+  ink.drawImage(raw, 0, 0);
+  return tile;
+}
+
 // All three sheets have 100px cells. Keep the visible bitmap stable while
 // WebKit decodes a different sheet, including the builder's return journey.
 export default function WorkerFrame({ kind }: { kind: Kind }) {
@@ -34,21 +68,17 @@ export default function WorkerFrame({ kind }: { kind: Kind }) {
       if (!sheet.complete || !sheet.naturalWidth) return;
       const frame = Number(actor.dataset.pose ?? (wood ? 1 : 0));
       const y = owner ? 158 : 135 - Number(actor.dataset.lift ?? 0);
-      const x = frame * 100;
-      // Prepare the silhouette off the visible frame, then tint it for the shadow.
-      shade.clearRect(0, 0, width, height);
-      shade.drawImage(sheet, x, y, 100, height, wood ? 25 : 0, 0, 100, height);
-      // The swinging axe crosses the boundary between cells 4 and 5.
-      if (wood && frame === 4) shade.clearRect(99, 75, 26, 35);
-      if (wood && frame === 5) shade.drawImage(sheet, x-25, y+75, 25, 35, 0, 75, 25, 35);
+      const key = file + ":" + frame + ":" + y;
+      let tile = poses.get(key);
+      if (!tile) {
+        tile = bakePose(sheet, frame, y, width, height, wood);
+        if (!tile) return;
+        poses.set(key, tile);
+      }
       ctx.clearRect(0, 0, width, height);
-      ctx.shadowColor = "rgba(34,19,9,.85)";
-      ctx.shadowBlur = 2.8;
-      ctx.drawImage(shade.canvas, 0, 0);
-      shade.globalCompositeOperation = "source-in";
-      shade.fillStyle = "black";
-      shade.fillRect(0, 0, width, height);
-      shade.globalCompositeOperation = "source-over";
+      ctx.drawImage(tile, 0, 0, width, height, 0, 0, width, height);
+      shade.clearRect(0, 0, width, height);
+      shade.drawImage(tile, width, 0, width, height, 0, 0, width, height);
     }
     const observer = new MutationObserver(paint);
     observer.observe(actor, { attributeFilter: ["data-pose", "data-lift", "data-empty", "data-female-worker"] });

@@ -1,3 +1,4 @@
+import { mapFrame, cancelMapFrame } from "./mapFrames";
 import { useEffect, useRef } from "react";
 
 // Furrows in the 333 × 196 farm sprite, back to front, inside the fence.
@@ -72,15 +73,17 @@ export default function FarmCrops({animated,ripe,night,storm}:{animated:boolean;
       ctx.drawImage(frames[i],300,12);
     };
     let visible=false;
-    let timer:number | undefined;
-    let frame=0;
+    let request=0, last=0;
+    function tick(now:number) {
+      if (now-last >= (storm ? 49 : 99)) {
+        paint(Math.floor(now / (storm ? 50 : 100)) % 32);
+        last=now;
+      }
+      request=mapFrame(tick);
+    }
     const sync=()=>{
-      window.clearInterval(timer);
-      if(!ripe || motion.matches || !visible) return;
-      timer=window.setInterval(()=>{
-        frame=(frame+1)%32;
-        paint(frame);
-      },storm ? 50 : 100);
+      cancelMapFrame(request);
+      if (!motion.matches && visible) request=mapFrame(tick);
     };
     paint(0);
     if (!animated || !ripe) return;
@@ -93,7 +96,7 @@ export default function FarmCrops({animated,ripe,night,storm}:{animated:boolean;
     return ()=>{
       observer.disconnect();
       motion.removeEventListener("change",sync);
-      window.clearInterval(timer);
+      cancelMapFrame(request);
     };
   },[animated,ripe,storm]);
   return <canvas ref={ref} aria-hidden width={666} height={392}

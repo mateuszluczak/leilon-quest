@@ -97,7 +97,7 @@ function translator(language: Language) {
       return language === "pl" && Object.hasOwn(quests, value) ? quests[value] : value;
     },
     questDescription(q: { description: string; descriptionPl?: string | null }) {
-      if (language === "en") return q.description;
+      if (language === "en") return q.description || q.descriptionPl || "";
       return q.descriptionPl || (Object.hasOwn(quests, q.description) ? quests[q.description] : q.description);
     },
     nav(value: string) {

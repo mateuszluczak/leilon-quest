@@ -124,3 +124,7 @@
 
 [data-pedestrian][data-halfling] { --stature: .75; }
 .torver-smith[data-halfling] { transform-origin:50% 66%; scale:.75; }
+
+[data-map-paused] [data-map-world] * {
+  animation-play-state: paused !important;
+}

@@ -18,7 +18,7 @@
   color:#efd099;
   font:600 11px/1.6 var(--font-cinzel),serif;
   letter-spacing:.12em;
-  margin:0 8px 4px;
+  margin:0 46px 4px 8px;
 }
 .feed h3::after {
   content:"";
@@ -30,7 +30,8 @@
   display:flex;
   align-items:center;
   gap:10px;
-  padding-left:8px;
+  min-height:var(--row-height);
+  padding-inline:8px;
   font:13px/1.4 var(--font-im-fell),Georgia,serif;
 }
 .row > svg { flex:none; color:#efd099; }
@@ -39,20 +40,25 @@
 .row button[aria-haspopup] { display:inline; white-space:inherit; color:#ffdc94; font:inherit; text-decoration:underline; text-underline-offset:3px; }
 .row p:has(button):is(:hover,:focus-within) { white-space:normal; overflow-wrap:anywhere; }
 .row button:is(:hover,:focus-visible) { color:white; background:#fff2; }
-.dismiss {
-  display:grid;
-  place-items:center;
-  width:32px;
-  height:32px;
-  border-radius:4px;
-  color:#e7d9be;
+.mini {
+  position:absolute;
+  right:16px;
+  bottom:16px;
+  z-index:21;
 }
-@media (pointer:coarse) {
-  .dismiss { width:44px; height:44px; }
-}
-@media (hover:hover) and (pointer:fine) {
-  .row { pointer-events:auto; }
-  .row:not(:hover):not(:focus-within) .dismiss { opacity:0; }
+.toggle { position:relative; pointer-events:auto; }
+.feed .toggle { position:absolute; right:16px; top:30px; }
+.badge {
+  position:absolute;
+  top:-7px;
+  right:-7px;
+  min-width:17px;
+  padding:0 4px;
+  border-radius:12px;
+  border:1px solid #271d12;
+  background:#efd099;
+  color:#271d12;
+  font:700 11px/16px var(--font-cinzel),serif;
 }
 .feed h3 button {
   pointer-events:auto;
@@ -64,14 +70,6 @@
   color:#fff5df;
   text-decoration:underline;
   text-underline-offset:3px;
-}
-.count {
-  margin-left:6px;
-  color:#e7d9becc;
-  font-size:10px;
-  font-weight:500;
-  letter-spacing:0;
-  font-variant-numeric:tabular-nums;
 }
 .entries {
   --row-height:32px;

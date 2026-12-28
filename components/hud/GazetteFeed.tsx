@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BookOpen, X } from "lucide-react";
+import { BookOpen, ChevronDown, ScrollText } from "lucide-react";
 import { useTranslation } from "@/lib/i18n";
 import { useCityUpdate } from "@/lib/sseClient";
 import QuestText from "./QuestText";
@@ -10,27 +10,29 @@ import type { LinkedQuest, LinkedRecord } from "@/lib/quest-mentions";
 import { TYPE_META, localizedRecord } from "./GazetteOverlay";
 import styles from "./GazetteFeed.module.css";
 
-const key = "leilon.gazette.dismissed";
-function readDismissed(): number[] {
-  try {
-    const ids = JSON.parse(localStorage.getItem(key) ?? "[]");
-    return Array.isArray(ids) ? ids.filter(Number.isInteger) : [];
-  } catch { return []; }
-}
+const readKey = "leilon.gazette.lastReadId";
+const key = "leilon.gazette.minimized";
 
 export default function GazetteFeed({ cityDate, onOpen }: { cityDate: string; onOpen: () => void }) {
   const tr = useTranslation();
   const [{ records, quests }, setEdition] = useState<{ records: LinkedRecord[]; quests: LinkedQuest[] }>({ records: [], quests: [] });
   const [quest, setQuest] = useState<LinkedQuest | null>(null);
-  const [dismissed, setDismissed] = useState<number[]>([]);
+  const [minimized, setMinimized] = useState(false);
+  const [lastRead, setLastRead] = useState(0);
   const [revision, refresh] = useState(0);
   useCityUpdate(() => refresh(n => n + 1));
 
   useEffect(() => {
-    const sync = () => setDismissed(readDismissed());
-    sync();
+    function syncRead(value: string | null) {
+      const id = Number(value);
+      if (Number.isSafeInteger(id)) setLastRead(previous => Math.max(previous, id));
+    }
+    try {
+      setMinimized(localStorage.getItem(key) === "1");
+      syncRead(localStorage.getItem(readKey));
+    } catch { /* Storage disabled. */ }
     function onStorage(event: StorageEvent) {
-      if (event.key === key) sync();
+      if (event.key === readKey) syncRead(event.newValue);
     }
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
@@ -48,32 +50,40 @@ export default function GazetteFeed({ cityDate, onOpen }: { cityDate: string; on
     return () => controller.abort();
   }, [revision]);
 
-  function dismiss(id: number) {
-    const ids = [...new Set([...dismissed, ...readDismissed(), id])].slice(-Math.max(100, records.length));
-    setDismissed(ids);
-    try { localStorage.setItem(key, JSON.stringify(ids)); } catch { /* Session only. */ }
+  const newest = records.reduce((id, record) => Math.max(id, record.id), 0);
+  const unread = minimized ? records.filter(record => record.id > lastRead).length : 0;
+  useEffect(() => {
+    if (minimized || newest <= lastRead) return;
+    setLastRead(newest);
+    try { localStorage.setItem(readKey, String(newest)); } catch { /* Session only. */ }
+  }, [minimized, newest, lastRead]);
+
+  function toggle() {
+    setMinimized(!minimized);
+    try { localStorage.setItem(key, minimized ? "0" : "1"); } catch { /* Session only. */ }
   }
 
-  const hidden = new Set(dismissed);
-  const visible = records.filter(record => !hidden.has(record.id));
+  const label = minimized ? tr("Expand Gazette") : tr("Minimize Gazette");
   return <>
-  {visible.length > 0 && <aside className={styles.feed} aria-label={tr("The Leilon Gazette")} aria-live="polite">
+  {records.length > 0 && <aside className={minimized ? styles.mini : styles.feed} aria-label={tr("The Leilon Gazette")} aria-live="polite">
+    <button type="button" onClick={toggle} title={label} aria-expanded={!minimized}
+      aria-label={unread ? label + " (" + unread + ")" : label}
+      className={`${styles.toggle} grid size-8 cursor-pointer place-items-center rounded border border-stone-700/60 bg-stone-950/85 text-stone-300 transition hover:bg-stone-800 hover:text-white`}>
+      {minimized ? <><ScrollText size={17} aria-hidden />{unread > 0 && <span className={styles.badge}>{unread}</span>}</> : <ChevronDown size={18} aria-hidden />}
+    </button>
+    <div hidden={minimized}>
     <h3><button type="button" aria-haspopup="dialog" onClick={onOpen}>{tr("The Leilon Gazette")}
-      <span className={styles.count}>({visible.length})<span className="sr-only">{tr.language === "pl" ? " do przeczytania" : " unread"}</span></span>
     </button></h3>
     <div className={styles.entries} onWheel={event => event.stopPropagation()}>
-    {visible.map(record => {
+    {records.map(record => {
       const Icon = TYPE_META[record.type]?.icon ?? BookOpen;
       const entry = localizedRecord(record, tr);
       return <div className={styles.row} key={record.id}>
         <Icon size={15} aria-hidden />
         <p title={entry.text}><QuestText {...entry} onQuest={id => setQuest(quests.find(q => q.id === id) ?? null)} /></p>
-        <button type="button" className={styles.dismiss} onClick={() => dismiss(record.id)}
-          aria-label={tr("Dismiss") + " — " + entry.text} title={tr("Dismiss")}>
-          <X size={15} aria-hidden />
-        </button>
       </div>;
     })}
+    </div>
     </div>
   </aside>}
   {quest && <QuestDetails quest={quest} cityDate={cityDate} onClose={() => setQuest(null)} />}

@@ -1,4 +1,5 @@
 "use client";
+import "./map-controls.css";
 import { configureMapFrames } from "./mapFrames";
 import { citizenLines } from "@/lib/citizen-voices";
 import { forecast } from "@/lib/weather";
@@ -22,7 +23,7 @@ import CitizensOverlay from "@/components/hud/CitizensOverlay";
 import QuestBoardOverlay from "@/components/hud/QuestBoardOverlay";
 import MobileNavigation, { MobileNavigationProvider, type LocateCitizen, type MobileSection } from "@/components/hud/MobileNavigation";
 import MobileTopBar from "@/components/hud/MobileTopBar";
-import { Settings } from "lucide-react";
+import { Eye, EyeOff, Maximize, Minimize, Settings } from "lucide-react";
 import { AudioScene } from "@/lib/city-audio";
 import { useMapSettings } from "../hud/PlayerSettings";
 import MusicPlayer from "@/components/hud/MusicPlayer";
@@ -61,6 +62,17 @@ export default function CityView({ initial, loadingLine, assets }: CityViewProps
     useState<BuildingWithNpcs | null>(null);
   const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null);
   const [activeSection, setActiveSection] = useState<MobileSection>("city");
+  useEffect(() => {
+    if (location.hash === "#gazette") {
+      setActiveSection("gazette");
+      history.replaceState(history.state, "", location.pathname + location.search);
+    }
+    const show = (event: MessageEvent) => {
+      if (event.data==="open-gazette") setActiveSection("gazette");
+    };
+    navigator.serviceWorker?.addEventListener("message",show);
+    return () => navigator.serviceWorker?.removeEventListener("message",show);
+  }, []);
   const [poi, setPoi] = useState<{ point: PointOfInterest; anchor?: DOMRect } | null>(null);
   const [palisadeAnchor, setPalisadeAnchor] = useState<DOMRect | null>(null);
   const [palisadeOpen, setPalisadeOpen] = useState(false);
@@ -68,7 +80,24 @@ export default function CityView({ initial, loadingLine, assets }: CityViewProps
   const [settingsOpen, setSettingsOpen] = useState(false);
   const season = snapshot.city.seasonOverride ?? forecast(snapshot.city.currentDate).start;
   const weather = snapshot.city.weather;
-  const {graphics, immersive} = useMapSettings();
+  const {graphics, immersive, scroll} = useMapSettings();
+  const [clean, setClean] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [canFullscreen, setCanFullscreen] = useState(false);
+  useEffect(() => {
+    const sync = () => setFullscreen(!!document.fullscreenElement);
+    const restore = (e: KeyboardEvent) => { if (e.key === "Escape") setClean(false); };
+    setCanFullscreen(!!document.fullscreenEnabled);
+    sync();
+    document.addEventListener("fullscreenchange", sync);
+    document.addEventListener("keydown", restore);
+    return () => {
+      document.removeEventListener("fullscreenchange", sync);
+      document.removeEventListener("keydown", restore);
+    };
+  }, []);
+  const visibilityLabel = tr(clean ? "Show interface" : "Hide interface");
+  const screenLabel = tr(fullscreen ? "Exit fullscreen" : "Fullscreen");
   const covered = activeSection !== "city" || settingsOpen || !ready;
   useEffect(() => {
     configureMapFrames(covered, graphics === "Low");
@@ -154,7 +183,7 @@ export default function CityView({ initial, loadingLine, assets }: CityViewProps
   return (
     <MobileNavigationProvider value={{ active: activeSection, locateCitizen: isMobile ? undefined : locateCitizen, onNavigate: navigate, mobile: isMobile }}>
     <MorningReport scene={scene} onNight={setOvernight} />
-    <div ref={cityRef} className="city-view relative flex flex-col" onClickCapture={event => {
+    <div data-clean={clean && !isMobile || undefined} data-scroll={scroll && !isMobile || undefined} ref={cityRef} className="city-view relative flex flex-col" onClickCapture={event => {
       if (event.target instanceof Element && event.target.closest("button.civic-filter[aria-pressed=false]")) {
         scene.interfaceSound?.("filter");
       }
@@ -174,21 +203,21 @@ export default function CityView({ initial, loadingLine, assets }: CityViewProps
         </>
       ) : (
         <>
-          <ResourceBar
+          {!clean && <ResourceBar
             city={snapshot.city}
             dailyRates={snapshot.dailyRates}
             housing={snapshot.housing}
             population={snapshot.population}
             stormActive={snapshot.mapSettings.stormActive}
-          />
+          />}
 
-          <ActionBanners
+          {!clean && <ActionBanners
             onGazetteOpen={() => navigate("gazette")}
             onCitizensOpen={() => navigate("citizens")}
             onQuestsOpen={() => navigate("quests")}
             onTechOpen={() => navigate("tech")}
             onEconomyOpen={() => navigate("economy")}
-          />
+          />}
 
           <div className="relative flex flex-col flex-1 overflow-hidden">
             {!ready && <CityLoader line={loadingLine} />}
@@ -218,7 +247,7 @@ export default function CityView({ initial, loadingLine, assets }: CityViewProps
                 stormMessage={mapSettings.stormMessage}
                 nightMode={nightMode}
               />
-              {ready && <GazetteFeed cityDate={snapshot.city.currentDate} onOpen={() => navigate("gazette")} />}
+              {ready && !clean && <GazetteFeed cityDate={snapshot.city.currentDate} onOpen={() => navigate("gazette")} />}
             </div>
           </div>
         </>
@@ -260,10 +289,22 @@ export default function CityView({ initial, loadingLine, assets }: CityViewProps
         />
       )}
 
-      <button type="button" aria-label={tr("Settings")} title={tr("Settings")} onClick={() => { scene.interfaceSound?.("settings"); setSettingsOpen(true); }}
-        className={`fixed z-20 grid place-items-center rounded border border-stone-700/60 bg-stone-950/85 text-stone-300 hover:bg-stone-800 hover:text-white ${isMobile ? "right-[68px] top-[calc(12px+env(safe-area-inset-top))] size-10" : "bottom-[5.5rem] left-4 size-8"}`}>
+      {!isMobile && <div className={`map-tools ${clean ? "restore" : ""}`}>
+        <button type="button" aria-label={visibilityLabel} title={visibilityLabel} onClick={() => setClean(!clean)}>
+          {clean ? <Eye size={17} /> : <EyeOff size={17} />}
+        </button>
+        {!clean && canFullscreen && <button type="button" aria-label={screenLabel} title={screenLabel}
+          onClick={async () => {
+            try {
+              if (document.fullscreenElement) await document.exitFullscreen();
+              else await document.documentElement.requestFullscreen();
+            } catch { window.alert(tr("Fullscreen unavailable")); }
+          }}>{fullscreen ? <Minimize size={16}/> : <Maximize size={16}/>}</button>}
+      </div>}
+      {(isMobile || !clean) && <button type="button" aria-label={tr("Settings")} title={tr("Settings")} onClick={() => { scene.interfaceSound?.("settings"); setSettingsOpen(true); }}
+        className={`fixed z-20 grid place-items-center rounded border border-stone-700/60 bg-stone-950/85 text-stone-300 hover:bg-stone-800 hover:text-white ${isMobile ? "right-[68px] top-[calc(12px+env(safe-area-inset-top))] size-10" : "bottom-4 left-4 size-8"}`}>
         <Settings size={17} />
-      </button>
+      </button>}
       <MusicPlayer scene={scene} night={nightMode} track={track ?? null} settingsOpen={settingsOpen} onClose={() => setSettingsOpen(false)} />
 
       {selectedBuilding && (isMobile || anchorRect) && (

@@ -35,7 +35,7 @@ export default function EconomyOverlay({ onClose }: { onClose: () => void }) {
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
   const [profileId, setProfileId] = useState<number | null>(null);
-  const [horizon, setHorizon] = useState<7 | 30>(7);
+  const [horizon, setHorizon] = useState<10 | 30>(10);
   const load = useCallback(async () => {
     request.current?.abort();
     const controller = new AbortController();
@@ -91,9 +91,9 @@ export default function EconomyOverlay({ onClose }: { onClose: () => void }) {
               <p className="economy-note">{tr("Race sets the base ration. Children eat half, elders eat three quarters. Residents out of town use no supplies.")}</p>
             </details>
             {!data.professionsEnabled && <p className="economy-note">{tr("Trade bonuses and experience progression are inactive. Production uses the current base rates; skill levels below show each resident’s training.")}</p>}
-            <details className="economy-forecast-disclosure" open={!isMobile}><summary>{tr("Reserve outlook · 7 / 30 days")}</summary><section className="economy-forecast">
+            <details className="economy-forecast-disclosure" open={!isMobile}><summary>{tr("Reserve outlook · 10 / 30 days")}</summary><section className="economy-forecast">
               <div><h3>{tr("Reserve outlook")}</h3><p>{tr("Fixed staffing and morale. The Barge Yard uses materials available at the start of each day. Projects, spending, skill changes and future luck rolls are excluded.")}</p></div>
-              <div className="economy-horizon" aria-label={tr("Forecast period")}>{([7, 30] as const).map((days) => <CivicFilter key={days} active={horizon === days} onClick={() => setHorizon(days)}>{days} {tr("days")}</CivicFilter>)}</div>
+              <div className="economy-horizon" aria-label={tr("Forecast period")}>{([10, 30] as const).map((days) => <CivicFilter key={days} active={horizon === days} onClick={() => setHorizon(days)}>{days} {tr("days")}</CivicFilter>)}</div>
               <div className="economy-projection">{RESOURCES.map((r) => <span key={r}>{tr.resource(r)}<b className={data.outlook[horizon][r] < 0 ? "economy-negative" : ""}>{number(data.outlook[horizon][r])}</b></span>)}</div>
             </section></details>
             <section><h3 className="mb-3">{tr("City balance · per day")}</h3>

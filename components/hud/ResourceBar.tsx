@@ -23,7 +23,7 @@ export default function ResourceBar({ city, dailyRates, housing, population, sto
   const tr = useTranslation();
   return (
     <div
-      className="shrink-0 flex items-center justify-center"
+      className="city-stats shrink-0 flex items-center justify-center"
       style={{
         height: "50px",
         background: "linear-gradient(180deg, #18120a 0%, #120d07 100%)",

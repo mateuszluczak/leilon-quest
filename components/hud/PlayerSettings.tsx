@@ -4,6 +4,7 @@ import { useState, useSyncExternalStore } from "react";
 import { LanguagePicker, useTranslation } from "@/lib/i18n";
 import { preferences, keys, type Channel } from "@/lib/audio-start";
 import { useIsMobile } from "@/lib/useMediaQuery";
+import GazettePush from "./GazettePush";
 import CivicModal from "./CivicModal";
 import "./settings.css";
 
@@ -22,7 +23,8 @@ function readGraphics(): "High" | "Medium" | "Low" {
 export function useMapSettings() {
   const graphics = useSyncExternalStore(subscribe, readGraphics, () => "High" as const);
   const immersive = useSyncExternalStore(subscribe, () => localStorage.getItem("leilon_map_mode") !== "classic", () => true);
-  return {graphics, immersive};
+  const scroll = useSyncExternalStore(subscribe, () => localStorage.getItem("leilon_header") === "scroll", () => false);
+  return {graphics, immersive, scroll};
 }
 function save(key:string, value:string) {
   localStorage.setItem(key, value);
@@ -35,7 +37,7 @@ export default function PlayerSettings({onClose, onLevels}: {
 }) {
   const tr = useTranslation();
   const isMobile = useIsMobile();
-  const {immersive, graphics} = useMapSettings();
+  const {immersive, graphics, scroll} = useMapSettings();
   const [current, setLevels] = useState(preferences);
   function setting(channel: Channel, label: string) {
     const { muted, volume } = current[channel];
@@ -70,6 +72,7 @@ export default function PlayerSettings({onClose, onLevels}: {
     <CivicModal title={tr("Settings")} onClose={onClose} className="settings-dialog">
       <div className="settings-sections">
         <LanguagePicker />
+        {onLevels && <GazettePush />}
         {!isMobile && <fieldset>
           <legend>{tr("Map mode")}</legend>
           <div className="flex rounded border border-[#c8a84b]/40 p-0.5">
@@ -82,6 +85,13 @@ export default function PlayerSettings({onClose, onLevels}: {
                 {tr(mode)}
               </button>
             ))}
+          </div>
+        </fieldset>}
+        {!isMobile && <fieldset>
+          <legend>{tr("Header style")}</legend>
+          <div className="flex rounded border border-[#c8a84b]/40 p-0.5">
+            {["Classic","Parchment"].map(mode => <button key={mode} type="button" className="rounded-sm text-sm"
+              aria-pressed={scroll === (mode === "Parchment")} onClick={() => save("leilon_header", mode === "Classic" ? "classic" : "scroll")}>{tr(mode)}</button>)}
           </div>
         </fieldset>}
         {!isMobile && <fieldset>

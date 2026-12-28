@@ -1,3 +1,4 @@
+import { emitCityUpdate } from "@/lib/sse";
 import { NextRequest, NextResponse } from "next/server";
 import { desc } from "drizzle-orm";
 import { db } from "@/lib/db";
@@ -37,5 +38,6 @@ export async function POST(req: NextRequest) {
     })
     .run();
 
+  emitCityUpdate();
   return NextResponse.json({ ok: true, id: result.lastInsertRowid });
 }

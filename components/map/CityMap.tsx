@@ -231,12 +231,6 @@ export default function CityMap({
   }, [scene, buildings, hiddenBuildings, concealedBuildings, nightMode, palisadeBuilding, palisadeMapX, palisadeMapY]);
 
   /** Minimum scale: map fills the container (no exposed background). */
-  const getMinScale = useCallback(() => {
-    const c = containerRef.current;
-    if (!c) return 0.1;
-    return Math.max(c.clientWidth / MAP_W, c.clientHeight / MAP_H);
-  }, []);
-
   // Screen pixels per millisecond. Integrate exponential drag independently of FPS.
   const pan = useRef({vx:0, vy:0, time:0, frame:0});
   const brake = useCallback(() => {
@@ -268,16 +262,17 @@ export default function CityMap({
     const p = pan.current;
     let last = performance.now();
     const speed = Math.hypot(p.vx,p.vy);
-    if (speed < .12 || last-p.time > 80 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (speed < .08 || last-p.time > 105 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       settle();
       return;
     }
-    const factor = Math.min(1,2.4/speed);
+    const frictionMs = 285;
+    const factor = Math.min(1,2.7/speed);
     let vx = p.vx*factor, vy = p.vy*factor;
     function tick(now:number) {
-      const decay = Math.exp(-Math.max(0,now-last)/185);
+      const decay = Math.exp(-Math.max(0,now-last)/frictionMs);
       last = now;
-      shift(vx*185*(1-decay), vy*185*(1-decay));
+      shift(vx*frictionMs*(1-decay), vy*frictionMs*(1-decay));
       vx *= decay;
       vy *= decay;
       p.frame = Math.hypot(vx,vy) > .025 ? requestAnimationFrame(tick) : 0;
@@ -474,15 +469,6 @@ export default function CityMap({
       c.removeEventListener("touchend",   onTouchEnd);
     };
   }, [moveCamera, settle, movePan, coast, brake]);
-
-  // ── Zoom buttons ─────────────────────────────────────────────────────────
-  const onZoomButton = useCallback((direction: 1 | -1) => {
-    const c = containerRef.current;
-    if (!c) return;
-    const minS = getMinScale();
-    const newScale = Math.max(minS, Math.min(MAX_SCALE, scaleRef.current * (direction > 0 ? 1.4 : 1 / 1.4)));
-    zoomAt(newScale, c.clientWidth / 2, c.clientHeight / 2);
-  }, [getMinScale, zoomAt]);
 
   // ── Fit map to container ─────────────────────────────────────────────────
   useLayoutEffect(() => {
@@ -731,7 +717,7 @@ export default function CityMap({
           ? { background: "linear-gradient(145deg,#ffedbb,#e6a862)", opacity: .13 }
           : { background: "linear-gradient(145deg,#ffa43a,#a13920)", opacity: nightMode ? .05 : weather === "clear" ? .2 : .11 }
         } />}
-      {marker && <div ref={markerRef} data-x={marker.x} data-y={marker.y} aria-hidden="true" className="absolute pointer-events-none z-20"
+      {marker && <div data-map-arrow ref={markerRef} data-x={marker.x} data-y={marker.y} aria-hidden="true" className="absolute pointer-events-none z-20"
         style={{left:offset.x + marker.x*scale - 10, top:Math.max(4,offset.y + marker.y*scale - 24)}}>
         <SelectionArrow />
       </div>}
@@ -746,25 +732,6 @@ export default function CityMap({
         <StormModal message={stormMessage} onClose={() => setStormModalOpen(false)} />
       )}
 
-      {/* ── Zoom controls (fixed over the map, outside the scaled world) ── */}
-      <div className="absolute bottom-4 left-4 z-20 flex flex-col gap-1">
-        <button
-          onClick={() => onZoomButton(1)}
-          onMouseDown={(e) => e.stopPropagation()}
-          className="flex size-8 items-center justify-center rounded border border-stone-700/60 bg-stone-950/85 text-xl leading-none text-stone-300 transition hover:bg-stone-800 hover:text-white"
-          title={tr("Zoom in")}
-        >
-          +
-        </button>
-        <button
-          onClick={() => onZoomButton(-1)}
-          onMouseDown={(e) => e.stopPropagation()}
-          className="flex size-8 items-center justify-center rounded border border-stone-700/60 bg-stone-950/85 text-xl leading-none text-stone-300 transition hover:bg-stone-800 hover:text-white"
-          title={tr("Zoom out")}
-        >
-          −
-        </button>
-      </div>
     </div>
   );
 }

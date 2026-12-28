@@ -8,6 +8,7 @@ import nightLights from "@/lib/night-lights.json";
 import { buildingStatusLabel, isBuildingClosed } from "@/lib/game-data";
 import type { BuildingWithNpcs } from "@/lib/types";
 
+import spriteColors from "./sprite-colors.json";
 import { spriteFallbacks } from "@/lib/building-sprites";
 import { MarketWalker } from "./Walkers";
 import ConstructionDust from "./ConstructionDust";
@@ -161,6 +162,7 @@ export default function BuildingSpot({
     if (src && element?.complete && !element.naturalWidth) element.src = src;
   }, [src]);
   const sprite = src?.split("/").pop()?.replace(/\.png$/, "");
+  const tint = sprite && spriteColors[sprite as keyof typeof spriteColors];
   const dayFire = sprite === "smithy-level_1" || sprite === "settlers_camp-level_1";
   const lit = (nightMode || (detailed && dayFire)) && !isBuildingClosed(building) && sprite && nightLights.includes(sprite);
 
@@ -194,13 +196,20 @@ export default function BuildingSpot({
           ${onHighlight ? "" : isSelected ? "scale-110" : "group-hover:scale-105"}
         `}
       >
+        {tint && <svg width="0" height="0" className="absolute" aria-hidden>
+          <defs>
+            <filter id={`palette-${sprite}`} colorInterpolationFilters="sRGB" x="0%" y="0%" width="100%" height="100%">
+              <feColorMatrix values={`${tint[0]} 0 0 0 0  0 ${tint[1]} 0 0 0  0 0 ${tint[2]} 0 0  0 0 0 1 0`} />
+            </filter>
+          </defs>
+        </svg>}
         {src ? (
           <img
             ref={image}
             src={src}
             alt={tr(building.name)}
             onError={() => setFallback({ primary: sprites[0], index: index + 1 })}
-            style={{ filter: nightMode ? "brightness(.32) saturate(.65)" : undefined, transition: "filter 1s" }}
+            style={{ filter: [tint && `url(#palette-${sprite})`, nightMode && "brightness(.32) saturate(.65)"].filter(Boolean).join(" ") || undefined, transition: "filter 1s" }}
             className="w-full h-full object-contain"
             draggable={false}
           />

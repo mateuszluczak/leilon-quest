@@ -46,7 +46,7 @@ export type EconomySnapshot = {
   date: string;
   history?: import("./resource-history").ResourceHistory;
   stock: Record<Resource, number>;
-  outlook: Record<7 | 30, Record<Resource, number>>;
+  outlook: Record<10 | 30, Record<Resource, number>>;
   rates: DailyRates;
   foodGroups: ReturnType<typeof foodBudget>["groups"];
   professionsEnabled: boolean;
@@ -136,13 +136,13 @@ export function buildEconomySnapshot(input: {
   const rates = forecastDay(city.materials);
   // Keep the existing fixed-crew forecast, but never sell work for which there are no supplies.
   const projected = { gold: city.gold, materials: city.materials, food: city.food };
-  const outlook = { 7: zero(), 30: zero() };
+  const outlook = { 10: zero(), 30: zero() };
   for (let day = 1; day <= 30; day++) {
     const daily = day === 1 ? rates : forecastDay(projected.materials);
     projected.gold = round(projected.gold + daily.gold);
     projected.materials = Math.max(0, round(projected.materials + daily.materials));
     projected.food = round(projected.food + daily.food);
-    if (day === 7 || day === 30) outlook[day] = { ...projected };
+    if (day === 10 || day === 30) outlook[day] = { ...projected };
   }
   rates.working = population.filter((c) => c.buildingId !== null && canWork(c)).length;
   rates.freePopulation = Math.max(0, population.filter(canWork).length - rates.working);

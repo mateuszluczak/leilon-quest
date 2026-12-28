@@ -10,6 +10,9 @@ globalForSse.sseEmitter = sseEmitter;
 
 export function emitCityUpdate(notice?: import("./morning").MorningNotice) {
   sseEmitter.emit("city-update", notice);
+  if (process.env.NEXT_RUNTIME === "nodejs") {
+    void import("./gazette-push").then(m => m.publishGazette()).catch(() => console.warn("Gazette push unavailable"));
+  }
 }
 
 export function emitPortraitUpdate() {

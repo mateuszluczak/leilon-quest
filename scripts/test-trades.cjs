@@ -1701,7 +1701,7 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
       const report=buildEconomySnapshot(state);
       const day=simulateTime(state,"1492-01-02");
       assert.equal(report.buildings.find(b=>b.id===id).status,"closed");
-      assert.equal(report.outlook[7].gold,state.city.gold);
+      assert.equal(report.outlook[10].gold,state.city.gold);
       assert.equal(report.morale,0);
       assert.equal(day.rates.buildingMoraleBonus,0);
       assert.deepEqual([day.gold,day.materials,day.food],[0,0,id==="pinchwit_farm"?-4:0]);
@@ -1758,7 +1758,7 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
     const row=report.buildings.find(b=>b.id==="barge_yard");
     assert.equal(row.trade,"Crafting");assert.equal(row.category,"production");
     assert.deepEqual(row.production,{gold:3,materials:-2,food:0});
-    assert.equal(report.outlook[7].gold,simulateTime(state,"1492-01-08").city.gold);
+    assert.equal(report.outlook[10].gold,simulateTime(state,"1492-01-11").city.gold);
     assert.equal(report.outlook[30].materials,0);
     state.city.morale=-50;
     state.citizens.forEach(c=>c.traits=[{id:"stubborn",days:5,revealed:true}]);

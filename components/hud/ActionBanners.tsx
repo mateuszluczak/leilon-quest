@@ -14,7 +14,7 @@ interface ActionBannersProps {
 export default function ActionBanners({ onGazetteOpen, onCitizensOpen, onQuestsOpen, onEconomyOpen, onTechOpen }: ActionBannersProps) {
   const tr = useTranslation();
   return (
-    <div
+    <div className="city-actions"
       style={{
         position: "absolute",
         top: 50,

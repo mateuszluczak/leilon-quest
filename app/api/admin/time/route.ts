@@ -187,8 +187,8 @@ function runSettlement(newDate:string, firstDayProduction:number, previewOnly:bo
           if (!accident.concealed) record(accident.date, "population", `${accident.name} was injured in a workplace accident.`);
         }
       }
-      const event = queued ? {
-        gameDate:queued.gameDate, pl:eventDescription(queued.proposal,true), en:eventDescription(queued.proposal,false)
+      const event = today?.approved ? {
+        gameDate:today.gameDate, pl:eventDescription(today.proposal,true), en:eventDescription(today.proposal,false)
       } : undefined;
       if(simulated.lastDay) journal.push({date,weather,event,output:{
         ...simulated.lastDay,

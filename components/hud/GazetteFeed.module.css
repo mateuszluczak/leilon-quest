@@ -1,0 +1,89 @@
+.feed {
+  position:absolute;
+  bottom:0;
+  right:0;
+  z-index:21;
+  width:min(480px, 70%);
+  padding:36px 12px 12px 72px;
+  pointer-events:none;
+  background:linear-gradient(to left, #090705d9, #090705b8 50%, #09070599 83%, transparent);
+  mask-image:linear-gradient(to bottom, transparent, black 36px);
+  color:#fff5df;
+  text-shadow:0 1px 2px black, 0 0 4px #0009;
+}
+.feed h3 {
+  display:flex;
+  align-items:center;
+  gap:12px;
+  color:#efd099;
+  font:600 11px/1.6 var(--font-cinzel),serif;
+  letter-spacing:.12em;
+  margin:0 8px 4px;
+}
+.feed h3::after {
+  content:"";
+  height:1px;
+  flex:1;
+  background:linear-gradient(to right,#dbb97b99,transparent);
+}
+.row {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  padding-left:8px;
+  font:13px/1.4 var(--font-im-fell),Georgia,serif;
+}
+.row > svg { flex:none; color:#efd099; }
+.row p { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; pointer-events:auto; }
+.row button { pointer-events:auto; cursor:pointer; }
+.row button[aria-haspopup] { display:inline; white-space:inherit; color:#ffdc94; font:inherit; text-decoration:underline; text-underline-offset:3px; }
+.row p:has(button):is(:hover,:focus-within) { white-space:normal; overflow-wrap:anywhere; }
+.row button:is(:hover,:focus-visible) { color:white; background:#fff2; }
+.dismiss {
+  display:grid;
+  place-items:center;
+  width:32px;
+  height:32px;
+  border-radius:4px;
+  color:#e7d9be;
+}
+@media (pointer:coarse) {
+  .dismiss { width:44px; height:44px; }
+}
+@media (hover:hover) and (pointer:fine) {
+  .row { pointer-events:auto; }
+  .row:not(:hover):not(:focus-within) .dismiss { opacity:0; }
+}
+.feed h3 button {
+  pointer-events:auto;
+  cursor:pointer;
+  padding-block:6px;
+  margin-block:-6px;
+}
+.feed h3 button:is(:hover,:focus-visible) {
+  color:#fff5df;
+  text-decoration:underline;
+  text-underline-offset:3px;
+}
+.count {
+  margin-left:6px;
+  color:#e7d9becc;
+  font-size:10px;
+  font-weight:500;
+  letter-spacing:0;
+  font-variant-numeric:tabular-nums;
+}
+.entries {
+  --row-height:32px;
+  max-height:calc(4 * var(--row-height));
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  pointer-events:auto;
+  scrollbar-width:thin;
+  scrollbar-color:#dfbc81 #0002;
+}
+.entries::-webkit-scrollbar { width:5px; }
+.entries::-webkit-scrollbar-thumb { background:#dfbc81; border-radius:4px; }
+@media (pointer:coarse) {
+  .entries { --row-height:44px; }
+}

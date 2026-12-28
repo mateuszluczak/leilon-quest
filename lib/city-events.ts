@@ -109,7 +109,7 @@ export type EventView = ReturnType<typeof eventView>;
 // Existing rows use 0 for an undecided proposal and 1 for an already
 // published event. A queued event has no public effects until settlement.
 export const QUEUED = 2;
-export function decideEvent(tx: Connection, action: "roll"|"approve"|"discard"|"chance", token: string | null, date: string, pool:EventPool="all") {
+export function decideEvent(tx: Connection, action: "roll"|"resolve"|"approve"|"discard"|"chance", token: string | null, date: string, pool:EventPool="all") {
   const deck = eventDeck(tx);
   const {town,options} = deck;
   const row = tx.select().from(cityEvents).where(eq(cityEvents.gameDate,date)).get();
@@ -130,6 +130,11 @@ export function decideEvent(tx: Connection, action: "roll"|"approve"|"discard"|"
     return true;
   }
   if (row.approved || !canApply(row.proposal,deck)) return false;
+  if (action === "resolve") {
+    if (!applyEvent(tx,row.proposal)) return false;
+    tx.update(cityEvents).set({approved:1}).where(eq(cityEvents.gameDate,date)).run();
+    return true;
+  }
   tx.update(cityEvents).set({approved:QUEUED}).where(eq(cityEvents.gameDate,date)).run();
   return true;
 }

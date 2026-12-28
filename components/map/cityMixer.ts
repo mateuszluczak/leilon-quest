@@ -263,7 +263,7 @@ export function createMixer(scene: AudioScene) {
   scene.strike = (kind, point) => {
     const buffer = impacts.get(kind);
     if (!ambience || !scene.camera || !buffer || context.state !== "running" || document.hidden) return;
-    const volume = {wood: .46, smith: .34, feet: .16, armor: .105}[kind];
+    const volume = {wood: .46 + .48 * audioZoom(scene.camera) ** 4, smith: .34, feet: .16, armor: .105}[kind];
     const reach = {wood: 1, smith: 1.55, feet: .73, armor: .88}[kind];
     const {gain, pan} = spatialMix(scene.camera, {...point, volume}, reach);
     if (gain < .002) return;
@@ -365,6 +365,45 @@ export function createMixer(scene: AudioScene) {
     }
   }
 
+  // Short, irregular whistles from the visible canopy, using the ambience bus.
+  let nextBird = 0;
+  function birds() {
+    const interval = scene.season === "Ches" ? 4 : scene.season === "Kythorn" ? 7 : 12;
+    if (nighttime || document.hidden || !scene.season || scene.season === "Nightal" ||
+        scene.weather === "storm" || scene.weather === "snow" || canopy.gain < .025) {
+      nextBird = 0;
+      return;
+    }
+    const now = context.currentTime;
+    if (!nextBird) nextBird = now + 1 + Math.random() * 2;
+    if (now < nextBird) return;
+    nextBird = now + interval * (.7 + Math.random());
+    const pitch = 1950 + Math.random() * 1450;
+    const count = 2 + Math.floor(Math.random() * 4);
+    const volume = canopy.gain * (scene.weather === "rain" ? .045 : .095);
+    const pan = context.createStereoPanner();
+    pan.pan.value = canopy.pan;
+    pan.connect(city);
+    let at = now;
+    for (let i = 0; i < count; i++) {
+      const voice = context.createOscillator();
+      const envelope = context.createGain();
+      const length = .075 + .115 * Math.random();
+      const base = pitch * (.85 + .3 * Math.random());
+      voice.frequency.setValueAtTime(base, at);
+      voice.frequency.exponentialRampToValueAtTime(base * 1.28, at + length * .35);
+      voice.frequency.exponentialRampToValueAtTime(base * (.7 + Math.random() * .5), at + length);
+      envelope.gain.setValueAtTime(0, at);
+      envelope.gain.linearRampToValueAtTime(volume * (.6 + .4 * Math.random()), at + .018);
+      envelope.gain.exponentialRampToValueAtTime(.00001, at + length);
+      voice.connect(envelope).connect(pan);
+      if (i === count - 1) voice.onended = () => pan.disconnect();
+      voice.start(at);
+      voice.stop(at + length);
+      at += length + .025 + Math.random() * .09;
+    }
+  }
+
   let nextGull = 0;
   function mix() {
     if (context.state !== "running") return;
@@ -388,6 +427,7 @@ export function createMixer(scene: AudioScene) {
       const wind = storming ? .49 + .105 * Math.sin(context.currentTime * 2.6) : scene.weather === "clear" ? .105 : .18;
       place("wind", wind, 0);
       if (lastCamera !== camera) canopy = canopyMix(camera);
+      birds();
       // A distant rustle remains across town, with stronger gusts near foliage.
       place("leaves", (.082 + canopy.gain) * (.8 + wind * 1.9), canopy.pan * .7);
       place(nighttime ? "night" : "day", cityBed, 0);

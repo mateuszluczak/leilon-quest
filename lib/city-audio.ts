@@ -30,6 +30,7 @@ export class AudioScene {
   }
   camera?: Camera;
   weather: Weather = "clear";
+  season = "";
   speak?: (speaker: string, key: string, lines: string[]) => void;
   interfaceSound?: (action: "gazette" | "quests" | "economy" | "tech" | "citizens" | "city" | "settings" | "filter") => void;
   openBuilding?: (id: string) => void;

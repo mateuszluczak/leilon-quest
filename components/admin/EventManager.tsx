@@ -42,7 +42,7 @@ export default function EventManager() {
   },[]);
   useEffect(()=>{void load()},[load]);
   useCityUpdate(load);
-  async function act(action: "roll"|"discard"|"approve") {
+  async function act(action: "roll"|"discard"|"resolve") {
     if (!data || busy) return;
     setBusy(true);
     setError(false);
@@ -81,9 +81,9 @@ export default function EventManager() {
           <button type="button" className={button} disabled={busy} onClick={()=>act("discard")}>{pl?"Usuń z raportu":"Remove from report"}</button>
         </div>}
         {!current?.approved && <>
-          <p className="my-4 text-sm text-stone-400">{pl?"Wybierz jedno wydarzenie. Skutki i wpis w Gazecie pojawią się przy przesunięciu czasu.":"Choose one event. Effects and Gazette publication wait until time advances."}</p>
+          <p className="my-4 text-sm text-stone-400">{pl?"Po zatwierdzeniu skutki wydarzenia i wpis w Gazecie pojawią się od razu.":"Approval immediately applies the effects and publishes the event in the Gazette."}</p>
           <div className="flex flex-wrap gap-2">
-            {proposal && <button type="button" className={button+" bg-amber-800"} disabled={busy} onClick={()=>act("approve")}><Check size={16}/>{pl?"Zatwierdź":"Approve"}</button>}
+            {proposal && <button type="button" className={button+" bg-amber-800"} disabled={busy} onClick={()=>act("resolve")}><Check size={16}/>{pl?"Zastosuj teraz":"Apply now"}</button>}
             {<select className="rounded border border-stone-700 bg-stone-900 px-2" aria-label={pl?"Pula wydarzeń":"Event pool"} value={pool} onChange={e=>setPool(e.target.value as EventPool)}>
               <option value="all">{pl?"Wszystkie":"All"}</option>
               <option value="positive">{pl?"Pozytywne":"Positive"}</option>

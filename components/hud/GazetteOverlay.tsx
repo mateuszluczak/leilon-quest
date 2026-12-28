@@ -14,7 +14,7 @@ import QuestText from "./QuestText";
 import { QuestDetails } from "./QuestBoardOverlay";
 import { formatHarptosDate } from "@/lib/harptos";
 
-const TYPE_META: Record<string, { icon: LucideIcon; label: string }> = {
+export const TYPE_META: Record<string, { icon: LucideIcon; label: string }> = {
   upgrade:      { icon: TrendingUp, label: "Upgrade" },
   resource:     { icon: Coins, label: "Resource" },
   morale:       { icon: Heart, label: "Morale" },
@@ -29,6 +29,24 @@ const TYPE_META: Record<string, { icon: LucideIcon; label: string }> = {
   experience:   { icon: GraduationCap, label: "Experience" },
   relationships: { icon: Network, label: "Relationships" },
 };
+
+// Mentions are offsets in the original English record. Reposition each
+// link after formatting so it still points at the same name or quest.
+export function localizedRecord(record: LinkedRecord, tr: ReturnType<typeof useTranslation>) {
+  const source = displayRecord(record);
+  const text = tr.record(record.type, source, record.descriptionPl);
+  if (source === text) return { text, mentions: record.mentions };
+  let cursor = 0;
+  const mentions = record.mentions.flatMap(mention => {
+    const original = source.slice(mention.start, mention.end);
+    const label = mention.kind === "quest" && record.type === "quest" ? tr.quest(original) : original;
+    const start = text.indexOf(label, cursor);
+    if (start < 0) return [];
+    cursor = start + label.length;
+    return [{ ...mention, start, end: cursor }];
+  });
+  return { text, mentions };
+}
 
 const ALL_FILTER = "all";
 
@@ -72,29 +90,11 @@ export default function GazetteOverlay({ cityDate, onClose }: GazetteOverlayProp
   useEffect(() => { load(); }, [load]);
   useCityUpdate(load);
 
-  // Mentions are offsets in the original English record. Reposition each
-  // link after formatting so it still points at the same name or quest.
-  function localizedRecord(record: LinkedRecord) {
-    const source = displayRecord(record);
-    const text = tr.record(record.type, source, record.descriptionPl);
-    if (source === text) return { text, mentions: record.mentions };
-    let cursor = 0;
-    const mentions = record.mentions.flatMap(mention => {
-      const original = source.slice(mention.start, mention.end);
-      const label = mention.kind === "quest" && record.type === "quest" ? tr.quest(original) : original;
-      const start = text.indexOf(label, cursor);
-      if (start < 0) return [];
-      cursor = start + label.length;
-      return [{ ...mention, start, end: cursor }];
-    });
-    return { text, mentions };
-  }
-
   const counts = new Map<string, number>();
   for (const record of records) counts.set(record.type, (counts.get(record.type) ?? 0) + 1);
   const active = counts.has(filter) ? filter : ALL_FILTER;
   const visible = records.filter((r) =>
-    (active === ALL_FILTER || r.type === active) && (!query || localizedRecord(r).text.toLowerCase().includes(query))
+    (active === ALL_FILTER || r.type === active) && (!query || localizedRecord(r, tr).text.toLowerCase().includes(query))
   );
 
   const list = useRef<HTMLDivElement>(null);
@@ -153,7 +153,7 @@ export default function GazetteOverlay({ cityDate, onClose }: GazetteOverlayProp
                           <article key={r.id} className={styles.entry}>
                             <div className={styles.main}>
                               <span className={styles.icon}><Icon size={17} aria-hidden /></span>
-                              <p><QuestText {...localizedRecord(r)} onQuest={setQuestId} /></p>
+                              <p><QuestText {...localizedRecord(r, tr)} onQuest={setQuestId} /></p>
                             </div>
                             <span className={styles.category}>{tr(label)}</span>
                           </article>

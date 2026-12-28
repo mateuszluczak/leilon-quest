@@ -355,7 +355,7 @@ export default function TimeManager({ busy, city, buildings, hiddenBuildings = [
             <p className="text-lg">{formatHarptosDate(city.currentDate)} → <strong className="text-amber-300">{formatHarptosDate(newDate)}</strong></p>
             {preview.days>1 && preview.events?.length ? <div className="space-y-2">{preview.events.map(event=>
               <p key={event.gameDate}><strong>{formatHarptosDate(event.gameDate)}</strong> · {event[tr.language]}</p>)}</div>
-            : preview.current?.approved===2 ? <ProposalSummary proposal={preview.current.proposal}/> : <p>{pl?"Brak nowego wydarzenia":"No new event"}</p>}
+            : preview.current?.approved ? <ProposalSummary proposal={preview.current.proposal}/> : <p>{pl?"Brak nowego wydarzenia":"No new event"}</p>}
             <p>{preview.days} {tr.noun(preview.days,"day")} · {tr.language==="pl"?"Produkcja pierwszego dnia":"First-day production"} {firstDayProduction}%</p>
             <div className="divide-y divide-stone-700">
               {(["gold","materials","food"] as const).map((key,i)=><div key={key} className="flex justify-between gap-2 py-2 tabular-nums">

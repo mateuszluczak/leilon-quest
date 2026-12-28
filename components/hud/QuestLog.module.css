@@ -40,17 +40,8 @@
 .page:focus-visible { outline:1px solid var(--civic-gold); outline-offset:-2px }
 .item > span:first-child { flex:1; min-width:0 }
 .item > svg { flex:none }
-.hourglass {
-  display:inline-grid;
-  place-items:center;
-  flex:none;
-  width:28px;
-  height:28px;
-  border-radius:50%;
-  color:#fff6dc;
-  background:#886122;
-}
-.hourglass[data-urgent=true] { background:#92381e }
+.hourglass { display:inline-flex; flex:none; color:#79521b }
+.hourglass[data-urgent=true] { color:#8c341f }
 .page h3 { display:flex; align-items:center; gap:10px; font:600 23px/1.35 var(--font-cinzel),serif; margin:9px 0 }
 .kicker,.page h4 {
   display:flex;

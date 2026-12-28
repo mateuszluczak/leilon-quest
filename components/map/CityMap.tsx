@@ -220,9 +220,10 @@ export default function CityMap({
   }, [scene]);
 
   useLayoutEffect(() => {
+    scene.season = season;
     scene.setWeather(actualWeather);
     return () => scene.setWeather("clear");
-  }, [scene, actualWeather]);
+  }, [scene, actualWeather, season]);
 
   useLayoutEffect(() => {
     scene.setSources(citySources(buildings, [...hiddenBuildings, ...concealedBuildings], nightMode,

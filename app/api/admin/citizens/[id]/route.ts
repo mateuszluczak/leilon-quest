@@ -37,11 +37,6 @@ export async function PATCH(
     return NextResponse.json({ error: "Invalid citizen id" }, { status: 400 });
   }
 
-  const citizen = db.select().from(citizens).where(eq(citizens.id, citizenId)).get();
-  if (!citizen) {
-    return NextResponse.json({ error: "Citizen not found" }, { status: 404 });
-  }
-
   const body = await req.json() as {
     action: "assign" | "unassign" | "set_status" | "banish" | "decease" | "treat" | "edit" | "set_notable" | "toggle_concealed" | "toggle_away" | "set_draft";
     buildingId?: string;
@@ -60,12 +55,34 @@ export async function PATCH(
     draft?: boolean;
   };
 
+  if (body.action === "set_status" && !await isDmAuthenticated()) {
+    return NextResponse.json({ error: "Unauthorised" }, { status: 401 });
+  }
+  const citizen = db.select().from(citizens).where(eq(citizens.id, citizenId)).get();
+  if (!citizen) {
+    return NextResponse.json({ error: "Citizen not found" }, { status: 404 });
+  }
+
   // edit is allowed on deceased citizens; all other actions require the citizen to be alive
   if (body.action !== "edit" && citizen.status === "dead") {
     return NextResponse.json({ error: "Citizen is already deceased." }, { status: 400 });
   }
 
   const cityRow = db.select().from(city).where(eq(city.id, 1)).get()!;
+
+  const name = (citizen.firstName + " " + citizen.lastName).trim();
+  const female = citizen.gender === "female";
+  const publish = !citizen.draft && !citizen.concealed;
+  function saveChange(change: Partial<typeof citizens.$inferInsert>, en: string, pl: string) {
+    db.transaction(tx => {
+      tx.update(citizens).set(change).where(eq(citizens.id, citizenId)).run();
+      if (!publish) return;
+      tx.insert(townRecords).values({
+        gameDate: cityRow.currentDate, realTs: new Date().toISOString(), type: "population",
+        description: name + " " + en, descriptionPl: name + " " + pl,
+      }).run();
+    });
+  }
 
   // ── assign ────────────────────────────────────────────────────
   if (body.action === "assign") {
@@ -149,7 +166,6 @@ export async function PATCH(
 
   // ── set_status ────────────────────────────────────────────────
   if (body.action === "set_status") {
-    if (!await isDmAuthenticated()) return NextResponse.json({ error: "Unauthorised" }, { status: 401 });
     const newStatus = body.status;
     if (newStatus !== "healthy" && newStatus !== "injured" && newStatus !== "exhausted") {
       return NextResponse.json({ error: "Unknown health status." }, { status: 400 });
@@ -160,7 +176,13 @@ export async function PATCH(
     const oldBuildingId = citizen.buildingId;
     // Injured citizens can't work — unassign them
     const newBuildingId = newStatus === "injured" ? null : citizen.buildingId;
-    db.update(citizens).set({ status: newStatus, buildingId: newBuildingId }).where(eq(citizens.id, citizenId)).run();
+    if (newStatus === citizen.status) return NextResponse.json({ ok: true });
+    const [en, pl] = {
+      injured: ["was injured.", female ? "została ranna." : "został ranny."],
+      exhausted: ["is exhausted.", female ? "jest wyczerpana." : "jest wyczerpany."],
+      healthy: ["has recovered.", female ? "wróciła do zdrowia." : "wrócił do zdrowia."],
+    }[newStatus];
+    saveChange({ status: newStatus, buildingId: newBuildingId }, en, pl);
     if (oldBuildingId) syncWorkers(oldBuildingId);
     syncPopulation();
     emitCityUpdate();
@@ -331,7 +353,10 @@ export async function PATCH(
       const occupied = db.select().from(citizens).where(eq(citizens.buildingId, buildingId)).all().filter(holdsWorkerSlot).length;
       if (occupied >= capacity) buildingId = null;
     }
-    db.update(citizens).set({ away: newAway, buildingId }).where(eq(citizens.id, citizenId)).run();
+    saveChange({ away: newAway, buildingId },
+      newAway ? "left Leilon." : "returned to Leilon.",
+      newAway ? (female ? "opuściła Leilon." : "opuścił Leilon.")
+              : (female ? "wróciła do Leilon." : "wrócił do Leilon."));
     // Re-sync worker count for their current building
     if (citizen.buildingId) syncWorkers(citizen.buildingId);
     emitCityUpdate();

@@ -281,6 +281,20 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
   assert.equal((await eventState()).current.approved,2);
   const eventCount = ()=>database.select().from(townRecords).all().filter(r=>r.type==="event").length;
   const beforeFight = eventCount();
+  sql.exec("SAVEPOINT manual_event");
+  try {
+    database.update(schema.cityEvents).set({approved:0}).where(eq(schema.cityEvents.token,"fight")).run();
+    await expectStatus(await decision("resolve","fight"),200);
+    assert.equal((await sharedNotice()).output,undefined);
+    assert.equal(eventCount(), beforeFight+1);
+    assert.equal(snapshot().city.currentDate,"1492-01-02");
+    assert.equal(snapshot().citizens.filter(c=>c.offDuty).length,2);
+    assert.equal((await decision("resolve","fight")).status,409);
+    const preview = await (await timeRoute.GET(request("/api/admin/time?newDate=1492-01-03"))).json();
+    await expectStatus(await timeRoute.POST(request("/api/admin/time",{newDate:"1492-01-03",revision:preview.revision})),200);
+    assert.equal(eventCount(),beforeFight+1);
+    assert.ok((await sharedNotice()).event.pl.includes(fight.title.pl));
+  } finally { sql.exec("ROLLBACK TO manual_event; RELEASE manual_event"); }
   const staged = await (await timeRoute.GET(request("/api/admin/time?newDate=1492-01-03"))).json();
   assert.equal(staged.current.token,"fight");
   await expectStatus(await timeRoute.POST(request("/api/admin/time",{newDate:"1492-01-03",revision:"stale"})),409);
@@ -1067,6 +1081,18 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
 
   reset();
   const markAway=id=>citizenRoute.PATCH(request('/api/admin/citizens/'+id,{action:'toggle_away'}),{params:Promise.resolve({id:String(id)})});
+  const changeHealth = (id,status) => citizenRoute.PATCH(request('/api/admin/citizens/'+id,{action:"set_status",status}),{params:Promise.resolve({id:String(id)})});
+  database.update(citizens).set({gender:"female"}).where(eq(citizens.id,1)).run();
+  for(const status of ["injured","injured","healthy","exhausted"]) await expectStatus(await changeHealth(1,status),200);
+  await expectStatus(await markAway(1),200);
+  await expectStatus(await markAway(1),200);
+  await expectStatus(await markAway(8),200);
+  test("Gazette records health and absence transitions once and excludes drafts",()=>{
+    const entries=database.select().from(townRecords).all();
+    assert.deepEqual(entries.map(r=>r.descriptionPl),["Test 1 została ranna.","Test 1 wróciła do zdrowia.","Test 1 jest wyczerpana.","Test 1 opuściła Leilon.","Test 1 wróciła do Leilon."]);
+    assert(entries.every(r=>r.type==="population" && r.gameDate==="1492-01-01" && r.description.startsWith("Test 1 ")));
+  });
+  reset();
   await expectStatus(await markAway(4),200);
   await expectStatus(await markAway(1),200);
   test('away regular and notable workers produce nothing even with stale stored counts',()=>{

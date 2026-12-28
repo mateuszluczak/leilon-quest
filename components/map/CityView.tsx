@@ -15,6 +15,7 @@ import type { BuildingWithNpcs, CitySnapshot } from "@/lib/types";
 import ResourceBar from "@/components/hud/ResourceBar";
 import ActionBanners from "@/components/hud/ActionBanners";
 import GazetteOverlay from "@/components/hud/GazetteOverlay";
+import GazetteFeed from "@/components/hud/GazetteFeed";
 import TechTreeOverlay from "@/components/hud/TechTreeOverlay";
 import EconomyOverlay from "@/components/hud/EconomyOverlay";
 import CitizensOverlay from "@/components/hud/CitizensOverlay";
@@ -217,6 +218,7 @@ export default function CityView({ initial, loadingLine, assets }: CityViewProps
                 stormMessage={mapSettings.stormMessage}
                 nightMode={nightMode}
               />
+              {ready && <GazetteFeed cityDate={snapshot.city.currentDate} onOpen={() => navigate("gazette")} />}
             </div>
           </div>
         </>

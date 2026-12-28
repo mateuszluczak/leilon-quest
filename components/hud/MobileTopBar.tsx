@@ -13,10 +13,10 @@ export default function MobileTopBar({ city, onRefresh }: { city: City; onRefres
   const [failed, setFailed] = useState(false);
   return <header className="mobile-city-header">
     <div><h1 className={styles.heading}>{tr("City of Leilon")}</h1><p className={styles.date}>{formatHarptosDate(city.currentDate)}</p></div>
-    <button type="button" aria-label={tr("Refresh city")} disabled={refreshing} onClick={async () => {
+    <button type="button" aria-label={refreshing ? tr("Refreshing…") : tr("Refresh city")} disabled={refreshing} onClick={async () => {
       setRefreshing(true);
       try { setFailed(!await onRefresh()); } finally { setRefreshing(false); }
-    }}><RefreshCw size={18} className={refreshing ? "animate-spin" : ""} /><span>{refreshing ? tr("Refreshing…") : tr("Refresh")}</span></button>
+    }}><RefreshCw size={18} className={refreshing ? "animate-spin" : ""} /></button>
     {failed && <p role="alert" className="mobile-refresh-error">{tr("Could not refresh. Try again.")}</p>}
   </header>;
 }

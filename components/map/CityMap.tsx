@@ -594,7 +594,7 @@ export default function CityMap({
             {constructionPath && (
               <Builders path={constructionPath} count={workerPairs("builders_guild")} />
             )}
-            {!nightMode && residential && <Neighbors {...residential} adult={walkerCandidates?.adult?.length ? residential.adult : 0} homes={visitable("residential")} camp={visitable("settlers_camp")} />}
+            {!nightMode && residential && <Neighbors {...residential} adultCandidates={walkerCandidates?.adult?.length ?? 0} homes={visitable("residential")} camp={visitable("settlers_camp")} />}
             {!nightMode && visitable("market") && <MarketCart dust={animated} scene={scene} />}
             {guests && <TavernGuests />}
             <Patrols count={workerPairs("barracks")} night={nightMode} />

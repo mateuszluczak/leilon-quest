@@ -999,6 +999,17 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
     const result=buildResourceHistory('1492-01-10',{gold:50,materials:20,food:30},[audit(1,'1492-01-10','time_advance','Time advanced 9 days to 10 Hammer, 1492 DR. Net: -50 gold, +10 materials, +20 food.')]);
     assert.deepEqual(result.points.map(p=>p.date),['1492-01-01','1492-01-10']);assert.equal(result.points[0].gold,100);
   });
+  test('negative gold survives blocked debits and unrelated corrections; credits reduce debt',()=>{
+    const records=[audit(1,'1492-01-02','time_advance','Morning report. Net: -24.75 gold, +5 materials, -5 food.'),
+      audit(2,'1492-01-02','resource','Resources adjusted: -10 gold. Reason: Fine'),
+      audit(3,'1492-01-02','resource','Resources adjusted: -3 materials. Reason: Repair')];
+    const stock={gold:-369.85,materials:20,food:30};
+    const history=buildResourceHistory('1492-01-02',stock,records);
+    assert.equal(history.incomplete,false);
+    assert.equal(history.points[0].gold,-345.1);
+    records.push(audit(4,'1492-01-02','resource','Resources adjusted: +20 gold. Reason: Gift'));
+    assert.equal(buildResourceHistory('1492-01-02',{...stock,gold:-349.85},records).points[0].gold,-345.1);
+  });
   test('clamped resource adjustments leave earlier ambiguous balances empty',()=>{
     const records=[audit(1,'1492-01-02','time_advance','Time advanced 1 days to 2 Hammer, 1492 DR. Net: -5 gold, +2 materials, +1 food.'),audit(2,'1492-01-02','resource','Resources adjusted: -100 gold. Reason: Fine')];
     const result=buildResourceHistory('1492-01-02',{gold:0,materials:20,food:30},records);

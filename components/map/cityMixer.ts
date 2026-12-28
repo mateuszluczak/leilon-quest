@@ -297,12 +297,17 @@ export function createMixer(scene: AudioScene) {
   let nextLaugh = 0;
   function playChild() {
     const now = context.currentTime;
-    if (!scene.child || !scene.camera || !ambience) {
+    if (!scene.children.size || !scene.camera || !ambience) {
       laughter.gain.setTargetAtTime(0, now, .04);
       nextLaugh = 0;
       return;
     }
-    const {gain, pan} = spatialMix(scene.camera, {...scene.child, volume: .34});
+    // Keep a single laughter channel focused on the most audible child.
+    let gain = 0, pan = 0;
+    for (const point of scene.children.values()) {
+      const mix = spatialMix(scene.camera, {...point, volume: .34});
+      if (mix.gain > gain) ({gain, pan} = mix);
+    }
     childPan.pan.setTargetAtTime(pan, now, .08);
     laughter.gain.setTargetAtTime(gain, now, .08);
     if (!nextLaugh) nextLaugh = now + .65 + Math.random() * 1.5;

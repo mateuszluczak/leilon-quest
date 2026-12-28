@@ -40,8 +40,7 @@ export class AudioScene {
   sources: Source[]=[];
   cart?: Source;
   conversation?: Source;
-  child?: Position;
-  setChild(point?: Position) { this.child = point; }
+  readonly children = new Map<HTMLElement, Position>();
   boats = new Map<number, Source>();
   water:Position[]=[];
   strike?: (kind:"wood"|"smith"|"feet"|"armor",point:Position)=>void;

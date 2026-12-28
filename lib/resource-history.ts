@@ -75,9 +75,13 @@ export function buildResourceHistory(date: string, stock: Record<Resource, numbe
     for (const resource of resources) {
       const after = balance[resource];
       if (after === null) continue;
-      // max(0, before + delta) cannot be inverted when its result is zero.
-      if (change.clamped && after <= 0) { balance[resource] = null; incomplete = true; }
-      else balance[resource] = Math.round((after - change.delta[resource]) * 10000) / 10000;
+      const delta = change.delta[resource];
+      if (delta === 0) continue;
+      // Legacy adjustments logged the requested debit even when debt blocked it.
+      if (change.clamped && resource === "gold" && after < 0 && delta < 0) continue;
+      // A debit ending at zero may have been capped at the available balance.
+      if (change.clamped && after === 0 && delta < 0) { balance[resource] = null; incomplete = true; }
+      else balance[resource] = Math.round((after - delta) * 10000) / 10000;
     }
     cursorDate = change.days !== undefined ? addDays(record.gameDate, -change.days) : record.gameDate;
     if (change.days) point(cursorDate);

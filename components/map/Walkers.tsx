@@ -248,7 +248,7 @@ function Pedestrian({ galioLoft, originX=0, originY=0, ratio=1, name, path: orig
         facing = nextFacing;
         person.style.setProperty("--facing", facing);
       }
-      if (neighbor === "child") scene?.setChild({x: footX, y: footY});
+      if (neighbor === "child") scene?.children.set(person, {x: footX, y: footY});
       const unit = guests ? 5 : builder ? 6.4 : stepLength;
       const cycle = (stride / unit) % 4;
       // The short carrying and staggering poses take two cells per footfall.
@@ -357,7 +357,7 @@ function Pedestrian({ galioLoft, originX=0, originY=0, ratio=1, name, path: orig
     function syncMotion() {
       leaveLoft();
       resumePatrol();
-      if (neighbor === "child") scene?.setChild();
+      if (neighbor === "child" && person) scene?.children.delete(person);
       cancelMapFrame(request);
       clearTimeout(timer);
       releaseTower();
@@ -400,7 +400,7 @@ function Pedestrian({ galioLoft, originX=0, originY=0, ratio=1, name, path: orig
     syncMotion();
     motion.addEventListener("change", syncMotion);
     return () => {
-      if (neighbor === "child") scene?.setChild();
+      if (neighbor === "child") scene?.children.delete(person);
       releaseTower();
       resumePatrol();
       leaveLoft();
@@ -432,6 +432,7 @@ function Pedestrian({ galioLoft, originX=0, originY=0, ratio=1, name, path: orig
         <div style={{ ...frame, transform: `matrix(1, 0, -0.22, -0.4, 0, 0) ${frame.transform}`,
           filter: "brightness(0) blur(1.35px)", opacity: 0.25 }} />
         <div data-resident={guard ? "barracks" : guests ? "tavern" : neighbor}
+          data-lane={neighbor ? originalPath[0].join() : undefined}
           data-walker={guard || guests || neighbor ? undefined : name}
           className={guests ? "sprite-outline tavern-guests" : "sprite-outline"} style={frame} />
       </>}
@@ -474,15 +475,14 @@ const neighbors = {
   adult: { sheet: 3, speed: 23 },
 };
 
-export function Neighbors({ child, elder, adult, homes, camp }: Record<Neighbor, number> & { homes: boolean; camp: boolean }) {
+export function Neighbors({ child, elder, adult, adultCandidates, homes, camp }: Record<Neighbor, number> & { adultCandidates: number; homes: boolean; camp: boolean }) {
   const [slots, setSlots] = useState<{ path: Point[]; kind: Neighbor }[]>([]);
   useEffect(() => {
     const lanes = [...(homes ? homeLanes : []), ...(camp ? campLanes : [])];
-    const population = { child, elder, adult };
-    const available = { ...population };
-    // Each sprite can appear only once across both neighborhoods.
-    const kinds = Object.values(population).filter(n => n > 0).length;
-    const count = Math.min(lanes.length, kinds, Math.ceil((child + elder + adult) / 5));
+    // All idle residents contribute to crowd size. Each lane needs its own
+    // identity, and only the female adult sheet is currently available.
+    const available = { child, elder, adult: Math.min(adult, adultCandidates) };
+    const count = Math.min(lanes.length, child + elder + available.adult, Math.ceil((child + elder + adult) / 5));
     const active = new Map<number, { path: Point[]; kind: Neighbor }>();
     const timers: number[] = [];
     const publish = () => setSlots(Array.from(active.values()));
@@ -492,16 +492,17 @@ export function Neighbors({ child, elder, adult, homes, camp }: Record<Neighbor,
       const kind = (Object.keys(available) as Neighbor[]).find(k => (draw -= available[k]) < 0)!;
       const free = lanes.filter(path => !Array.from(active.values()).some(slot => slot.path === path));
       const path = free[Math.floor(Math.random() * free.length)];
-      available[kind] = 0;
+      available[kind]--;
       active.set(i, { path, kind });
       publish();
       timers[i] = window.setTimeout(function leave() {
-        if (document.querySelector(`[data-resident="${kind}"][data-followed], [data-chatting] [data-resident="${kind}"]`)) {
+        const sprite = document.querySelector(`[data-lane="${path[0].join()}"]`);
+        if (sprite?.hasAttribute("data-followed") || sprite?.closest("[data-chatting]")) {
           timers[i] = window.setTimeout(leave, 1000);
           return;
         }
         active.delete(i);
-        available[kind] = population[kind];
+        available[kind]++;
         publish();
         timers[i] = window.setTimeout(() => visit(i), 1500 + Math.random() * 3500);
       }, 18000 + Math.random() * 24000);
@@ -512,7 +513,7 @@ export function Neighbors({ child, elder, adult, homes, camp }: Record<Neighbor,
       for (let i = 0; i < count; i++) timers[i] = window.setTimeout(() => visit(i), i * (500 + Math.random() * 750));
     }, 0);
     return () => timers.forEach(clearTimeout);
-  }, [child, elder, adult, homes, camp]);
+  }, [child, elder, adult, adultCandidates, homes, camp]);
 
   return slots.map(({path, kind}) => <Pedestrian key={path[0].join()} name={kind} path={path} neighbor={kind} />);
 }

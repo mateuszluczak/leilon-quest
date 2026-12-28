@@ -36,7 +36,8 @@ export async function POST(req: NextRequest) {
   const cityRow = db.select().from(city).where(eq(city.id, 1)).get()!;
 
   // An adjustment cannot create more debt or forgive an existing deficit.
-  const newGold = cityRow.gold + Math.max(gold, -Math.max(0, cityRow.gold));
+  const appliedGold = Math.max(gold, -Math.max(0, cityRow.gold));
+  const newGold = cityRow.gold + appliedGold;
   const newMaterials = Math.max(0, cityRow.materials + materials);
   const newFood = Math.max(0, cityRow.food + food);
   const newMorale = isMoraleChange
@@ -49,12 +50,15 @@ export async function POST(req: NextRequest) {
     .run();
 
   // Audit resource changes
-  if (isResourceChange) {
-    const parts: string[] = [];
-    if (gold !== 0) parts.push(`${gold > 0 ? "+" : ""}${gold} gold`);
-    if (materials !== 0) parts.push(`${materials > 0 ? "+" : ""}${materials} materials`);
-    if (food !== 0) parts.push(`${food > 0 ? "+" : ""}${food} food`);
-
+  const changes = {
+    gold: appliedGold,
+    materials: Math.max(materials, -cityRow.materials),
+    food: Math.max(food, -cityRow.food),
+  };
+  const parts = Object.entries(changes)
+    .filter(([, amount]) => amount !== 0)
+    .map(([name, amount]) => `${amount > 0 ? "+" : ""}${amount} ${name}`);
+  if (parts.length) {
     db.insert(townRecords)
       .values({
         gameDate: cityRow.currentDate,

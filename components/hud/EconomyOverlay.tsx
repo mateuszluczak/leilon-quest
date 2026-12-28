@@ -60,7 +60,7 @@ export default function EconomyOverlay({ onClose }: { onClose: () => void }) {
   return <>
     <CivicModal navigation title={tr("Economy")} subtitle={tr("Leilon’s Resources & Workforce")} onClose={onClose}>
       <div className={styles.toolbar}>
-        <div className={`${styles.filters} economy-sections`} role="group" aria-label={tr("Economy sections")}>
+        <div className={styles.filters} role="group" aria-label={tr("Economy sections")}>
           {SECTIONS.map(name => <CivicFilter key={name} active={section === name} onClick={() => setSection(name)}>{tr(name)}</CivicFilter>)}
         </div>
       </div>

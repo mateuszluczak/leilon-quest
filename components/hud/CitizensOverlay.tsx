@@ -6,6 +6,7 @@ import { useCityUpdate } from "@/lib/sseClient";
 import { useIsMobile } from "@/lib/useMediaQuery";
 import type { CitizenAssignmentOptions, CitizenWithDetails } from "@/lib/types";
 import { canWork, citizenLocationLabel, citizenTypeLabel } from "@/lib/names";
+import { ArrowDownUp } from "lucide-react";
 import CivicFilters from "./CivicFilters";
 import styles from "./CivicEntries.module.css";
 import { CitizenActions, CitizenPortrait, WorkLocationPicker, useWorkplace } from "./CitizenActions";
@@ -409,6 +410,10 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
         <CivicFilters<FilterKey> subject={tr("citizens")}
           options={FILTERS.map((option) => ({ ...option, count: stats?.[option.key] }))}
           active={filter} onSelect={setFilter}
+          searchAction={isMobile && <label className="mobile-citizen-sort">
+            <ArrowDownUp size={18} aria-hidden />
+            <select aria-label={tr("Sort citizens")} value={`${sortKey}-${sortDir}`} onChange={(event) => { const [key, dir] = event.target.value.split("-"); setSortKey(key as SortKey); setSortDir(dir as SortDir); }}><option value="name-asc">{tr("Surname A–Z")}</option><option value="name-desc">{tr("Surname Z–A")}</option><option value="location-asc">{tr("Location")}</option><option value="role-asc">{tr("Role")}</option></select>
+          </label>}
           search={search} onSearch={setSearch} placeholder={tr("Name, location, role or trait…")} />
 
         <div aria-live="polite" style={{ padding: notice || error ? "8px 16px" : 0, fontSize: 12, color: INK_MUTED }}>
@@ -416,7 +421,6 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
           {error && <div role="alert" style={{ marginTop: 4, color: "#8b3020" }}>{tr(error)}</div>}
         </div>
 
-        {isMobile && <div className="mobile-citizen-sort"><span>{visible.length} {tr("residents")}</span><label>{tr("Sort")} <select aria-label={tr("Sort citizens")} value={`${sortKey}-${sortDir}`} onChange={(event) => { const [key, dir] = event.target.value.split("-"); setSortKey(key as SortKey); setSortDir(dir as SortDir); }}><option value="name-asc">{tr("Surname A–Z")}</option><option value="name-desc">{tr("Surname Z–A")}</option><option value="location-asc">{tr("Location")}</option><option value="role-asc">{tr("Role")}</option></select></label></div>}
 
         {/* ── Column headers (desktop only) ── */}
         {!isMobile && !loading && visible.length > 0 && (

@@ -22,7 +22,7 @@ export default function CivicModal({ title, subtitle, onClose, children, classNa
     element?.showModal();
     return () => element?.close();
   }, []);
-  return <dialog ref={dialog} className={`civic-modal ${className}`} aria-label={title}
+  return <dialog ref={dialog} data-register={navigation || undefined} className={`civic-modal ${className}`} aria-label={title}
     onCancel={(event) => { event.preventDefault(); event.stopPropagation(); onClose(); }}
     onClick={(event) => {
       if (event.target !== event.currentTarget) return;

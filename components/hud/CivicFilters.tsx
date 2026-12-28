@@ -11,10 +11,11 @@ interface Props<K extends string> {
   search: string;
   onSearch: (value: string) => void;
   placeholder: string;
+  searchAction?: React.ReactNode;
 }
 
 export default function CivicFilters<K extends string>({
-  subject, options, active, onSelect, search, onSearch, placeholder,
+  subject, options, active, onSelect, search, onSearch, placeholder, searchAction,
 }: Props<K>) {
   const tr = useTranslation();
   return (
@@ -27,11 +28,14 @@ export default function CivicFilters<K extends string>({
           </CivicFilter>
         ))}
       </div>
+      <div className={styles.searchRow}>
       <label className={styles.search}>
         <Search size={14} aria-hidden />
         <input type="search" aria-label={tr.format("Search {0}", subject)} placeholder={tr(placeholder)}
           value={search} onChange={(event) => onSearch(event.target.value)} />
       </label>
+      {searchAction}
+      </div>
     </div>
   );
 }

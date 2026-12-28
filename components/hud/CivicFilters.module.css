@@ -35,8 +35,8 @@
 }
 
 @media (max-width: 767px) {
-  .toolbar { padding: 6px 14px 8px; }
-  .filters { margin-inline: -14px; padding-inline: 14px; }
+  .toolbar { padding: 6px 16px 8px; }
+  .filters { margin-inline:-16px; padding-inline:16px; scrollbar-width:none; }
   .filters button { padding-inline: 12px; }
 }
 
@@ -54,4 +54,11 @@
 .search input:focus { border-color: var(--civic-gold); }
 @media (max-width: 767px) {
   .search input { min-height: 44px; font-size: 16px; }
+}
+
+.searchRow { display:flex; gap:8px; }
+.searchRow .search { flex:1; min-width:0; }
+@media (max-width:767px) {
+  .filters::-webkit-scrollbar { display:none; }
+  .filters button { height:44px; }
 }

@@ -251,7 +251,7 @@ function DefaultContent({ building, buildersCount = 0, freeWorkers = 0, cityDate
 
   return (
     <div style={{ color: P.ink }}>
-      <p style={{ fontSize: "12px", lineHeight: 1.6, fontStyle: "italic", color: P.inkFaded, margin: "0 0 12px" }}>
+      <p style={{ fontSize: "var(--building-copy, 12px)", lineHeight: 1.6, fontStyle: "italic", color: P.inkFaded, margin: "0 0 12px" }}>
         {building.id === "settlers_camp"
           ? tr(building.description.replace(/ Can house up to (20|60) citizens at Level I, and 100 at Level II\.$/, ""))
           : building.id === "pinchwit_farm"
@@ -773,7 +773,7 @@ function GraveNpcCard({ npc }: { npc: DeceasedNpc }) {
           </p>
         )}
         {tr.description(npc) && (
-          <p style={{ fontSize: "11px", lineHeight: 1.4, color: P.inkFaded, margin: "3px 0 0" }}>{tr.description(npc)}</p>
+          <p style={{ fontSize: "var(--npc-copy, 11px)", lineHeight: 1.5, color: P.inkFaded, margin: "3px 0 0" }}>{tr.description(npc)}</p>
         )}
       </div>
     </div>
@@ -1464,7 +1464,7 @@ function NpcCard({ npc }: { npc: { id: number; name: string; npcRole: string | n
           <span style={{ fontFamily: "var(--font-cinzel), serif", fontWeight: 700, fontSize: "12px", color: P.ink }}>{isConcealed ? "???" : npc.name}</span>
           {!isConcealed && npc.npcRole && <span style={{ fontSize: "11px", fontStyle: "italic", color: P.inkFaded }}>{tr.individual(npc.npcRole, npc.gender)}</span>}
         </span>
-        {!isConcealed && tr.description(npc) && <span style={{ display: "block", fontSize: "11px", lineHeight: 1.4, color: P.inkFaded, margin: "3px 0 0" }}>{tr.description(npc)}</span>}
+        {!isConcealed && tr.description(npc) && <span style={{ display: "block", fontSize: "var(--npc-copy, 11px)", lineHeight: 1.5, color: P.inkFaded, margin: "3px 0 0" }}>{tr.description(npc)}</span>}
       </span>
       <ChevronRight size={16} aria-hidden="true" />
     </button>

@@ -56,7 +56,6 @@ export default function BuildingsList({ snapshot, onBuildingClick, onPoiClick, o
       <button type="button" onClick={() => navigation?.onNavigate("citizens")}>
         <Users size={16} /><span>{tr("Citizens")}</span><strong>{city.population}</strong><small>{dailyRates.freePopulation} {tr("free")}</small>
       </button>
-      <div><House size={16} /><span>{tr("Homes")}</span><strong>{housing.capacity}</strong></div>
       <div><Heart size={16} /><span>{tr("Morale")}</span><strong className={dailyRates.effectiveMorale < 0 ? "is-negative" : ""}>{signed(dailyRates.effectiveMorale)}%</strong></div>
     </div>
     {lowReserves.length > 0 && <button type="button" className="mobile-city-warning" onClick={() => navigation?.onNavigate("economy")}><Coins size={16} /><span><b>{tr("Reserves running low")}</b><small>{tr(lowReserves.map(tr).join(" & "))} {tr("cover less than 3 days at current rates.")}</small></span><ChevronRight size={16} /></button>}
@@ -69,8 +68,8 @@ export default function BuildingsList({ snapshot, onBuildingClick, onPoiClick, o
     {mapSettings.stormActive && <p className="mobile-city-notice">{tr("Storm active ·")} {tr(mapSettings.stormMessage || "production is affected")}</p>}
     <section className="mobile-buildings-section">
       <div className="mobile-buildings-title"><h2>{tr("Locations")}</h2><span>{visible.length + 1 + POINTS_OF_INTEREST.length} {tr("locations")}</span></div>
-      <label className="mobile-building-search"><Search size={18} /><input type="search" aria-label={tr("Search locations")} placeholder={tr("Find a location…")} value={query} onChange={(event) => setQuery(event.target.value)} /></label>
       <div className="mobile-building-filters" aria-label={tr("Filter locations")}>{filters.map((value) => <button type="button" key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>{tr(value)}</button>)}</div>
+      <label className="mobile-building-search"><Search size={18} /><input type="search" aria-label={tr("Search locations")} placeholder={tr("Find a location…")} value={query} onChange={(event) => setQuery(event.target.value)} /></label>
       <p className="mobile-building-caption">{tr("Daily output after wages & morale. Tap a location for details.")}</p>
       <div className="mobile-building-list">
         {showPalisade && <button type="button" className="mobile-building-card" onClick={onPalisadeClick}>

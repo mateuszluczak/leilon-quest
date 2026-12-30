@@ -344,6 +344,34 @@
       "when": 2230000000000,
       "tag": "0048_quest_log",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "6",
+      "when": 2240000000000,
+      "tag": "0049_rebuilding_goals",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "6",
+      "when": 2250000000000,
+      "tag": "0050_city_achievements",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "6",
+      "when": 2260000000000,
+      "tag": "0051_more_achievements",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "6",
+      "when": 2270000000000,
+      "tag": "0052_city_plots",
+      "breakpoints": true
     }
   ]
 }

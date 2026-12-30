@@ -80,3 +80,8 @@
 .questLink { display:inline-flex; align-items:center; gap:5px; text-align:left; color:var(--civic-gold); text-decoration:underline dotted; text-underline-offset:3px; }
 .questLink svg { flex-shrink:0; }
 .questLink:hover, .questLink:focus-visible { color:var(--civic-ink); text-decoration-style:solid; }
+.steps:has(.node:nth-child(4)) { grid-template-columns:repeat(4,minmax(0,1fr)) }
+@media(max-width:680px) {
+  .steps:has(.node:nth-child(4)) { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .steps .node:nth-child(3):has(+ .node)::before,.steps .node:nth-child(3):has(+ .node)::after { display:none }
+}

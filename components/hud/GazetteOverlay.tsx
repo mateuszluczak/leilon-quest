@@ -110,8 +110,8 @@ export default function GazetteOverlay({ cityDate, onClose }: GazetteOverlayProp
 
   return (
     <>
-    <CivicModal navigation title={tr("The Leilon Gazette")} subtitle={tr("Chronicle of Events & Civic Records")} onClose={onClose}>
-        <CivicFilters subject={tr("gazette records")}
+    <CivicModal navigation title={tr("The Leilon Chronicle")} subtitle={tr("Chronicle of Events & Civic Records")} onClose={onClose}>
+        <CivicFilters subject={tr("chronicle records")}
           options={[
             { key: ALL_FILTER, label: "All", count: loading ? undefined : records.length },
             ...Array.from(counts, ([key, count]) => ({ key, label: TYPE_META[key]?.label ?? key, count })),

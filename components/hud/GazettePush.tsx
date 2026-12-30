@@ -49,7 +49,7 @@ export default function GazettePush() {
       {state==="unsupported" ? <p>{pl?"Powiadomienia push są niedostępne w tej przeglądarce.":"Push notifications are unavailable in this browser."}</p> :
         <button type="button" role="switch" aria-checked={enabled} disabled={state==="busy" || state==="loading"} onClick={toggle}
           className="flex w-full items-center justify-between py-1 disabled:opacity-50">
-          {pl?"Nowe wpisy w Gazecie":"New Gazette entries"}
+          {pl?"Nowe wpisy w kronice":"New Chronicle entries"}
           <span className={`flex h-5 w-9 items-center rounded-full p-0.5 ${enabled?"justify-end bg-[#b58a39]":"bg-stone-600"}`}>
             <span className="size-4 rounded-full bg-[#211910]" />
           </span>

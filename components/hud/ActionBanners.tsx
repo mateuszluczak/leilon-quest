@@ -1,17 +1,17 @@
 "use client";
 
 import { useTranslation } from "@/lib/i18n";
-import { ScrollText, Users, Swords, ChartColumn, DraftingCompass } from "lucide-react";
+import { Hammer, Users, Swords, ChartColumn, DraftingCompass } from "lucide-react";
 
 interface ActionBannersProps {
-  onGazetteOpen: () => void;
+  building:boolean; onBuild:()=>void;
   onCitizensOpen: () => void;
   onQuestsOpen: () => void;
   onTechOpen: () => void;
   onEconomyOpen: () => void;
 }
 
-export default function ActionBanners({ onGazetteOpen, onCitizensOpen, onQuestsOpen, onEconomyOpen, onTechOpen }: ActionBannersProps) {
+export default function ActionBanners({ building, onBuild, onCitizensOpen, onQuestsOpen, onEconomyOpen, onTechOpen }: ActionBannersProps) {
   const tr = useTranslation();
   return (
     <div className="city-actions"
@@ -26,7 +26,7 @@ export default function ActionBanners({ onGazetteOpen, onCitizensOpen, onQuestsO
         pointerEvents: "none",
       }}
     >
-      <Banner icon={<ScrollText size={14} />} label={tr("Gazette")}  onClick={onGazetteOpen}  />
+      <Banner icon={<Hammer size={14}/>} label={tr.language==="pl"?"Buduj":"Build"} active={building} onClick={onBuild}/>
       <Banner icon={<Users size={14} />}      label={tr.nav("Citizens")} onClick={onCitizensOpen} />
       <Banner icon={<ChartColumn size={14} />} label={tr.nav("Economy")} onClick={onEconomyOpen} />
       <Banner icon={<DraftingCompass size={14} />} label={tr("Guild")} onClick={onTechOpen} />
@@ -36,10 +36,12 @@ export default function ActionBanners({ onGazetteOpen, onCitizensOpen, onQuestsO
 }
 
 function Banner({
+  active,
   icon,
   label,
   onClick,
 }: {
+  active?:boolean;
   icon: React.ReactNode;
   label: string;
   onClick: () => void;
@@ -58,6 +60,7 @@ function Banner({
 
       {/* Banner body */}
       <button
+        aria-pressed={active}
         onClick={onClick}
         style={{
           width: 60,

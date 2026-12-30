@@ -62,3 +62,15 @@ export function builderRoute(guild: Site, site: Site | null, wallX: number, wall
   while (start[common] === end[common]) common++;
   return [...start.slice(common - 1).reverse(), ...end.slice(common)];
 }
+
+// Give each site a runner first, then fill the largest remaining share.
+export function splitRunners(weights: number[], count: number) {
+  const total = weights.reduce((sum,w)=>sum+w,0);
+  const runners = weights.map(()=>0);
+  if (!total) return runners;
+  for(let i=0;i<count;i++){
+    const priority = weights.map((w,j)=>runners[j]===0 ? count+w : count*w/total-runners[j]);
+    runners[priority.indexOf(Math.max(...priority))]++;
+  }
+  return runners;
+}

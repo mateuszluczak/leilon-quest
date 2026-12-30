@@ -19,7 +19,7 @@ const sections = [
   { id: "economy", label: "Economy", Icon: ChartColumn },
   { id: "tech", label: "Guild", Icon: DraftingCompass },
   { id: "quests", label: "Quests", Icon: Swords },
-  { id: "gazette", label: "Gazette", Icon: ScrollText },
+  { id: "gazette", label: "Chronicle", Icon: ScrollText },
 ] as const;
 export default function MobileNavigation() {
   const tr = useTranslation();

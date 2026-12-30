@@ -1,7 +1,9 @@
+import { readLand } from "@/lib/plots";
 import { workplaces } from "./gates";
 import { foodBudget, isWorker, TRAITS } from "./traits";
 import type { Building, Citizen, City } from "./schema";
-import { BUILDING_BLUEPRINTS, builderDiscount, palisadeBonus, isBuildingClosed, townSafety, type Level } from "./game-data";
+import { rebuilding, readGoals } from "./rebuilding";
+import { producesResources, workplaceBlueprint, palisadeBonus, isBuildingClosed, townSafety, type Level } from "./game-data";
 import { calculateDailyRates, cityConditions, type DailyRates } from "./resources";
 import { canWork, holdsWorkerSlot, hasWorkingHealth, citizenTypeLabel } from "./names";
 import { tradeForBuilding, tradeLevel, withWorkforce } from "./trades";
@@ -42,6 +44,8 @@ export type EconomyBuilding = {
   wagePerUnit: { resource: "food" | "materials"; gold: number } | null;
 };
 export type EconomySnapshot = {
+  achievements: Record<string, string>;
+  rebuilding: ReturnType<typeof rebuilding>;
   population: ReturnType<typeof populationSummary>;
   date: string;
   history?: import("./resource-history").ResourceHistory;
@@ -118,7 +122,7 @@ export function buildEconomySnapshot(input: {
   const enabled = city.professionsEnabled === 1;
   const hidden = JSON.parse(city.hiddenBuildings) as string[];
   const concealed = JSON.parse(city.concealedBuildings) as string[];
-  const active = withWorkforce(workplaces(input.buildings, city.palisadeLevel).filter((b) => !hidden.includes(b.id)), citizens, enabled, city.currentDate);
+  const active = withWorkforce(workplaces(input.buildings, city.palisadeLevel, city.plotState).filter((b) => !hidden.includes(b.id)), citizens, enabled, city.currentDate);
   // Ignore disabled postings in Economy without changing the saved assignments.
   const gateGuards = active.find(b => b.id === "palisade")?.workers ?? 0;
   const population = citizens.filter((c) => c.status !== "dead" && c.draft !== 1)
@@ -127,11 +131,11 @@ export function buildEconomySnapshot(input: {
   const injured = population.length ? population.filter((c) => c.status === "injured").length : input.fallbackPopulation?.injured ?? 0;
   const deceased = citizens.filter((c) => c.status === "dead" && !c.draft).length;
   const present = total - population.filter((c) => c.away === 1).length;
-  const { effectiveMorale: morale } = cityConditions(city, active, present, deceased, injured);
+  const { effectiveMorale: morale, housing } = cityConditions(city, active, present, deceased, injured);
   const food = foodBudget(citizens, active);
   const notables = population.filter(c => c.role === "notable" && hasWorkingHealth(c.status)).length;
   const forecastDay = (materials: number) => calculateDailyRates(
-    active, total, notables, injured, morale, 100, citizens.length ? food.total : undefined, materials,
+    active, total, notables, injured, morale, 100, citizens.length ? food.total : undefined, materials,city.plotState,
   );
   const rates = forecastDay(city.materials);
   // Keep the existing fixed-crew forecast, but never sell work for which there are no supplies.
@@ -148,17 +152,22 @@ export function buildEconomySnapshot(input: {
   rates.freePopulation = Math.max(0, population.filter(canWork).length - rates.working);
   const census = populationSummary(population, active, total, present, concealed);
   const visible = active.filter((b) => !concealed.includes(b.id));
-  const hasConstruction = input.buildings.some((b) => b.upgradeEndDate !== null);
+  const guards = active.find(b => b.id === "barracks");
+  const watch = townSafety((guards?.level ?? "ruined") as Level, guards?.workers ?? 0,
+    city.palisadeLevel, present, guards?.effectiveWorkers, gateGuards);
+  const levels = visible.filter(b => b.id !== "palisade" && !b.id.startsWith("farm-") && workplaceBlueprint(b.id))
+    .map(b => ["ruined","level_1","level_2","level_3","level_4"].indexOf(b.level));
+  if (!hidden.includes("palisade") && !concealed.includes("palisade")) levels.push(city.palisadeLevel);
+  const hasConstruction = !!readLand(city.plotState).project || input.buildings.some((b) => b.upgradeEndDate !== null);
   const rows: EconomyBuilding[] = visible.flatMap((building): EconomyBuilding[] => {
-    const blueprint = BUILDING_BLUEPRINTS[building.id];
+    const blueprint = workplaceBlueprint(building.id);
     const stats = blueprint?.[building.level as Level];
     const economic = building.goldPerDay !== 0 || building.matsPerDay !== 0 || building.foodPerDay !== 0 ||
       (blueprint && Object.values(blueprint).some((s) => s.goldPerDay !== 0 || s.matsPerDay !== 0 || s.foodPerDay !== 0 || s.workersMax > 0));
     if (!economic) return [];
     const trade = tradeForBuilding(building.id);
     const status = building.level === "ruined" ? "ruined" : building.upgradeEndDate ? "construction" : isBuildingClosed(building) ? "closed" : "active";
-    const category = building.goldPerDay > 0 || building.matsPerDay > 0 || building.foodPerDay > 0 ||
-      (blueprint && Object.values(blueprint).some((s) => s.goldPerDay > 0 || s.matsPerDay > 0 || s.foodPerDay > 0 || (s.goldPerWorker ?? 0) > 0 || s.matsPerWorker > 0 || s.foodPerWorker > 0)) ? "production" : "support";
+    const category = producesResources(building) ? "production" : "support";
     const assigned = population.filter((c) => c.buildingId === building.id);
     const regular = assigned.filter(canWork);
     function worker(c: Citizen): EconomyWorker {
@@ -203,7 +212,7 @@ export function buildEconomySnapshot(input: {
     if (building.workers !== regular.length) attention.push(`Production records ${building.workers} workers; ${regular.length} eligible residents assigned`);
     if (building.id === "builders_guild" && status === "active" && regular.length > 0 && !hasConstruction) attention.push("No active project; construction practice is paused");
     let service: string | null = null;
-    if (building.id === "builders_guild" && status === "active") service = `${Math.round(builderDiscount(building.effectiveWorkers) * 100)}% construction cost/time discount`;
+    if (building.id === "builders_guild" && status === "active") service = `${Number(building.effectiveWorkers.toFixed(2))} effective builders`;
     if (building.id === "barracks" && status === "active") {
       const next = townSafety(building.level as Level, building.workers, city.palisadeLevel, present, building.effectiveWorkers, gateGuards);
       service = `Next watch · ${next.total}% town safety including palisade · ${present} residents present`;
@@ -238,6 +247,12 @@ export function buildEconomySnapshot(input: {
     rounding[resource] = round(rates[resource] - sum);
   }
   return {
+    achievements: JSON.parse(city.achievements || "{}"),
+    rebuilding: rebuilding(readGoals(city.rebuildingGoals), levels, {
+      population: total, gold: city.gold, morale,
+      safety: Math.min(99, (city.lastPatrol ?? watch.patrol) + watch.palisade),
+      housing: present ? Math.min(100, 100 * housing.capacity / present) : 0,
+    }),
     population: census, outlook, foodGroups: food.groups, date: city.currentDate, stock: { gold: city.gold, materials: city.materials, food: city.food }, rates,
     professionsEnabled: enabled, morale, freeWorkers: rates.freePopulation,
     buildings: rows, otherActivity, rounding,

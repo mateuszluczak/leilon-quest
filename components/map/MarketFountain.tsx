@@ -8,10 +8,13 @@ const streams = [
   [219.5, 276, 221, 294],
 ];
 
-export default function MarketFountain({ night }: { night: boolean }) {
+export default function MarketFountain({ night, sprite }: { night: boolean; sprite?: string }) {
+  const offset = sprite === "market-level_2" ? "translate(6 5)"
+    : sprite === "market-level_3" ? "translate(22 2) scale(.9 .89)" : undefined;
   return (
     <svg aria-hidden="true" viewBox="0 0 553 397" className="market-fountain absolute inset-0 w-full h-full pointer-events-none motion-reduce:hidden"
       opacity={night ? 0.32 : 0.86} fill="none" strokeLinecap="round">
+      <g transform={offset}>
       <g transform="translate(219.5 232)">
         <ellipse className="fountain-wave" rx="20" ry="11" />
         <ellipse className="fountain-wave" rx="20" ry="11" style={{ animationDelay: "-1.2s" }} />
@@ -30,6 +33,7 @@ export default function MarketFountain({ night }: { night: boolean }) {
           </g>
         );
       })}
+      </g>
     </svg>
   );
 }

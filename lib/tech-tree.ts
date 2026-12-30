@@ -1,7 +1,8 @@
+import { blockCapacity } from "./plots";
 import { PALISADE_PROJECT } from "./gates";
 import {
-  BUILDING_BLUEPRINTS, campEffect, GUARD_SAFETY_CAP, MARKET_RATES, palisadeUpgrade, PALISADE_UPGRADES, PREV_LEVEL,
-  computeUpgradeCost, computeUpgradeDays, usesHelpers, type Level, type LevelStats,
+  BUILDING_BLUEPRINTS, GUARD_SAFETY_CAP, MARKET_RATES, palisadeUpgrade, PALISADE_UPGRADES, PREV_LEVEL,
+  usesHelpers, type Level, type LevelStats,
 } from "./game-data";
 import { recoveryPercent } from "./traits";
 import type { CitySnapshot } from "./types";
@@ -12,16 +13,16 @@ const names: Record<string, string> = {
   tavern: "Tavern", tower_of_talivar: "Tower of Talivar", barge_yard: "Barge Yard",
   pinchwit_farm: "Pinchwit Farm", smithy: "Smithy", fishery: "Fishery", lumberyard: "Lumberyard",
   market: "Market", builders_guild: GUILD_NAME, temple: "Temple", barracks: "Barracks",
-  residential: "Residential Buildings", settlers_camp: "Settlers’ Camp", graveyard: "Graveyard",
+  residential: "House", settlers_camp: "Settlers’ Camp", graveyard: "Graveyard",
   aubreys_shoppe: "Aubrey’s Particularities Shoppe",
 };
 
 type Unlock = { name: string; description: string };
 const unlocks: Record<string, Partial<Record<Level, Unlock>>> = {
   builders_guild: {
-    level_3: {
+    level_2: {
       name: "Parallel Construction",
-      description: "Start a new construction project while another is still underway.",
+      description: "Build two projects at once. Only one can be strategic.",
     },
   },
   aubreys_shoppe: {
@@ -86,6 +87,52 @@ export type Branch = {
   concealed?: boolean;
 };
 
+export function upgradeBenefits(building: CitySnapshot["buildings"][number], level: Level, pl: boolean) {
+  const { id } = building;
+  const current = building.level as Level;
+  const plans = BUILDING_BLUEPRINTS[id];
+  const before = plans[current], after = plans[level];
+  const details: {label:string; from:string; to:string; resource?:string}[] = [];
+  function change(label:string, a:number|null|undefined, b:number|null|undefined, suffix="", resource?:string) {
+    if ((a ?? 0) === (b ?? 0)) return;
+    const format = (n:number|null|undefined) => n === null ? "—" : (n ?? 0).toLocaleString(pl?"pl":"en")+suffix;
+    details.push({label,from:format(a),to:format(b),resource});
+  }
+  const staff = usesHelpers(id) ? (pl?"Pomocnicy":"Helpers") : id==="barracks" ? (pl?"Strażnicy":"Guards") : (pl?"Pracownicy":"Workers");
+  change(staff,before.workersMax,after.workersMax);
+  change(pl?"Miejsca mieszkalne":"Housing capacity",before.housingCapacity,after.housingCapacity);
+  change(pl?"Miejsca na groby":"Graves",before.graveCapacity,after.graveCapacity);
+  change("Morale",before.moraleBonus,after.moraleBonus,"%");
+  for (const [resource, daily, worker, label] of [
+    ["gold","goldPerDay","goldPerWorker",pl?"Złoto":"Gold"],
+    ["materials","matsPerDay","matsPerWorker",pl?"Materiały":"Materials"],
+    ["food","foodPerDay","foodPerWorker",pl?"Żywność":"Food"],
+  ] as const) {
+    change(label+(pl?" / dzień":" / day"),building[daily] ?? before[daily],after[daily],"",resource);
+    const override = worker==="goldPerWorker" ? undefined : building[worker];
+    const perWorker = (stats:LevelStats) => stats.workersMax ? override ?? stats[worker] ?? 0 : 0;
+    change(label+(pl?" / pracownika dziennie":" / worker per day"),perWorker(before),perWorker(after),"",resource);
+    const total = (stats:LevelStats) => stats.workersMax * perWorker(stats);
+    if (total(before) || total(after)) change(label+(pl?" / dzień przy pełnej obsadzie":" / day at full staffing"),total(before)+(building[daily]??before[daily]),total(after)+after[daily],"",resource);
+  }
+  const costs = (stats:LevelStats) => stats.workersMax*(stats.materialCostPerWorker??0);
+  change(pl?"Zużycie materiałów / dzień przy pełnej obsadzie":"Material use / day at full staffing",costs(before),costs(after),"","materials");
+  const pay = (stats:LevelStats) => stats.workersMax*(building.wagePerWorker??stats.wagePerWorker);
+  change(pl?"Płace / dzień przy pełnej obsadzie":"Wages / day at full staffing",pay(before),pay(after),"","gold");
+  const a=tierOf(current), b=tierOf(level);
+  if (id==="temple") change(pl?"Szansa na wyleczenie":"Recovery chance",recoveryPercent(current),recoveryPercent(level),"%");
+  if (id==="market") change(pl?"Kurs wymiany":"Exchange rate",MARKET_RATES[current],MARKET_RATES[level],":1");
+  if (id==="barracks") change(pl?"Limit bezpieczeństwa patroli":"Patrol safety cap",GUARD_SAFETY_CAP[current],GUARD_SAFETY_CAP[level],"%");
+  if (id==="tower_of_talivar") change(pl?"Liczba dekretów":"Decree slots",a,b);
+  if (id==="aubreys_shoppe") change(pl?"Przedmioty w sklepie":"Items in stock",a*3,b*3);
+  if (id==="builders_guild") {
+    change(pl?"Maks. poziom budynków":"Building level cap",a,b);
+    change(pl?"Równoległe budowy":"Concurrent projects",Math.max(1,a),b);
+    change(pl?"W tym strategiczne":"Of which strategic",a>=3?2:1,b>=3?2:1);
+  }
+  return { details, feature: unlocks[id]?.[level]?.name };
+}
+
 function effects(id: string, level: Level, stats: LevelStats) {
   const result: string[] = [];
   const daily = (value: number, resource: string) => {
@@ -98,9 +145,8 @@ function effects(id: string, level: Level, stats: LevelStats) {
   if (id === "tower_of_talivar" && (level === "level_2" || level === "level_3")) {
     result.push(`+1 decree slot · ${levels.indexOf(level)} total`);
   }
-  if (id === "settlers_camp") result.push(campEffect(level));
   if (id === "aubreys_shoppe") {
-    const stock = { ruined: 0, level_1: 3, level_2: 6, level_3: 9 }[level];
+    const stock = { ruined: 0, level_1: 3, level_2: 6, level_3: 9, level_4: 9 }[level];
     result.push(`${stock} items in stock`);
   }
   if (stats.graveCapacity) result.push(`${stats.graveCapacity} graves`, "−5 morale per missing grave, up to −40");
@@ -108,7 +154,7 @@ function effects(id: string, level: Level, stats: LevelStats) {
   if (stats.housingCapacity) result.push(`Housing for ${stats.housingCapacity}`);
   if (id === "temple") result.push(`${recoveryPercent(level)}% recovery chance`);
   if (id === "market") result.push(`Exchange ${MARKET_RATES[level]}:1`);
-  if (id === "builders_guild") result.push(`Allows level ${numerals[tierOf(level)]} buildings`, "2% off cost & time per effective builder");
+  if (id === "builders_guild") result.push(`Allows level ${numerals[tierOf(level)]} buildings`, ["","1 project","2 projects · 1 strategic","3 projects · 2 strategic"][tierOf(level)]);
   if (stats.workersMax) {
     const role = usesHelpers(id) ? "helper" : id === "barracks" ? "guard" : id === "builders_guild" ? "builder" : "worker";
     result.push(`${stats.workersMax} ${role}${stats.workersMax === 1 ? "" : "s"}`);
@@ -125,18 +171,16 @@ export function techTree({ buildings, city, mapSettings }: CitySnapshot): Branch
   const hidden = new Set(mapSettings.hiddenBuildings);
   const guild = buildings.find(b => b.id === "builders_guild");
   const guildTier = tierOf(guild?.level);
-  const crew = guild && !hidden.has(guild.id) && !guild.upgradeEndDate && guildTier > 0
-    ? guild.effectiveWorkers ?? guild.workers : 0;
   const branches: Branch[] = [];
   for (const id of new Set([...Object.keys(names), ...Object.keys(BUILDING_BLUEPRINTS), ...buildings.map(b => b.id)])) {
-    if (id === "palisade" || id === PALISADE_PROJECT) continue;
+    if (id === "settlers_camp" || id === "palisade" || id === PALISADE_PROJECT) continue;
     if (mapSettings.concealedBuildings.includes(id)) {
       branches.push({ id, name: "Unrevealed location", current: 0, steps: [], concealed: true });
       continue;
     }
     const b = hidden.has(id) ? undefined : buildings.find(site => site.id === id);
     const current = tierOf(b?.level);
-    const builders = id === "builders_guild" ? 0 : crew;
+
     const plans = BUILDING_BLUEPRINTS[id];
     const steps: Step[] = [];
     for (const level of levels.slice(1)) {
@@ -146,6 +190,7 @@ export function techTree({ buildings, city, mapSettings }: CitySnapshot): Branch
       if (!base && tier > current) break;
       if (!plans) break;
       const stats = { ...plans[level] };
+      if (id==="residential" && city.plotState) stats.housingCapacity=blockCapacity(level);
       if (b) {
         stats.foodPerWorker = b.foodPerWorker ?? stats.foodPerWorker;
         stats.matsPerWorker = b.matsPerWorker ?? stats.matsPerWorker;
@@ -161,7 +206,7 @@ export function techTree({ buildings, city, mapSettings }: CitySnapshot): Branch
         tier, effects: effects(id, level, stats),
         requirement: tier > current + (b?.upgradeEndDate ? 1 : 0) ? guildRequirement(id, tier, guildTier) : null,
         feature: unlock?.name, description: unlock?.description,
-        cost: base ? { ...computeUpgradeCost(base, builders), days: computeUpgradeDays(previous.upgradeDays, builders) } : null,
+        cost: base ? { ...base, days: previous.upgradeDays } : null,
       });
     }
     const quest = b?.upgradeQuest;
@@ -175,7 +220,7 @@ export function techTree({ buildings, city, mapSettings }: CitySnapshot): Branch
     id: "palisade", name: "Palisade", current: city.palisadeLevel,
     finish: buildings.find(b => b.id === PALISADE_PROJECT)?.upgradeEndDate,
     steps: PALISADE_UPGRADES.map(({ name, safety }, i) => {
-      const { cost, days } = palisadeUpgrade(i, crew)!;
+      const { cost, days } = palisadeUpgrade(i)!;
       return {
         requirement: i >= city.palisadeLevel ? guildRequirement("palisade", i + 1, guildTier) : null,
         tier: i + 1, effects: [name, `+${safety} points to town safety`, ...(i === 1 ? ["Requires 2 guards per gate · 4 total", "Base wages · 4 gold/day"] : [])],

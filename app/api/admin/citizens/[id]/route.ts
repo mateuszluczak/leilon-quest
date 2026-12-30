@@ -1,11 +1,12 @@
-import { gatePost, PALISADE_PROJECT } from "@/lib/gates";
+import { readLand } from "@/lib/plots";
+import { farmPosts, gatePost, PALISADE_PROJECT } from "@/lib/gates";
 import { isDmAuthenticated } from "@/lib/auth";
 import { isWorker, RACES, recoveryPercent } from "@/lib/traits";
 import { NextRequest, NextResponse } from "next/server";
 import { eq, isNotNull, or } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { buildings, citizens, citizenParents, citizenSiblings, city, townRecords } from "@/lib/schema";
-import { BUILDING_BLUEPRINTS, type Level } from "@/lib/game-data";
+import { workplaceBlueprint, type Level } from "@/lib/game-data";
 import { canWork, holdsWorkerSlot } from "@/lib/names";
 import { syncPopulation } from "@/lib/create-citizen";
 import { emitCityUpdate } from "@/lib/sse";
@@ -16,7 +17,7 @@ import { availableWalkers, type Walker } from "@/lib/walkers";
  * builders_guild crew in place while an upgrade is in progress.
  */
 function buildingUnderConstruction() {
-  return db.select().from(buildings).where(isNotNull(buildings.upgradeEndDate)).get() ?? null;
+  return db.select().from(buildings).where(isNotNull(buildings.upgradeEndDate)).get() ?? (readLand(db.select().from(city).where(eq(city.id,1)).get()?.plotState).project ? {name:"Housing"} : null) ?? null;
 }
 
 function syncWorkers(buildingId: string) {
@@ -87,7 +88,7 @@ export async function PATCH(
   // ── assign ────────────────────────────────────────────────────
   if (body.action === "assign") {
     const { buildingId } = body;
-    if (!buildingId || buildingId === PALISADE_PROJECT) {
+    if (typeof buildingId !== "string" || !buildingId || buildingId === PALISADE_PROJECT) {
       return NextResponse.json({ error: "buildingId required" }, { status: 400 });
     }
 
@@ -111,13 +112,13 @@ export async function PATCH(
       );
     }
 
-    const building = buildingId === "palisade" ? gatePost(cityRow.palisadeLevel) : db.select().from(buildings).where(eq(buildings.id, buildingId)).get();
+    const building = buildingId === "palisade" ? gatePost(cityRow.palisadeLevel) : buildingId.startsWith("farm-") ? farmPosts(cityRow.plotState).find(f=>f.id===buildingId) : db.select().from(buildings).where(eq(buildings.id, buildingId)).get();
     if (!building || building.level === "ruined") {
       return NextResponse.json({ error: "Building not found or ruined." }, { status: 400 });
     }
 
     if (!isNotable) {
-      const bp = BUILDING_BLUEPRINTS[buildingId];
+      const bp = workplaceBlueprint(buildingId);
       if (!bp) {
         return NextResponse.json({ error: "Building has no blueprint." }, { status: 400 });
       }
@@ -348,8 +349,8 @@ export async function PATCH(
     // Away keeps the previous posting but reserves no seat. Never displace a replacement.
     let buildingId = citizen.buildingId;
     if (!newAway && buildingId && holdsWorkerSlot({ ...citizen, away: 0 })) {
-      const building = buildingId === "palisade" ? gatePost(cityRow.palisadeLevel) : db.select().from(buildings).where(eq(buildings.id, buildingId)).get();
-      const capacity = building ? BUILDING_BLUEPRINTS[buildingId]?.[building.level as Level]?.workersMax ?? 0 : 0;
+      const building = buildingId === "palisade" ? gatePost(cityRow.palisadeLevel) : buildingId.startsWith("farm-") ? farmPosts(cityRow.plotState).find(f=>f.id===buildingId) : db.select().from(buildings).where(eq(buildings.id, buildingId)).get();
+      const capacity = building ? workplaceBlueprint(buildingId)?.[building.level as Level]?.workersMax ?? 0 : 0;
       const occupied = db.select().from(citizens).where(eq(citizens.buildingId, buildingId)).all().filter(holdsWorkerSlot).length;
       if (occupied >= capacity) buildingId = null;
     }

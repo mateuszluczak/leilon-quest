@@ -1,3 +1,4 @@
+import { readGoals, validGoals } from "@/lib/rebuilding";
 import { NextRequest, NextResponse } from "next/server";
 import { isDmAuthenticated } from "@/lib/auth";
 import { eq } from "drizzle-orm";
@@ -17,6 +18,7 @@ export async function GET() {
     stormActive:        city.stormActive,
     stormMessage:       city.stormMessage,
     musicTrack:         city.musicTrack,
+    rebuildingGoals: city.rebuildingGoals,
     showWalkers: city.showWalkers,
     nightMode:          city.nightMode,
     locked:             city.locked,
@@ -31,6 +33,7 @@ export async function GET() {
     stormActive:        (row?.stormActive ?? 0) === 1,
     stormMessage:       row?.stormMessage ?? "",
     musicTrack:         row?.musicTrack ?? null,
+    rebuildingGoals: readGoals(row?.rebuildingGoals),
     showWalkers: row?.showWalkers === 1,
     nightMode:          (row?.nightMode ?? 0) === 1,
     locked:             (row?.locked ?? 0) === 1,
@@ -50,6 +53,7 @@ export async function PATCH(req: NextRequest) {
     stormActive?:        boolean;
     stormMessage?:       string;
     musicTrack?:         string | null;
+    rebuildingGoals?: unknown;
     showWalkers?: boolean;
     nightMode?:          boolean;
     locked?:             boolean;
@@ -57,6 +61,10 @@ export async function PATCH(req: NextRequest) {
   };
 
   const update: Record<string, unknown> = {};
+  if (body.rebuildingGoals !== undefined) {
+    if (!validGoals(body.rebuildingGoals)) return NextResponse.json({error:"Invalid rebuilding goals"}, {status:400});
+    update.rebuildingGoals = JSON.stringify(body.rebuildingGoals);
+  }
   if (body.professionsEnabled !== undefined) {
     if (typeof body.professionsEnabled !== "boolean") return NextResponse.json({ error: "Invalid professions setting" }, { status: 400 });
     update.professionsEnabled = body.professionsEnabled ? 1 : 0;

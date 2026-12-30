@@ -24,7 +24,7 @@ export default async function AdminPage() {
   if (!cityRow) redirect("/admin/login");
 
   const residents = roster();
-  const allBuildings = withWorkforce(workplaces(db.select().from(buildings).all(), cityRow.palisadeLevel), residents, cityRow.professionsEnabled === 1, cityRow.currentDate);
+  const allBuildings = withWorkforce(workplaces(db.select().from(buildings).all(), cityRow.palisadeLevel, cityRow.plotState), residents, cityRow.professionsEnabled === 1, cityRow.currentDate);
   const hiddenBuildings = JSON.parse(cityRow.hiddenBuildings ?? "[]") as string[];
   const activeBuildings = allBuildings.filter((b) => !hiddenBuildings.includes(b.id));
   const allQuests = db.select().from(quests).all();
@@ -81,11 +81,12 @@ export default async function AdminPage() {
 
   const initial: CitySnapshot = {
     city: { ...cityRow, population: totalPop },
-    buildings: buildingsWithNpcs.filter(b => b.id !== "palisade"),
+    buildings: buildingsWithNpcs.filter(b => b.id !== "palisade" && !b.id.startsWith("farm-")),
+    farms: buildingsWithNpcs.filter(b=>b.id.startsWith("farm-")),
     gates: buildingsWithNpcs.find(b => b.id === "palisade"),
     population: { healthy, injured, exhausted: allLivingCitizens.filter(c => c.status === "exhausted").length },
     dailyRates: (() => {
-      const base = calculateDailyRates(activeBuildings, totalPop, notableCount, injured, effectiveMorale, 100, residents.length ? foodBudget(residents, activeBuildings).total : undefined, cityRow.materials);
+      const base = calculateDailyRates(activeBuildings, totalPop, notableCount, injured, effectiveMorale, 100, residents.length ? foodBudget(residents, activeBuildings).total : undefined, cityRow.materials,cityRow.plotState);
       return { ...base, working: assignedWorkers, freePopulation: Math.max(0, workable - assignedWorkers) };
     })(),
     housing, moraleModifier,

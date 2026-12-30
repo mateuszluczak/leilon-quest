@@ -1,4 +1,4 @@
-import { BUILDING_BLUEPRINTS, countsNotableOutput, usesHelpers, type Level } from "./game-data";
+import { workplaceBlueprint, BUILDING_BLUEPRINTS, countsNotableOutput, usesHelpers, type Level } from "./game-data";
 import { ancestry, colleagues, decayInterval, efficiencyBonus, hasTrait, isWorker, luckyDay, wageFactor, type Resident } from "./traits";
 import type { Building, Citizen } from "./schema";
 import { canWork, holdsWorkerSlot, citizenTypeLabel } from "./names";
@@ -30,6 +30,7 @@ export function nextTradeLevel(days: number) {
   return TRADE_LEVELS.find((level) => level.days > days) ?? null;
 }
 export function tradeForBuilding(buildingId: string | null) {
+  if (buildingId?.startsWith("farm-")) return TRADES.find(t=>t.id==="farming")!;
   return TRADES.find(trade => trade.workplaces.some(id => id === buildingId)) ?? null;
 }
 export function citizenRoleLabel(citizen: Pick<Citizen, "role" | "npcRole" | "age" | "race" | "status" | "buildingId">) {
@@ -55,7 +56,7 @@ export function withWorkforce<T extends Building>(buildings: T[], citizens: Resi
   return buildings.map(building => {
     const crew = citizens.filter(c => c.buildingId === building.id && isWorker(c));
     const regular = crew.filter(canWork);
-    const capacity = BUILDING_BLUEPRINTS[building.id]?.[building.level as Level]?.workersMax ?? 0;
+    const capacity = workplaceBlueprint(building.id)?.[building.level as Level]?.workersMax ?? 0;
     // Guards form watches of five. Empty bunks added by an upgrade must not
     // remove a full watch's Team Player bonus or change its patrol strength.
     const crewCapacity = building.id === "barracks" && capacity > 0
@@ -90,14 +91,14 @@ export function withWorkforce<T extends Building>(buildings: T[], citizens: Resi
   });
 }
 
-export function canPractise(citizen: Citizen, buildings: Building[], hidden: string[]) {
+export function canPractise(citizen: Citizen, buildings: Building[], hidden: string[], buildingPlot=false) {
   if (!canWork(citizen) || citizen.draft === 1) return false;
   const trade = tradeForBuilding(citizen.buildingId);
   const workplace = buildings.find((b) => b.id === citizen.buildingId);
   if (!workplace || workplace.level === "ruined" || workplace.upgradeEndDate || hidden.includes(workplace.id)) return false;
   if (usesHelpers(workplace.id)) return BUILDING_BLUEPRINTS[workplace.id][workplace.level as Level].workersMax > 0;
   if (!trade) return false;
-  return trade.id !== "construction" || buildings.some((b) => b.upgradeEndDate !== null);
+  return trade.id !== "construction" || buildingPlot || buildings.some((b) => b.upgradeEndDate !== null);
 }
 
 export function trainingStateOf(citizen: TrainingState): TrainingState {
@@ -107,9 +108,9 @@ export function trainingStateOf(citizen: TrainingState): TrainingState {
 }
 
 /** Called once per genuinely new calendar day, after production. */
-export function advancePracticeDay(citizen: Citizen, buildings: Building[], hidden: string[], crew: Citizen[] = [], practiceFraction = 1) {
+export function advancePracticeDay(citizen: Citizen, buildings: Building[], hidden: string[], crew: Citizen[] = [], practiceFraction = 1, buildingPlot=false) {
   if (citizen.draft === 1 || citizen.status === "dead" || citizen.role === "notable") return;
-  const practising = canPractise(citizen, buildings, hidden) ? tradeForBuilding(citizen.buildingId) : null;
+  const practising = canPractise(citizen, buildings, hidden, buildingPlot) ? tradeForBuilding(citizen.buildingId) : null;
   for (const trade of TRADES) {
     if (practising?.id === trade.id) {
       const race = ancestry(citizen);

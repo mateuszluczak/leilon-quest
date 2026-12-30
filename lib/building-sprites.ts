@@ -1,4 +1,4 @@
-const LEVEL_ORDER = ["ruined", "level_1", "level_2", "level_3"] as const;
+const LEVEL_ORDER = ["ruined", "level_1", "level_2", "level_3", "level_4"] as const;
 
 /**
  * Returns all sprite URLs to try for a building, highest level first. When

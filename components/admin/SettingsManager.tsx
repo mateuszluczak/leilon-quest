@@ -1,5 +1,7 @@
 "use client";
 
+import RebuildingSettings from "./RebuildingSettings";
+import type { Goals } from "@/lib/rebuilding";
 import { LanguagePicker, useTranslation } from "@/lib/i18n";
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -7,6 +9,7 @@ import { AUTOMATIC, musicUrl } from "@/lib/city-audio";
 const field = "rounded border border-stone-700/60 bg-stone-800/60 px-3 py-2 text-sm text-stone-100 placeholder-stone-600 focus:border-amber-600/60 focus:outline-none";
 
 interface Settings {
+  rebuildingGoals: Goals;
   playerPassword:     string | null;
   hiddenBuildings:    string[];
   concealedBuildings: string[];
@@ -66,6 +69,8 @@ export default function SettingsManager() {
   return (
     <div className="space-y-6 max-w-2xl">
       <LanguagePicker />
+      {settings && <RebuildingSettings initial={settings.rebuildingGoals} busy={saving !== null}
+        save={rebuildingGoals => patch("rebuilding", {rebuildingGoals})} />}
       {message && (
         <p className={`text-xs font-semibold ${message.ok ? "text-green-400" : "text-red-400"}`}>
           {tr(message.text)}

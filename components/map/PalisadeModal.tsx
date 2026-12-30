@@ -1,10 +1,11 @@
 "use client";
+import { GoldIcon, MaterialsIcon, DaysIcon } from "@/components/hud/CityIcons";
 import { useTranslation } from "@/lib/i18n";
 import { daysBetween } from "@/lib/resources";
 import { formatHarptosDate } from "@/lib/harptos";
 
 import { guildRequirement, numerals } from "@/lib/guild";
-import { Coins, Hammer } from "lucide-react";
+
 import { WorkerSection } from "./BuildingModal";
 import type { BuildingWithNpcs } from "@/lib/types";
 import { BUILDING_BLUEPRINTS, palisadeBonus, palisadeUpgrade, PALISADE_UPGRADES } from "@/lib/game-data";
@@ -24,6 +25,8 @@ const LEVEL_DESCRIPTION: Record<number, string> = {
 };
 
 interface PalisadeModalProps {
+  upgradeAction?:React.ReactNode;
+  buildingMode?:boolean;
   builders: number;
   cityDate: string;
   due?: string | null;
@@ -37,9 +40,9 @@ interface PalisadeModalProps {
   onClose: () => void;
 }
 
-export default function PalisadeModal({ builders = 0, due, cityDate, gates, locked, freeWorkers, guildTier, level, anchorRect, onClose }: PalisadeModalProps) {
+export default function PalisadeModal({ upgradeAction, buildingMode, builders = 0, due, cityDate, gates, locked, freeWorkers, guildTier, level, anchorRect, onClose }: PalisadeModalProps) {
   const tr = useTranslation();
-  const next = palisadeUpgrade(level, builders);
+  const next = palisadeUpgrade(level);
   const remaining = due ? daysBetween(cityDate, due) : 0;
   const cost = next?.cost;
   const requirement = cost && guildRequirement("palisade", level + 1, guildTier);
@@ -47,18 +50,20 @@ export default function PalisadeModal({ builders = 0, due, cityDate, gates, lock
     <LocationModal title={tr("Palisade")} subtitle={level ? tr.format("Level {0} · {1}", numerals[level], tr(PALISADE_UPGRADES[level - 1].name)) : tr("Ruined")}
       description={tr(LEVEL_DESCRIPTION[level])} anchorRect={anchorRect} onClose={onClose}>
       <p style={{ marginBottom: "12px", color: P.inkFaded }}>
-        {tr("Town safety +")}{palisadeBonus(level, gates?.workers)} {tr("points")}{next && tr.format(" · {0} +{1} points maximum", tr(next.name), next.safety)}
+        {tr("Town safety +")}{palisadeBonus(level, gates?.workers)} {tr("points")}{buildingMode && !due && next && <>
+          <br/>{tr(next.name)} · {tr.language==="pl"?"Maks. bezpieczeństwo":"Maximum safety"} +{PALISADE_UPGRADES[level-1]?.safety ?? 0} → <strong>+{next.safety}</strong>
+        </>}
       </p>
       {level >= 1 && <p style={{ marginBottom: "10px", fontSize: "13px" }}>
         {tr("Each gate needs 2 guards. Fill all 4 posts for +5 safety. Guards earn Guard XP and a base wage of 1 gold per day.")}
       </p>}
-      {gates && <WorkerSection key={gates.workers} building={gates} stats={BUILDING_BLUEPRINTS.palisade[level === 2 ? "level_2" : "level_3"]}
+      {!buildingMode && gates && <WorkerSection key={gates.workers} building={gates} stats={BUILDING_BLUEPRINTS.palisade[level === 2 ? "level_2" : "level_3"]}
         freeWorkers={freeWorkers} lockReason={locked ? "Assignments locked" : null} />}
       {due && <p style={{ marginTop: "10px" }}>
         <strong>{tr(next?.name)} {tr("under construction")}</strong><br />
         {remaining} {tr.noun(remaining, "day")} {tr("remaining · Due")} {formatHarptosDate(due)}
       </p>}
-      {!due && cost && (
+      {buildingMode && !due && cost && (
         <div>
           {requirement && <p style={{ marginBottom: "6px" }}>{tr(requirement)}</p>}
           <div style={{
@@ -73,7 +78,7 @@ export default function PalisadeModal({ builders = 0, due, cityDate, gates, lock
               textTransform: "uppercase",
               color: P.goldDark,
             }}>
-              {tr("Upgrade Cost ·")} {next.days} {tr("days")}
+              {tr("Upgrade Cost ·")} <DaysIcon size={16}/> {next.days} {tr("days")}
             </span>
           </div>
           <div style={{
@@ -87,18 +92,19 @@ export default function PalisadeModal({ builders = 0, due, cityDate, gates, lock
             flexWrap: "wrap",
           }}>
             <div style={{ display: "flex", alignItems: "center", gap: "5px" }}>
-              <Coins size={13} color="#8b6a20" />
+              <GoldIcon/>
               <span style={{ fontSize: "13px", fontWeight: 700, color: "#8b6a20" }}>{cost.gold}</span>
               <span style={{ fontSize: "10px", color: P.inkFaded }}>{tr("gold")}</span>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: "5px" }}>
-              <Hammer size={13} color="#3a6a7a" />
+              <MaterialsIcon/>
               <span style={{ fontSize: "13px", fontWeight: 700, color: "#3a6a7a" }}>{cost.materials}</span>
               <span style={{ fontSize: "10px", color: P.inkFaded }}>{tr("materials")}</span>
             </div>
           </div>
         </div>
       )}
+      {upgradeAction}
     </LocationModal>
   );
 }

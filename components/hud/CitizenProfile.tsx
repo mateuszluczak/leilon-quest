@@ -1,9 +1,10 @@
 "use client";
 
+import { GoldIcon, FoodIcon } from "@/components/hud/CityIcons";
 import { useTranslation } from "@/lib/i18n";
 import { useState } from "react";
 import { useMobileNavigation } from "./MobileNavigation";
-import { Crosshair, Coins, Wheat, Axe, Fish, Hammer, Shield, Heart, Users, Sprout, Anvil } from "lucide-react";
+import { Crosshair, Axe, Fish, Hammer, Shield, Heart, Users, Sprout, Anvil } from "lucide-react";
 import { usePortraitUrl } from "@/lib/sseClient";
 import { canWork, citizenLocationLabel } from "@/lib/names";
 import CivicModal from "./CivicModal";
@@ -72,8 +73,8 @@ export default function CitizenProfile({ citizen, assignment, onRefresh, profess
         <CitizenStatusBadge offDuty={citizen.offDuty} gender={citizen.gender} status={citizen.status} away={citizen.away} />
         <span>{tr(citizenLocationLabel(citizen))}</span>
         {!concealed && citizen.status !== "dead" && !citizen.draft && <div className="citizen-upkeep">
-          <span><Wheat size={14} aria-hidden />{citizen.dailyFood} {tr("food / day")}</span>
-          {citizen.dailyWage > 0 && <span><Coins size={14} aria-hidden />{citizen.dailyWage} {tr("gold / day")}</span>}
+          <span><FoodIcon size={17}/>{citizen.dailyFood} {tr("food / day")}</span>
+          {citizen.dailyWage > 0 && <span><GoldIcon size={17}/>{citizen.dailyWage} {tr("gold / day")}</span>}
         </div>}
       </div>
       {citizen.status === "exhausted" && <section className="citizen-profile-section">

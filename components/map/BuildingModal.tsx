@@ -1,5 +1,8 @@
 "use client";
 
+import { ResourceIcon, GoldIcon, MaterialsIcon, DaysIcon } from "@/components/hud/CityIcons";
+import { upgradeBenefits } from "@/lib/tech-tree";
+import { blockCapacity } from "@/lib/plots";
 import { useTranslation } from "@/lib/i18n";
 import { displayRecord } from "@/lib/resource-display";
 
@@ -16,9 +19,9 @@ import CivicHeader from "@/components/hud/CivicHeader";
 import { useIsMobile } from "@/lib/useMediaQuery";
 import type { BuildingWithNpcs, CitySnapshot } from "@/lib/types";
 import type { TownRecord } from "@/lib/schema";
-import { BUILDING_BLUEPRINTS, buildingStatusLabel, isBuildingClosed, campEffect, townSafety, countsNotableOutput, usesHelpers, MARKET_RATES, NEXT_LEVEL, builderDiscount, computeUpgradeCost, computeUpgradeDays, type Level } from "@/lib/game-data";
+import { BUILDING_BLUEPRINTS, buildingStatusLabel, isBuildingClosed, campEffect, townSafety, countsNotableOutput, usesHelpers, MARKET_RATES, nextBuildingLevel, type Level } from "@/lib/game-data";
 import { formatHarptosDate } from "@/lib/harptos";
-import { Lock, Hammer, Coins, Wrench, ChevronRight } from "lucide-react";
+import { Lock, Wrench, ChevronRight } from "lucide-react";
 
 /* ─── Constants ──────────────────────────────────────────────── */
 const LEVEL_LABEL: Record<string, string> = {
@@ -26,6 +29,7 @@ const LEVEL_LABEL: Record<string, string> = {
   level_1: "Level I",
   level_2: "Level II",
   level_3: "Level III",
+  level_4: "Level IV",
 };
 
 
@@ -69,8 +73,11 @@ function calcPosition(anchor: DOMRect, panel: HTMLElement) {
 const BuildingContext = createContext({ guildTier: 0, availableMaterials: 0 });
 
 interface BuildingModalProps {
+  upgradeAction?:React.ReactNode;
+  buildingMode?:boolean; sandboxUpgrade?:()=>void;
   guildTier: number;
   availableMaterials: number;
+  settlers?:number;
   present: number;
   lastPatrol: number | null;
   gateGuards?: number;
@@ -91,9 +98,10 @@ interface BuildingModalProps {
 }
 
 export default function BuildingModal({
+  buildingMode, sandboxUpgrade, upgradeAction,
   guildTier,
   availableMaterials,
-  present,
+  settlers=0, present,
   lastPatrol,
   gateGuards = 0,
   palisadeLevel,
@@ -109,6 +117,50 @@ export default function BuildingModal({
   concealed = false,
 }: BuildingModalProps) {
   const tr = useTranslation();
+  const isFishery        = building.id === "fishery";
+  const isTemple         = building.id === "temple";
+  const isGraveyard      = building.id === "graveyard";
+  const isBuildersGuild  = building.id === "builders_guild";
+  const isBarracks       = building.id === "barracks";
+  const isMarket         = building.id === "market";
+
+  return <BuildingPopup anchorRect={anchorRect} onClose={onClose} isMarket={isMarket}
+    title={concealed ? "???" : tr(building.id==="residential"?"Large house":building.name)}
+    subtitle={concealed ? tr("Level ?") : tr(buildingStatusLabel(building, LEVEL_LABEL[building.level]))}>
+        <BuildingContext.Provider value={{ guildTier, availableMaterials }}>
+          {buildingMode && !concealed ? (
+            <div className="lot-details" style={{overflowY:"auto",padding:14}}>
+              <DefaultContent building={building} cityDate={cityDate} construction sandboxUpgrade={sandboxUpgrade}/>
+              {upgradeAction}
+            </div>
+          ) : isFishery ? (
+            <FisheryPanel building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} locked={locked} />
+          ) : isTemple ? (
+            <TemplePanel building={building} population={population} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} locked={locked} />
+          ) : isGraveyard ? (
+            <GraveyardPanel building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} locked={locked} />
+          ) : isBarracks ? (
+            <BarracksPanel present={present} lastPatrol={lastPatrol} gateGuards={gateGuards} palisadeLevel={palisadeLevel} building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} locked={locked} />
+          ) : isMarket ? (
+            <MarketPanel building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} locked={locked} />
+          ) : (
+            <div style={{ flex: 1, overflowY: "auto", padding: "14px" }}>
+              <DefaultContent settlers={settlers}
+                building={building}
+                buildersCount={isBuildersGuild ? 0 : buildersCount}
+                freeWorkers={freeWorkers}
+                cityDate={cityDate}
+                workerLockReason={locked ? CITY_LOCK_REASON : null}
+                workerDecreaseLockReason={isBuildersGuild && constructionName ? `Builders are locked while ${constructionName} is under construction.` : null}
+              />
+            </div>
+          )}
+        </BuildingContext.Provider>
+  </BuildingPopup>;
+}
+export function BuildingPopup({anchorRect,onClose,isMarket=false,title,subtitle,children}:{
+  anchorRect?:DOMRect|null;onClose:()=>void;isMarket?:boolean;title:string;subtitle:string;children:React.ReactNode;
+}){
   const isMobile = useIsMobile();
   const panelRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
@@ -129,7 +181,7 @@ export default function BuildingModal({
       observer.disconnect();
       window.removeEventListener("resize", reposition);
     };
-  }, [anchorRect, building.id, isMobile]);
+  }, [anchorRect, isMobile]);
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -139,16 +191,10 @@ export default function BuildingModal({
     return () => window.removeEventListener("keydown", handler);
   }, [onClose]);
 
-  const isFishery        = building.id === "fishery";
-  const isTemple         = building.id === "temple";
-  const isGraveyard      = building.id === "graveyard";
-  const isBuildersGuild  = building.id === "builders_guild";
-  const isBarracks       = building.id === "barracks";
-  const isMarket         = building.id === "market";
-
   // Mobile = full-screen overlay; desktop = anchored popover.
   const style: React.CSSProperties = isMobile
     ? { position: "fixed", inset: 0, width: "100vw", zIndex: 50 }
+    : !anchorRect ? {position:"fixed",top:"50%",left:"50%",transform:"translate(-50%,-50%)",width:MODAL_W,zIndex:50}
     : pos
     ? { position: "fixed", top: pos.top, left: pos.left, width: isMarket ? 390 : MODAL_W, zIndex: 50 }
     : { position: "fixed", top: -9999, left: -9999, width: isMarket ? 390 : MODAL_W, zIndex: 50, visibility: "hidden" };
@@ -179,40 +225,15 @@ export default function BuildingModal({
           color: P.ink,
         }}
       >
-        <CivicHeader compact title={concealed ? "???" : tr(building.name)}
-          subtitle={concealed ? tr("Level ?") : tr(buildingStatusLabel(building, LEVEL_LABEL[building.level]))} onClose={onClose} />
-
-        <BuildingContext.Provider value={{ guildTier, availableMaterials }}>
-          {isFishery ? (
-            <FisheryPanel building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} locked={locked} />
-          ) : isTemple ? (
-            <TemplePanel building={building} population={population} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} locked={locked} />
-          ) : isGraveyard ? (
-            <GraveyardPanel building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} locked={locked} />
-          ) : isBarracks ? (
-            <BarracksPanel present={present} lastPatrol={lastPatrol} gateGuards={gateGuards} palisadeLevel={palisadeLevel} building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} locked={locked} />
-          ) : isMarket ? (
-            <MarketPanel building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} locked={locked} />
-          ) : (
-            <div style={{ flex: 1, overflowY: "auto", padding: "14px", background: P.bg }}>
-              <DefaultContent
-                building={building}
-                buildersCount={isBuildersGuild ? 0 : buildersCount}
-                freeWorkers={freeWorkers}
-                cityDate={cityDate}
-                workerLockReason={locked ? CITY_LOCK_REASON : null}
-                workerDecreaseLockReason={isBuildersGuild && constructionName ? `Builders are locked while ${constructionName} is under construction.` : null}
-              />
-            </div>
-          )}
-        </BuildingContext.Provider>
+        <CivicHeader compact title={title} subtitle={subtitle} onClose={onClose}/>
+        {children}
       </div>
     </>
   );
 }
 
 /* ─── Default content ────────────────────────────────────────── */
-function DefaultContent({ building, buildersCount = 0, freeWorkers = 0, cityDate = "", workerLockReason = null, workerDecreaseLockReason = null }: { building: BuildingWithNpcs; buildersCount?: number; freeWorkers?: number; cityDate?: string; workerLockReason?: string | null; workerDecreaseLockReason?: string | null }) {
+function DefaultContent({ construction=false,sandboxUpgrade,settlers=0, building, buildersCount = 0, freeWorkers = 0, cityDate = "", workerLockReason = null, workerDecreaseLockReason = null }: { construction?:boolean;sandboxUpgrade?:()=>void;settlers?:number; building: BuildingWithNpcs; buildersCount?: number; freeWorkers?: number; cityDate?: string; workerLockReason?: string | null; workerDecreaseLockReason?: string | null }) {
   const tr = useTranslation();
   const bp = BUILDING_BLUEPRINTS[building.id];
   const stats = bp?.[building.level as Level];
@@ -226,23 +247,14 @@ function DefaultContent({ building, buildersCount = 0, freeWorkers = 0, cityDate
   const questBlocked = quest && quest.status !== "completed";
 
   // Upgrade cost for next level
-  const nextLevel = NEXT_LEVEL[building.level as Level];
+  const nextLevel = nextBuildingLevel(building.id, building.level as Level);
   const { guildTier } = useContext(BuildingContext);
   const requirement = nextLevel && guildRequirement(building.id, tierOf(nextLevel), guildTier);
+  const benefits = construction && nextLevel && bp ? upgradeBenefits(building, nextLevel, tr.language==="pl") : null;
   const baseCost = nextLevel ? bp?.[building.level as Level]?.upgradeCost ?? null : null;
-  const finalCost = baseCost && buildersCount > 0 ? computeUpgradeCost(baseCost, buildersCount) : baseCost;
-  const discountPct = baseCost && buildersCount > 0
-    ? Math.round(builderDiscount(buildersCount) * 100)
-    : 0;
+  const finalCost = baseCost;
   const baseDays = nextLevel ? (bp?.[building.level as Level]?.upgradeDays ?? 0) : 0;
-  const finalDays = baseDays > 0 ? computeUpgradeDays(baseDays, buildersCount) : 0;
-
-  // Builders guild: show current discount being provided
-  const isBuilderBuilding = building.id === "builders_guild";
-  const providedDiscount = isBuilderBuilding
-    ? Math.round(builderDiscount(building.effectiveWorkers ?? building.workers) * 100)
-    : 0;
-
+  const finalDays = baseDays;
   // Construction state
   const underConstruction = !!building.upgradeEndDate;
   const daysRemaining = underConstruction && cityDate
@@ -251,21 +263,26 @@ function DefaultContent({ building, buildersCount = 0, freeWorkers = 0, cityDate
 
   return (
     <div style={{ color: P.ink }}>
-      <p style={{ fontSize: "var(--building-copy, 12px)", lineHeight: 1.6, fontStyle: "italic", color: P.inkFaded, margin: "0 0 12px" }}>
+      {!construction&&<>
+      {building.id==="residential"?<HouseInfo capacity={blockCapacity(building.level)}/>:<p style={{ fontSize: "var(--building-copy, 12px)", lineHeight: 1.6, fontStyle: "italic", color: P.inkFaded, margin: "0 0 12px" }}>
         {building.id === "settlers_camp"
           ? tr(building.description.replace(/ Can house up to (20|60) citizens at Level I, and 100 at Level II\.$/, ""))
           : building.id === "pinchwit_farm"
             ? tr(building.description.replace(" The animals require daily feeding but are occasionally sold at market for a tidy profit.", ""))
-            : tr(building.description)}
-      </p>
+            : tr(building.description.replace(/ The more builders employed here, the cheaper.*/, " Each project reserves builders until completion."))}
+      </p>}
       {closed && <p style={{ marginBottom: "12px" }}>
         {tr("No staff on duty. Production and morale bonuses are paused.")}
         {building.id === "pinchwit_farm" && building.foodPerDay < 0 && tr.format(" The herd still needs {0} food per day.", -building.foodPerDay)}
       </p>}
       {building.id === "settlers_camp" && (
-        <p style={{ marginBottom: "12px" }}>{tr(campEffect(building.level as Level))}{tr(". The camp provides no permanent housing.")}</p>
+        <p style={{ marginBottom: "12px" }}>
+          <strong>{tr.language==="pl"?"Osadnicy bez domu":"Settlers without a home"} · {settlers}</strong><br/>
+          {tr.language==="pl"?"Obóz przyjmuje wszystkich bez domu.":"The camp shelters everyone without a home."}<br/>
+          {tr(campEffect(building.level as Level))}{tr(". The camp provides no permanent housing.")}</p>
       )}
 
+      </>}
       {/* Under-construction banner */}
       {underConstruction && (
         <div style={{
@@ -295,20 +312,20 @@ function DefaultContent({ building, buildersCount = 0, freeWorkers = 0, cityDate
         </div>
       )}
 
-      {building.level !== "ruined" && hasProduction && !underConstruction && (!closed || isWorkerBuilding) && (
+      {building.level !== "ruined" && !construction && hasProduction && !underConstruction && (!closed || isWorkerBuilding) && (
         <div style={{ marginBottom: "12px" }}>
           <Section title={tr("Daily Production")}>
             {/* Flat production / consumption */}
             {!closed && (building.goldPerDay !== 0 || building.matsPerDay !== 0 || building.foodPerDay !== 0) && (
               <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginBottom: isWorkerBuilding ? "10px" : 0 }}>
                 {building.goldPerDay !== 0 && (
-                  <ParchStat label={tr("Gold")}      value={productionPerDay(building.goldPerDay)} color={building.goldPerDay > 0 ? "#8b6a20" : "#8b3020"} />
+                  <ParchStat resource="gold" label={tr("Gold")}      value={productionPerDay(building.goldPerDay)} color={building.goldPerDay > 0 ? "#8b6a20" : "#8b3020"} />
                 )}
                 {building.matsPerDay !== 0 && (
-                  <ParchStat label={tr("Materials")} value={productionPerDay(building.matsPerDay)} color={building.matsPerDay > 0 ? "#3a6a7a" : "#8b3020"} />
+                  <ParchStat resource="materials" label={tr("Materials")} value={productionPerDay(building.matsPerDay)} color={building.matsPerDay > 0 ? "#3a6a7a" : "#8b3020"} />
                 )}
                 {building.foodPerDay !== 0 && (
-                  <ParchStat label={tr("Food")}      value={productionPerDay(building.foodPerDay)} color={building.foodPerDay > 0 ? "#8b4a18" : "#8b3020"} />
+                  <ParchStat resource="food" label={tr("Food")}      value={productionPerDay(building.foodPerDay)} color={building.foodPerDay > 0 ? "#8b4a18" : "#8b3020"} />
                 )}
               </div>
             )}
@@ -327,7 +344,7 @@ function DefaultContent({ building, buildersCount = 0, freeWorkers = 0, cityDate
         </div>
       )}
 
-      {building.level === "ruined" && (
+      {construction && building.level === "ruined" && (
         <div style={{
           marginBottom: "12px",
           borderRadius: "3px",
@@ -342,38 +359,22 @@ function DefaultContent({ building, buildersCount = 0, freeWorkers = 0, cityDate
       )}
 
       {/* Upgrade cost — only show when not already under construction */}
-      {nextLevel && finalCost && !underConstruction && (
+      {construction && !nextLevel && !underConstruction && <p>{tr.language==="pl"?"Brak dostępnej rozbudowy.":"No upgrades available."}</p>}
+      {construction && nextLevel && finalCost && !underConstruction && (
         <div style={{ marginBottom: "12px" }}>
-          <Section title={tr("Upgrade Cost")}>
+          {benefits && <Section title={(tr.language==="pl"?"Po rozbudowie":"After upgrade")+" · "+tr(LEVEL_LABEL[nextLevel])}>
+            {benefits.feature && <strong>{tr("Unlocks:")} {tr(benefits.feature)}</strong>}
+            {benefits.details.map(({label,from,to,resource}) => (
+              <div key={label} style={{display:"flex",alignItems:"center",gap:6,paddingBlock:3}}>
+                {resource && <ResourceIcon resource={resource}/>}
+                <span style={{flex:1}}>{label}</span>
+                <span style={{whiteSpace:"nowrap",fontVariantNumeric:"tabular-nums"}}>{from} → <strong>{to}</strong></span>
+              </div>
+            ))}
+          </Section>}
+          {sandboxUpgrade?<button className="plot-start" onClick={sandboxUpgrade}>{tr.language==="pl"?"Rozbuduj natychmiast":"Upgrade instantly"}</button>:<Section title={tr("Upgrade Cost")}>
             {requirement && <p style={{ marginBottom: "6px", color: P.ink }}>{tr(requirement)}</p>}
-            <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: "5px" }}>
-                <Coins size={13} color="#8b6a20" />
-                <span style={{ fontSize: "13px", fontWeight: 700, color: "#8b6a20" }}>{finalCost.gold}</span>
-                <span style={{ fontSize: "10px", color: P.inkFaded }}>{tr("gold")}</span>
-              </div>
-              <div style={{ display: "flex", alignItems: "center", gap: "5px" }}>
-                <Hammer size={13} color="#3a6a7a" />
-                <span style={{ fontSize: "13px", fontWeight: 700, color: "#3a6a7a" }}>{finalCost.materials}</span>
-                <span style={{ fontSize: "10px", color: P.inkFaded }}>{tr("materials")}</span>
-              </div>
-              {finalDays > 0 && (
-                <div style={{ display: "flex", alignItems: "center", gap: "5px" }}>
-                  <Wrench size={13} color="#7a6a4a" />
-                  <span style={{ fontSize: "13px", fontWeight: 700, color: "#7a6a4a" }}>{finalDays}</span>
-                  <span style={{ fontSize: "10px", color: P.inkFaded }}>{tr.noun(finalDays, "day")}</span>
-                </div>
-              )}
-              {discountPct > 0 && (
-                <span style={{
-                  fontSize: "10px", fontWeight: 600, color: "#4a7a4a",
-                  background: "rgba(74,122,74,0.10)", border: "1px solid rgba(74,122,74,0.25)",
-                  borderRadius: "3px", padding: "1px 5px",
-                }}>
-                  −{discountPct}{tr("% builders")}
-                </span>
-              )}
-            </div>
+            <UpgradePrice cost={finalCost} days={finalDays}/>
             {/* Quest requirement block */}
             {questBlocked && (
               <div style={{
@@ -397,33 +398,11 @@ function DefaultContent({ building, buildersCount = 0, freeWorkers = 0, cityDate
                 </p>
               </div>
             )}
-          </Section>
+          </Section>}
         </div>
       )}
 
-      {/* Builders guild: show current discount being applied town-wide */}
-      {isBuilderBuilding && building.level !== "ruined" && (
-        <div style={{ marginBottom: "12px" }}>
-          <Section title={tr("Town-Wide Effect")}>
-            <div style={{ display: "flex", alignItems: "center", gap: "7px", padding: "8px 10px", borderRadius: "3px", border: `1px solid ${P.border}`, background: P.inset }}>
-              <Wrench size={13} color={P.goldDark} />
-              {providedDiscount > 0 ? (
-                <span style={{ fontSize: "12px", color: P.ink }}>
-                  {tr("Currently reducing all upgrade costs by")}{" "}
-                  <strong style={{ color: "#4a7a4a" }}>{providedDiscount}%</strong>
-                  {" "}({building.workers} {tr.noun(building.workers, "builder")} {tr("assigned).")}
-                </span>
-              ) : (
-                <span style={{ fontSize: "12px", fontStyle: "italic", color: P.inkFaded }}>
-                  {tr("Assign builders to reduce upgrade costs for all buildings.")}
-                </span>
-              )}
-            </div>
-          </Section>
-        </div>
-      )}
-
-      {building.notables.length > 0 && (
+      {!construction && building.notables.length > 0 && (
         <Section title={tr("Notable Citizens")}>
           <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginTop: "8px" }}>
             {building.notables.map((n) => (
@@ -549,17 +528,17 @@ export function WorkerSection({
       {/* Production and wages */}
       <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
         {!!stats.goldPerWorker && (
-          <ParchStat label={tr("Gold")} value={productionPerDay(crew.gold)} color={crew.gold > 0 ? "#8b6a20" : P.inkFaded} />
+          <ParchStat resource="gold" label={tr("Gold")} value={productionPerDay(crew.gold)} color={crew.gold > 0 ? "#8b6a20" : P.inkFaded} />
         )}
         {crew.foodPerWorker > 0 && (
-          <ParchStat label={tr("Food")} value={productionPerDay(crew.food)} color={crew.output > 0 ? "#8b4a18" : P.inkFaded} />
+          <ParchStat resource="food" label={tr("Food")} value={productionPerDay(crew.food)} color={crew.output > 0 ? "#8b4a18" : P.inkFaded} />
         )}
-        {stats.materialCostPerWorker && <ParchStat label={tr("Materials used")} value={productionPerDay(-crew.materialsUsed)} color="#8b3020" />}
+        {stats.materialCostPerWorker && <ParchStat resource="materials" label={tr("Materials used")} value={productionPerDay(-crew.materialsUsed)} color="#8b3020" />}
         {crew.matsPerWorker > 0 && (
-          <ParchStat label={tr("Materials")} value={productionPerDay(crew.materials)} color={crew.output > 0 ? "#3a6a7a" : P.inkFaded} />
+          <ParchStat resource="materials" label={tr("Materials")} value={productionPerDay(crew.materials)} color={crew.output > 0 ? "#3a6a7a" : P.inkFaded} />
         )}
         {crew.wagePerWorker > 0 && (
-          <ParchStat label={tr("Wages")} value={productionPerDay(-crew.wages)} color={workers > 0 ? "#8b3020" : P.inkFaded} />
+          <ParchStat resource="gold" label={tr("Wages")} value={productionPerDay(-crew.wages)} color={workers > 0 ? "#8b3020" : P.inkFaded} />
         )}
         {crew.output === 0 && (
           <p style={{ width: "100%", fontSize: "11px", fontStyle: "italic", color: P.inkFaded, margin: 0 }}>
@@ -588,7 +567,7 @@ function FisheryPanel({ building, buildersCount = 0, freeWorkers = 0, cityDate =
   return (
     <>
       <TabBar tabs={FISHERY_TABS} active={tab} onSelect={(id) => setTab(id as FisheryTab)} />
-      <div style={{ flex: 1, overflowY: "auto", padding: "14px", background: P.bg }}>
+      <div style={{ flex: 1, overflowY: "auto", padding: "14px" }}>
         {tab === "overview" && <DefaultContent building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} workerLockReason={locked ? CITY_LOCK_REASON : null} />}
         {tab === "stash"    && <StashForm locked={locked} />}
       </div>
@@ -624,7 +603,7 @@ function TemplePanel({
   return (
     <>
       <TabBar tabs={TEMPLE_TABS} active={tab} onSelect={(id) => setTab(id as TempleTab)} />
-      <div style={{ flex: 1, overflowY: "auto", padding: "14px", background: P.bg }}>
+      <div style={{ flex: 1, overflowY: "auto", padding: "14px" }}>
         {tab === "overview"  && <DefaultContent building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} workerLockReason={locked ? CITY_LOCK_REASON : null} />}
         {tab === "infirmary" && <Infirmary population={population} buildingLevel={building.level} />}
       </div>
@@ -668,7 +647,7 @@ function GraveyardPanel({ building, buildersCount = 0, freeWorkers = 0, cityDate
   return (
     <>
       <TabBar tabs={GRAVEYARD_TABS} active={tab} onSelect={(id) => setTab(id as GraveyardTab)} />
-      <div style={{ flex: 1, overflowY: "auto", padding: "14px", background: P.bg }}>
+      <div style={{ flex: 1, overflowY: "auto", padding: "14px" }}>
         {tab === "overview" && (
           <DefaultContent building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} workerLockReason={locked ? CITY_LOCK_REASON : null} />
         )}
@@ -811,7 +790,7 @@ function MarketPanel({ building, buildersCount = 0, freeWorkers = 0, cityDate = 
   return (
     <>
       <TabBar tabs={MARKET_TABS} active={tab} onSelect={(id) => setTab(id as MarketTab)} />
-      <div key={tab} style={{ flex: "1 1 auto", minHeight: 0, overflowY: "auto", padding: "14px", background: P.bg }}>
+      <div key={tab} style={{ flex: "1 1 auto", minHeight: 0, overflowY: "auto", padding: "14px" }}>
         {tab === "overview" && <DefaultContent building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} workerLockReason={locked ? CITY_LOCK_REASON : null} />}
         {tab === "trade"    && <MarketTrading building={building} locked={locked} />}
       </div>
@@ -903,9 +882,9 @@ function MarketTrading({ building, locked = false }: { building: BuildingWithNpc
         <div style={{ marginBottom: "14px" }}>
           <Section title={tr("City Treasury")}>
             <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-              <ParchStat label={tr("Gold")}      value={resources.gold.toFixed(1)}      color="#8b6a20" />
-              <ParchStat label={tr("Materials")} value={resources.materials.toFixed(1)} color="#3a6a7a" />
-              <ParchStat label={tr("Food")}      value={resources.food.toFixed(1)}      color="#8b4a18" />
+              <ParchStat resource="gold" label={tr("Gold")}      value={resources.gold.toFixed(1)}      color="#8b6a20" />
+              <ParchStat resource="materials" label={tr("Materials")} value={resources.materials.toFixed(1)} color="#3a6a7a" />
+              <ParchStat resource="food" label={tr("Food")}      value={resources.food.toFixed(1)}      color="#8b4a18" />
             </div>
           </Section>
         </div>
@@ -975,7 +954,7 @@ function MarketTrading({ building, locked = false }: { building: BuildingWithNpc
                 textTransform: "capitalize",
               }}
             >
-              {tr.resource(r)}
+              <ResourceIcon resource={r}/> {tr.resource(r)}
             </button>
           ))}
         </div>
@@ -1012,13 +991,13 @@ function MarketTrading({ building, locked = false }: { building: BuildingWithNpc
           {action === "buy" ? (
             <p style={{ fontSize: "13px", color: canAfford ? P.ink : "#8b3020", margin: 0 }}>
               {tr("Buy")} <strong>{amount}</strong> {tr(resource)} {tr("for")}{" "}
-              <strong style={{ color: "#8b6a20" }}>{goldCost} {tr("gold")}</strong>
+              <strong style={{ color: "#8b6a20", display: "inline-flex", alignItems: "center", gap: 4 }}><ResourceIcon resource="gold"/> {goldCost} {tr("gold")}</strong>
               {!canAfford && <span style={{ fontSize: "11px", fontStyle: "italic" }}> {tr("— not enough gold")}</span>}
             </p>
           ) : (
             <p style={{ fontSize: "13px", color: canAfford ? P.ink : "#8b3020", margin: 0 }}>
               {tr("Sell")} <strong>{amount}</strong> {tr(resource)} {tr("for")}{" "}
-              <strong style={{ color: "#8b6a20" }}>{goldYield} {tr("gold")}</strong>
+              <strong style={{ color: "#8b6a20", display: "inline-flex", alignItems: "center", gap: 4 }}><ResourceIcon resource="gold"/> {goldYield} {tr("gold")}</strong>
               {!canAfford && <span style={{ fontSize: "11px", fontStyle: "italic" }}> {tr("— not enough")} {tr(resource)}</span>}
               {canAfford && (goldYield ?? 0) === 0 && (
                 <span style={{ fontSize: "11px", fontStyle: "italic", color: P.inkFaded }}> {tr("— increase amount to yield gold")}</span>
@@ -1085,7 +1064,7 @@ function BarracksPanel({ present, lastPatrol, gateGuards, palisadeLevel, buildin
   return (
     <>
       <TabBar tabs={BARRACKS_TABS} active={tab} onSelect={(id) => setTab(id as BarracksTab)} />
-      <div style={{ flex: 1, overflowY: "auto", padding: "14px", background: P.bg }}>
+      <div style={{ flex: 1, overflowY: "auto", padding: "14px" }}>
         {tab === "overview" && <DefaultContent building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} workerLockReason={locked ? CITY_LOCK_REASON : null} />}
         {tab === "safety"   && <TownSafety present={present} lastPatrol={lastPatrol} building={building} gateGuards={gateGuards} palisadeLevel={palisadeLevel} />}
       </div>
@@ -1473,7 +1452,7 @@ function NpcCard({ npc }: { npc: { id: number; name: string; npcRole: string | n
 }
 
 /* ─── Shared primitives ──────────────────────────────────────── */
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+export function Section({ title, children }: { title: string; children: React.ReactNode }) {
   const tr = useTranslation();
   return (
     <div>
@@ -1488,12 +1467,47 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-function ParchStat({ label, value, color }: { label: string; value: string; color: string }) {
+function ParchStat({ resource, label, value, color }: { resource:string; label: string; value: string; color: string }) {
   const tr = useTranslation();
   return (
     <div style={{ display: "flex", flexDirection: "column", alignItems: "center", padding: "6px 12px", minWidth: "76px", borderRadius: "3px", border: `1px solid ${P.border}`, background: P.inset }}>
-      <span style={{ fontSize: "12px", fontWeight: 700, color, lineHeight: 1 }}>{tr(value)}</span>
+      <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 5, fontSize: "12px", fontWeight: 700, color, lineHeight: 1 }}><ResourceIcon resource={resource}/> {tr(value)}</span>
       <span style={{ fontSize: "10px", color: P.inkFaded, marginTop: "3px" }}>{tr(label)}</span>
+    </div>
+  );
+}
+
+export function HouseInfo({capacity}:{capacity:number}){
+  const pl=useTranslation().language==="pl";
+  return <>
+    <p style={{fontSize:"var(--building-copy, 12px)",lineHeight:1.6,fontStyle:"italic",color:P.inkFaded,marginBottom:12}}>
+      {pl?"Ten dom zapewnia mieszkańcom Leilon stałe schronienie poza obozem osadników.":"This home gives residents of Leilon permanent shelter outside the Settlers’ Camp."}
+    </p>
+    <p style={{marginBottom:12}}>{pl?"Miejsca w tym budynku":"Housing in this building"} · <strong>{capacity}</strong></p>
+  </>;
+}
+
+export function UpgradePrice({cost:finalCost,days:finalDays}:{cost:{gold:number;materials:number};days:number}){
+  const tr=useTranslation();
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: "5px" }}>
+        <GoldIcon/>
+        <span style={{ fontSize: "13px", fontWeight: 700, color: "#8b6a20" }}>{finalCost.gold}</span>
+        <span style={{ fontSize: "10px", color: P.inkFaded }}>{tr("gold")}</span>
+      </div>
+      <div style={{ display: "flex", alignItems: "center", gap: "5px" }}>
+        <MaterialsIcon/>
+        <span style={{ fontSize: "13px", fontWeight: 700, color: "#3a6a7a" }}>{finalCost.materials}</span>
+        <span style={{ fontSize: "10px", color: P.inkFaded }}>{tr("materials")}</span>
+      </div>
+      {finalDays > 0 && (
+        <div style={{ display: "flex", alignItems: "center", gap: "5px" }}>
+          <DaysIcon/>
+          <span style={{ fontSize: "13px", fontWeight: 700, color: "#7a6a4a" }}>{finalDays}</span>
+          <span style={{ fontSize: "10px", color: P.inkFaded }}>{tr.noun(finalDays, "day")}</span>
+        </div>
+      )}
     </div>
   );
 }

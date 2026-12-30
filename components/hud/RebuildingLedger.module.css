@@ -1,0 +1,45 @@
+.ledger { font-variant-numeric:tabular-nums }
+.ledger header,.label,.values,.next,.heading,.badges article,.ledger small,.label b { display:flex; align-items:center; gap:8px }
+.ledger header { gap:14px; margin-bottom:12px; color:var(--civic-gold) }
+.ledger header strong { margin-left:auto; font:600 34px/1 var(--font-cinzel),serif }
+.ledger header small,.heading span { font:600 11px/1.5 var(--font-cinzel),serif; letter-spacing:.06em }
+.ledger h2 { font:600 20px/1.35 var(--font-cinzel),serif; color:var(--civic-ink) }
+.track { height:5px; background:#86602326; border-radius:3px; overflow:hidden }
+.track div { height:100%; background:linear-gradient(90deg,#896220,#b68b3c) }
+.track[aria-valuenow="100"] div { background:#516534 }
+.ledger > .track { height:10px; outline:1px solid #93672150; outline-offset:2px }
+.next,.values,.badges p { font-size:13px; color:var(--civic-muted) }
+.next { margin-top:10px }
+.goals,.badges { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px 36px }
+.goals { margin:22px 0 24px }
+.label { font-weight:700; margin-bottom:6px }
+.label svg { color:var(--civic-gold); flex:none }
+.label b { margin-left:auto; gap:4px }
+.values,.heading { justify-content:space-between; margin-top:4px }
+.heading { padding:10px 0; border-block:1px solid var(--civic-border-strong); color:var(--civic-gold) }
+.badges { margin-top:14px; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px }
+.badges article { padding:12px; gap:12px; color:var(--civic-muted); border:1px solid var(--civic-border); border-radius:4px }
+.badges article[data-earned=true] { background:#fff6d84d; color:var(--civic-ink); border-color:#a378345e }
+.badges small { font-size:12px; gap:4px; margin-top:3px }
+.badges [data-earned=true] small { color:#415629 }
+@media(max-width:850px) { .badges { grid-template-columns:repeat(2,minmax(0,1fr)) } }
+@media(max-width:620px) {
+  .ledger header { gap:8px }
+  .ledger h2 { font-size:16px }
+  .ledger header strong { font-size:24px }
+  .ledger header .stage { width:68px; height:58px }
+  .ledger header small { font-size:9px }
+  .goals,.badges { grid-template-columns:1fr; gap:12px }
+  .badges article { padding:8px 12px }
+}
+.miniature {
+  flex:none;
+  width:72px;
+  height:64px;
+  background:center / contain no-repeat;
+  mix-blend-mode:multiply;
+  filter:contrast(1.35) brightness(1.21);
+}
+.badges [data-earned=false] .miniature { filter:grayscale(1) sepia(.35) brightness(1.12); opacity:.65 }
+
+.stage { width:118px; height:90px; flex:none; background:center/contain no-repeat; mix-blend-mode:multiply; filter:contrast(1.3) brightness(1.18) }

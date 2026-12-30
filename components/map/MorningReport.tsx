@@ -92,7 +92,7 @@ export default function MorningReport({onNight,scene}: {scene:AudioScene;onNight
   });
   const labels = pl ? ["Złoto","Materiały","Żywność"] : ["Gold","Materials","Food"];
   const icons = [Coins, Hammer, Wheat];
-  return <aside aria-live="polite" className={styles.report} data-period={journal?.length ? "" : undefined}>
+  return <aside data-parchment aria-live="polite" className={styles.report} data-period={journal?.length ? "" : undefined}>
     <CivicHeader title={output ? (pl?"Raport poranny":"Morning report") : (pl?"Wydarzenie":"City event")}
       subtitle={journal ? formatHarptosDate(journal[0].date)+" → "+formatHarptosDate(date) : formatHarptosDate(date)} closeLabel="Close" onClose={()=>setNotice(undefined)} />
     <div className={styles.content}>

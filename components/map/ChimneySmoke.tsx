@@ -2,6 +2,14 @@
 const chimneys: Record<string, [number, number, ...[number, number][]]> = {
   "aubreys_shoppe-level_1": [154, 197, [78, 29]],
   "fishery-level_1": [292, 294, [186, 23]],
+  "market-level_2": [553, 397, [160, 6]],
+  "market-level_3": [553, 397, [165, 6], [332, 22], [378, 93]],
+  "settlers_camp-level_2": [440, 392, [242, 7]],
+  "settlers_camp-level_3": [440, 392, [227, 15], [75, 110], [348, 94]],
+  "tavern-level_3": [308, 274, [91, 13]],
+  "aubreys_shoppe-level_3": [154, 197, [85, 23]],
+  "residential-level_3": [260, 248, [60, 6]],
+  "fishery-level_3": [292, 294, [190, 26]],
   "market-level_1": [553, 397, [158, 6], [435, 145]],
   "residential-level_1": [260, 248, [59, 6]],
   "smithy-level_1": [167, 207, [75, 7]],
@@ -12,10 +20,11 @@ export default function ChimneySmoke({ sprite, width, height, night, light }: {
   light: boolean;
   sprite: string; width: number; height: number; night: boolean;
 }) {
-  if (!chimneys[sprite]) return null;
-  const [w, h, ...vents] = chimneys[sprite];
+  const ventsKey = chimneys[sprite] ? sprite : sprite.replace(/-level_[23]$/, "-level_1");
+  if (!chimneys[ventsKey]) return null;
+  const [w, h, ...vents] = chimneys[ventsKey];
   const scale = Math.min(width / w, height / h);
-  const forge = sprite === "smithy-level_1";
+  const forge = ventsKey === "smithy-level_1";
   if (forge && night) return null;
   return vents.map(([x, y]) => {
     const density = (forge ? 14 : 8) / (light ? 2 : 1);

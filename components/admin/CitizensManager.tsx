@@ -14,7 +14,7 @@ import { citizenRoleLabel, type Experience } from "@/lib/trades";
 import { usePortraitUrl, useCityUpdate } from "@/lib/sseClient";
 import { Dices } from "lucide-react";
 import { type Race, type Gender, canWork, citizenTypeLabel, rollRace, rollGender, rollAge, rollRole, pickFirstName, pickLastName } from "@/lib/names";
-import { BUILDING_BLUEPRINTS, type Level } from "@/lib/game-data";
+import { workplaceBlueprint, type Level } from "@/lib/game-data";
 import type { BuildingWithNpcs } from "@/lib/types";
 
 // ── Types ──────────────────────────────────────────────────────────
@@ -113,14 +113,14 @@ function matchesFilter(citizen: CitizenRow, tab: FilterTab): boolean {
 function getAssignableBuildings(buildings: BuildingWithNpcs[]) {
   return buildings.filter((b) => {
     if (b.level === "ruined") return false;
-    const bp = BUILDING_BLUEPRINTS[b.id];
+    const bp = workplaceBlueprint(b.id);
     if (!bp) return false;
     return bp[b.level as Level].workersMax > 0;
   });
 }
 
 function getWorkerSlots(building: BuildingWithNpcs): { current: number; max: number } {
-  const bp = BUILDING_BLUEPRINTS[building.id];
+  const bp = workplaceBlueprint(building.id);
   if (!bp) return { current: 0, max: 0 };
   return { current: building.workers + (building.reservedSlots ?? 0), max: bp[building.level as Level].workersMax };
 }

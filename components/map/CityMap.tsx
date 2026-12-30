@@ -1,10 +1,16 @@
 "use client";
 
+import { splitRunners } from "./builderRoutes";
+import { tierOf } from "@/lib/guild";
+import { plotProjects, plotCrew, designAt, buildingCrew } from "@/lib/plots";
+import { Town, TownNameplates, Walls } from "./Town";
+import { PlotTargets, projectSite, type PlotView } from "./Plots";
 import { useTranslation } from "@/lib/i18n";
 import { useRef, useState, useCallback, useMemo, useEffect, useLayoutEffect } from "react";
 import { POINTS_OF_INTEREST, type PointOfInterest } from "@/lib/points-of-interest";
 import CivicModal from "@/components/hud/CivicModal";
 import type { BuildingWithNpcs, MapSettings } from "@/lib/types";
+import { unbuiltYard } from "@/lib/city-grid";
 import BuildingSpot, { BuildingNameplate } from "./BuildingSpot";
 import { builderRoute } from "./builderRoutes";
 import { isBuildingClosed } from "@/lib/game-data";
@@ -40,10 +46,6 @@ const STORM_H = 972;  // px in map-canvas coordinates
 
 // Silhouettes traced on the base map. Only these pixels cover passing sprites.
 const foregroundDetails = [
-  { left: 2910, top: 1070, width: 82, height: 135, // green gable in front of the tavern
-    outline: "0px 24px,4px 21px,16px 30px,28px 36px,36px 39px,42px 38px,46px 42px,46px 49px,58px 61px,68px 68px,68px 69px,61px 69px,65px 76px,59px 81px,59px 94px,55px 96px,55px 113px,38px 123px,0px 132px" },
-  { left: 1996, top: 880, width: 48, height: 92, // chimney
-    outline: "22px 13px,31px 29px,31px 34px,32px 35px,32px 59px,35px 61px,35px 91px,13px 91px,13px 64px,15px 62px,14px 34px,17px 33px,17px 28px" },
   { left: 1590, top: 1570, width: 220, height: 184, // quay crane, including the two ropes
     outline: "61px 18px,65px 10px,73px 6px,83px 14px,181px 48px,187px 55px,184px 67px,185px 109px,189px 115px,193px 152px,177px 157px,174px 149px,178px 117px,182px 109px,182px 67px,172px 68px,166px 60px,92px 39px,92px 137px,76px 137px,76px 31px,66px 24px,51px 136px,49px 136px,64px 23px" },
 ];
@@ -70,6 +72,7 @@ function clampOffset(
 }
 
 interface CityMapProps {
+  parcels:PlotView;
   locator?: React.RefObject<LocateCitizen | null>;
   scene: AudioScene;
   sprites:ReadonlySet<string>;
@@ -87,6 +90,7 @@ interface CityMapProps {
   onPalisadeClick?: (rect: DOMRect) => void;
   hiddenBuildings?: string[];
   concealedBuildings?: string[];
+  settlers?:number;
   residential?: MapSettings["residential"];
   showWalkers: boolean;
   walkers?: Walker[];
@@ -101,6 +105,7 @@ interface CityMapProps {
 }
 
 export default function CityMap({
+  parcels={design:"house",setDesign:()=>{},land:{base:0,levels:{}},open:false,selected:"",filter:"all",choose:()=>{}},
   locator,
   scene,
   sprites,
@@ -123,7 +128,7 @@ export default function CityMap({
   walkerProfiles,
   walkerCandidates,
   walkerLines,
-  residential,
+  settlers, residential,
   graphics = "High",
   weather: actualWeather = "clear",
   stormActive = false,
@@ -135,10 +140,21 @@ export default function CityMap({
   const [bgError, setBgError] = useState(false);
   const [highlight, setHighlight] = useState<string | null>(null);
   const guild = buildings.find(b => b.id === "builders_guild");
-  const project = buildings.find(b => b.upgradeEndDate && !hiddenBuildings.includes(b.id) && !concealedBuildings.includes(b.id));
-  const constructionPath = useMemo(() => guild && (project || palisadeBuilding)
-    ? builderRoute(guild, project ?? null, palisadeMapX, palisadeMapY) : null,
-    [guild, project, palisadeBuilding, palisadeMapX, palisadeMapY]);
+  const routes = useMemo(() => {
+    if (!guild) return [];
+    const routes = plotProjects(parcels.land).flatMap(job=>{
+      const site=projectSite(job.id);
+      return site ? [{id:job.id,weight:plotCrew(designAt(parcels.land,job.id),job.target),
+        path:builderRoute(guild,site,palisadeMapX,palisadeMapY)}] : [];
+    });
+    for(const b of buildings) {
+      if(!b.upgradeEndDate || hiddenBuildings.includes(b.id) || concealedBuildings.includes(b.id)) continue;
+      routes.push({id:b.id,weight:buildingCrew(b.id,tierOf(b.level)+1),path:builderRoute(guild,b,palisadeMapX,palisadeMapY)});
+    }
+    if(palisadeBuilding) routes.push({id:"palisade",weight:buildingCrew("palisade",palisadeLevel+1),path:builderRoute(guild,null,palisadeMapX,palisadeMapY)});
+    return routes;
+  },[guild,parcels.land,buildings,hiddenBuildings,concealedBuildings,palisadeBuilding,palisadeLevel,palisadeMapX,palisadeMapY]);
+  const constructionPath = routes[0]?.path ?? null;
   const tracker = useRef<TrackResident | null>(null);
   const [located, setLocated] = useState<{x:number;y:number;person:WalkerProfile} | null>(null);
   useEffect(() => {
@@ -226,9 +242,9 @@ export default function CityMap({
   }, [scene, actualWeather, season]);
 
   useLayoutEffect(() => {
-    scene.setSources(citySources(buildings, [...hiddenBuildings, ...concealedBuildings], nightMode,
+    scene.setSources(citySources(buildings, [...hiddenBuildings, ...concealedBuildings, ...(settlers === 0 ? ["settlers_camp"] : [])], nightMode,
       palisadeBuilding ? { x:palisadeMapX, y:palisadeMapY } : undefined));
-  }, [scene, buildings, hiddenBuildings, concealedBuildings, nightMode, palisadeBuilding, palisadeMapX, palisadeMapY]);
+  }, [scene, settlers, buildings, hiddenBuildings, concealedBuildings, nightMode, palisadeBuilding, palisadeMapX, palisadeMapY]);
 
   /** Minimum scale: map fills the container (no exposed background). */
   // Screen pixels per millisecond. Integrate exponential drag independently of FPS.
@@ -519,6 +535,7 @@ export default function CityMap({
       return site && !hiddenBuildings.includes(id) && !concealedBuildings.includes(id)
         && site.level !== "ruined" && !site.upgradeEndDate && !isBuildingClosed(site);
     });
+    const runners=splitRunners(routes.map(r=>r.weight),workerPairs("builders_guild"));
     const boatCount = workerPairs("fishery");
     return <>
         {!bgError ? (
@@ -539,6 +556,7 @@ export default function CityMap({
 
         {detailed && !bgError && <BayDepth terrain={terrainRef}
           sunlight={nightMode ? 0 : weather === "storm" ? .2 : weather === "clear" ? 1 : .55} />}
+        <Walls level={palisadeLevel}/>
         {winter && !bgError && (
           <img
             src="/sprites/terrain-snow.webp"
@@ -547,12 +565,14 @@ export default function CityMap({
             draggable={false}
           />
         )}
+
         {detailed && !bgError && <TerrainWeather animated={animated} spring={spring} winter={winter} autumn={autumn} weather={weather} />}
         {!bgError && <BayWaves animated={animated} scene={scene} />}
         <div key={`trails-${trailSurface}`} data-trails={trailSurface} aria-hidden="true" className="absolute inset-0 pointer-events-none overflow-hidden" />
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 transition-opacity duration-1000"
           style={{ background: "rgba(7, 7, 10, .73)", opacity: nightMode ? 1 : 0 }} />
         <div className="absolute inset-0 isolate pointer-events-none">
+          <Town onHighlight={immersive?setHighlight:undefined} inspect={parcels.inspectLot} pl={tr.language==="pl"} selected={parcels.selected} land={parcels.land} winter={winter} night={nightMode} animated={animated}/>
           {!bgError && foregroundDetails.map(({left, top, width, height, outline}) => (
             <div key={left} aria-hidden="true" className="absolute pointer-events-none" style={{
               left, top, width, height, zIndex: top + height,
@@ -577,9 +597,7 @@ export default function CityMap({
             </div>}
           <FootstepContext.Provider value={scene}>
           {showWalkers && <>
-            {constructionPath && (
-              <Builders path={constructionPath} count={workerPairs("builders_guild")} />
-            )}
+            {routes.map((route,i)=><Builders key={route.id} path={route.path} count={runners[i]} />)}
             {!nightMode && residential && <Neighbors {...residential} adultCandidates={walkerCandidates?.adult?.length ?? 0} homes={visitable("residential")} camp={visitable("settlers_camp")} />}
             {!nightMode && visitable("market") && <MarketCart dust={animated} scene={scene} />}
             {guests && <TavernGuests />}
@@ -589,9 +607,9 @@ export default function CityMap({
             {!nightMode && walkers?.length ? <Walkers galioLoft={galioLoft} names={walkers.filter(name => name !== "brina" && name !== "torver" && name !== "ailon")} constructionPath={constructionPath} /> : null}
           </>}
           {buildings
-            .filter((b) => !hiddenBuildings.includes(b.id))
+            .filter((b) => !hiddenBuildings.includes(b.id) && !unbuiltYard(b))
             .map((building) => (
-              <BuildingSpot detailed={detailed} animated={animated} scene={scene} assets={sprites}
+              <BuildingSpot settlers={settlers} detailed={detailed} animated={animated} scene={scene} assets={sprites}
                 galioLoft={building.id === "tower_of_talivar" && showWalkers && !nightMode && walkers?.includes("galio") ? galioLoft : undefined}
                 onHighlight={immersive ? setHighlight : undefined}
                 ailon={showWalkers && building.id === "tavern" && walkers?.includes("ailon")}
@@ -622,9 +640,9 @@ export default function CityMap({
         )}
 
     </>;
-  }, [animated, detailed, autumn, bgError, buildings, concealedBuildings, constructionPath, hiddenBuildings,
-    immersive, nightMode, onBuildingClick, palisadeBuilding, palisadeMapX, palisadeMapY,
-    residential, scene, season, selectedBuildingId, showWalkers, spring, sprites, tr,
+  }, [routes, parcels, animated, detailed, autumn, bgError, buildings, concealedBuildings, constructionPath, hiddenBuildings,
+    immersive, nightMode, onBuildingClick, palisadeBuilding, palisadeLevel, palisadeMapX, palisadeMapY,
+    settlers, residential, scene, season, selectedBuildingId, showWalkers, spring, sprites, tr,
     trailSurface, walkerCandidates, walkers, weather, winter]);
 
   return (
@@ -653,6 +671,7 @@ export default function CityMap({
         }}
       >
         {worldLayers}
+        {parcels.open && <PlotTargets view={parcels} scale={scale} buildings={buildings} hidden={hiddenBuildings} concealed={concealedBuildings} inspect={onBuildingClick}/>}
         {stormActive && (
           <StormSprite showCloud={animated} mapScale={scale} onOpen={() => setStormModalOpen(true)} />
         )}
@@ -663,8 +682,9 @@ export default function CityMap({
         )}
 
         {/* Building name plates — above the veil so they stay readable at night */}
-        {buildings
-          .filter((b) => !hiddenBuildings.includes(b.id))
+        {!parcels.open && <TownNameplates land={parcels.land} scale={scale} pl={tr.language==="pl"} highlight={immersive?highlight:undefined}/>}
+        {!parcels.open && buildings
+          .filter((b) => !hiddenBuildings.includes(b.id) && !unbuiltYard(b))
           .filter(b => !immersive || b.id === highlight)
           .map((building) => (
             <BuildingNameplate
@@ -675,7 +695,7 @@ export default function CityMap({
             />
           ))}
 
-        {POINTS_OF_INTEREST.map((point) => (
+        {!parcels.open && POINTS_OF_INTEREST.map((point) => (
           <button
             key={point.id}
             aria-expanded={selectedPoiId === point.id}
@@ -725,7 +745,7 @@ export default function CityMap({
       {located && <ResidentCard people={[located.person]} close={() => setLocated(null)}
         position={{left:`clamp(8px, ${offset.x + located.x*scale + 52}px, 100% - 312px)`,
           top:`clamp(8px, ${offset.y + located.y*scale}px, 100% - 220px)`}} />}
-      {showWalkers && <WalkerTooltip trackerRef={tracker} profiles={walkerProfiles} follow={follow} candidates={walkerCandidates} lines={walkerLines} scene={scene} />}
+      {showWalkers && !parcels.open && <WalkerTooltip trackerRef={tracker} profiles={walkerProfiles} follow={follow} candidates={walkerCandidates} lines={walkerLines} scene={scene} />}
 
       {/* ── Storm modal — outside the scaled world so fixed positioning works correctly ── */}
       {stormActive && stormModalOpen && (

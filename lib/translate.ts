@@ -3,6 +3,7 @@ import catalog from "./pl.json";
 export type Language = "en" | "pl";
 const polish: Readonly<Record<string, string>> = catalog;
 function lookup(text: string) {
+  if (/^Farm P[\d-]+$/.test(text)) return text.replace("Farm ","Farma ");
   const key = text.trim();
   if (Object.hasOwn(polish, key)) return text.replace(key, () => polish[key]);
 }
@@ -137,6 +138,18 @@ function translator(language: Language) {
       if (language === "en") return text;
       if (translated) return translated;
       if (type === "dm_note") return text;
+      if(type==="upgrade" && /^Farm [P\d-]+ /.test(text))return text.replace(/^Farm /,"Farma ")
+        .replace("construction begun toward Level 1.","· rozpoczęto budowę.").replace("construction complete — now Level 1.","· ukończono budowę.")
+        .replace("Cost:", "Koszt:").replace(" gold,", " złota,").replace(" materials. Due:", " materiałów. Termin:");
+      if (type === "upgrade" && /^Plot [P\d-]+ /.test(text)) {
+        const label = text.replace(/^Plot ([P\d-]+) /, "Działka $1 · ");
+        return label.replace("construction begun toward cleared land.", "rozpoczęto rozbiórkę.")
+          .replace("construction complete — now cleared land.", "zakończono rozbiórkę.")
+          .replace("construction cancelled. Resources lost.", "anulowano prace bez zwrotu zasobów.")
+          .replace("construction begun toward Level ", "rozpoczęto budowę domu na poziomie ")
+          .replace("construction complete — now Level ", "ukończono dom na poziomie ")
+          .replace("Cost:", "Koszt:").replace(" gold,", " złota,").replace(" materials. Due:", " materiałów. Termin:");
+      }
       const result = localizedMessage(text).replace(/(\d)\.(\d+)(?= (?:złota|materiałów|żywności)\b)/gu, "$1,$2");
       if (type === "quest") return result.replace(/„([^”]+)”/u, (match, title) =>
         Object.hasOwn(quests, title) ? "„" + quests[title] + "”" : match);

@@ -115,18 +115,14 @@ const COLS = "minmax(0, 1fr) minmax(0, clamp(150px, 22%, 220px)) 90px minmax(0, 
 
 function TypeBadge({ label, isNotable }: { label: string; isNotable: boolean }) {
   const tr = useTranslation();
-  const color = isNotable ? GOLD : "rgba(120,90,40,0.65)";
+  const color = isNotable ? GOLD : INK_MUTED;
   const bg    = isNotable ? "rgba(139,106,32,0.12)" : "rgba(139,106,32,0.06)";
 
   return (
-    <span style={{
+    <span className={styles.category} style={{
+      marginLeft: 0,
       maxWidth: "100%",
       overflowWrap: "anywhere",
-      fontSize: "var(--citizen-tag-size, 9px)",
-      fontWeight: 700,
-      fontFamily: "var(--font-cinzel), serif",
-      textTransform: "uppercase",
-      letterSpacing: "0.1em",
       color,
       background: bg,
       border: `1px solid ${isNotable ? "rgba(139,106,32,0.35)" : BORDER}`,
@@ -240,10 +236,9 @@ function CitizenRow({ citizen, index, compact = false, locked, actionDisabledRea
       >
         <CitizenPortrait citizen={citizen} size={portraitSize} concealed={isConcealed} />
         <div style={{ minWidth: 0, flex: 1 }}>
-          <button type="button" className="citizen-name-button" onClick={onViewProfile} style={{
+          <button type="button" className={styles.main + " citizen-name-button"} onClick={onViewProfile} style={{
             display: "block", width: "100%", textAlign: "left",
             fontWeight: 700,
-            fontSize: 16,
             color: nameColor,
             lineHeight: 1.25,
             whiteSpace: "normal",
@@ -256,7 +251,7 @@ function CitizenRow({ citizen, index, compact = false, locked, actionDisabledRea
               <span style={{ marginLeft: 6, fontSize: 9, color: GOLD, verticalAlign: "middle", opacity: 0.8 }}>✦</span>
             )}
           </button>
-          <div style={{ fontSize: 13, color: INK_MUTED, marginTop: 1, lineHeight: 1.1 }}>
+          <div className={styles.description}>
             {isConcealed ? tr("??? · ?? yrs") : tr.race(citizen.race) + " · " + tr.age(citizen.age)}
             {!isConcealed && citizen.spouseName && (
               <span style={{ marginLeft: 8, opacity: 0.7 }}>♥ {citizen.spouseName}</span>
@@ -265,7 +260,7 @@ function CitizenRow({ citizen, index, compact = false, locked, actionDisabledRea
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 5, alignItems: "center" }}>
             <TypeBadge label={tr.individual(roleLabel, citizen.gender)} isNotable={isNotable} />
             <CitizenStatusBadge offDuty={citizen.offDuty} gender={citizen.gender} status={citizen.status} away={citizen.away} />
-            <span className="citizen-location-label">{tr(assignment)}</span>
+            <span className={styles.date + " citizen-location-label"}>{tr(assignment)}</span>
           </div>
         </div>
         {actions}
@@ -290,10 +285,9 @@ function CitizenRow({ citizen, index, compact = false, locked, actionDisabledRea
       <div style={{ minWidth: 0, display: "flex", alignItems: "center", gap: "10px" }}>
         <CitizenPortrait citizen={citizen} size={portraitSize} concealed={isConcealed} />
         <div style={{ minWidth: 0, flex: 1 }}>
-          <button type="button" className="citizen-name-button" onClick={onViewProfile} style={{
+          <button type="button" className={styles.main + " citizen-name-button"} onClick={onViewProfile} style={{
             display: "block", width: "100%", textAlign: "left",
             fontWeight: 700,
-            fontSize: "14px",
             color: nameColor,
             lineHeight: 1.25,
             whiteSpace: "nowrap",
@@ -307,7 +301,7 @@ function CitizenRow({ citizen, index, compact = false, locked, actionDisabledRea
               </span>
             )}
           </button>
-          <div style={{ fontSize: "11px", color: INK_MUTED, marginTop: "1px", lineHeight: 1 }}>
+          <div className={styles.description}>
             {isConcealed ? tr("??? · ?? yrs") : tr.race(citizen.race) + " · " + tr.age(citizen.age)}
             {!isConcealed && citizen.spouseName && (
               <span style={{ marginLeft: "8px", opacity: 0.7 }}>
@@ -330,7 +324,7 @@ function CitizenRow({ citizen, index, compact = false, locked, actionDisabledRea
 
       {/* Col 4: location */}
       <div style={{ minWidth: 0, display: "flex", alignItems: "center", justifyContent: "flex-end" }}>
-        <span className="citizen-location-label">{tr(assignment)}</span>
+        <span className={styles.date + " citizen-location-label"}>{tr(assignment)}</span>
       </div>
       {actions}
     </div>
@@ -406,9 +400,13 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
   const visible = sortCitizens(bySearch, sortKey, sortDir, tr, !isMobile);
 
   return (
-    <CivicModal navigation title={tr("Citizens of Leilon")} subtitle={stats ? tr.format("{0} souls recorded · Register of Named Persons", stats.total) : tr("Consulting the ledger…")} onClose={onClose}>
+    <CivicModal navigation className="civic-ledger" title={tr("Citizens of Leilon")} subtitle={stats ? tr.format("{0} souls recorded · Register of Named Persons", stats.total) : tr("Consulting the ledger…")} onClose={onClose}>
         <CivicFilters<FilterKey> subject={tr("citizens")}
           options={FILTERS.map((option) => ({ ...option, count: stats?.[option.key] }))}
+          groups={[
+            {label: tr.language === "pl" ? "Wiek" : "Age", keys: ["children","elders"]},
+            {label: tr("Status"), keys: ["healthy","exhausted","injured","away","deceased"]},
+          ]}
           active={filter} onSelect={setFilter}
           searchAction={isMobile && <label className="mobile-citizen-sort">
             <ArrowDownUp size={18} aria-hidden />

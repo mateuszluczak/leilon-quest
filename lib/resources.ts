@@ -1,6 +1,7 @@
+import { blockCapacity, plotBeds, readLand } from "./plots";
 import type { City } from "./schema";
 import type { WorkforceBuilding } from "./trades";
-import { BUILDING_BLUEPRINTS, FOOD_PER_POPULATION, FULL_HOUSING_PENALTY_PERCENT, HOUSING_PENALTY, countsNotableOutput, isBuildingClosed, type BuildingStaffing, type Level, type LevelStats } from "./game-data";
+import { workplaceBlueprint, FOOD_PER_POPULATION, FULL_HOUSING_PENALTY_PERCENT, HOUSING_PENALTY, countsNotableOutput, isBuildingClosed, type BuildingStaffing, type Level, type LevelStats } from "./game-data";
 
 /** Parse an in-game date string "YYYY-MM-DD" into a Date object. */
 function parseGameDate(date: string): Date {
@@ -29,17 +30,17 @@ export function clampMorale(value: number) {
 
 // All projections use completed capacity, even during a housing or cemetery upgrade.
 export function cityConditions(
-  city: Pick<City, "gold" | "morale" | "stormActive" | "foodShortage" | "debtDays">,
+  city: Pick<City, "gold" | "morale" | "stormActive" | "foodShortage" | "debtDays"> & Partial<Pick<City,"plotState">>,
   buildings: BuildingStaffing[],
   present: number, dead: number, injured: number,
 ) {
-  let capacity = 0, graveCapacity = 0, bonus = 0;
+  let capacity = city.plotState ? plotBeds(readLand(city.plotState)) : 0, graveCapacity = 0, bonus = 0;
   let maxHousingPenalty = HOUSING_PENALTY.ruined;
   for (const b of buildings) {
     const level = b.level as Level;
-    const stats = BUILDING_BLUEPRINTS[b.id]?.[level];
+    const stats = workplaceBlueprint(b.id)?.[level];
     if (!stats) continue;
-    capacity += stats.housingCapacity;
+    capacity += b.id === "residential" && city.plotState ? blockCapacity(b.level) : stats.housingCapacity;
     graveCapacity += stats.graveCapacity ?? 0;
     if (b.id === "settlers_camp") maxHousingPenalty = HOUSING_PENALTY[level];
     if (!b.upgradeEndDate && !isBuildingClosed(b)) bonus += stats.moraleBonus ?? 0;
@@ -125,6 +126,7 @@ export function calculateDailyRates(
   productionPercent = 100,
   consumption?: number,
   availableMaterials = 0,
+  plotState?:string,
 ): DailyRates {
   let wages = 0;
   let totalWorkers = 0;
@@ -151,7 +153,7 @@ export function calculateDailyRates(
   for (const b of buildings) {
     if (b.level === "ruined") continue;
     if (b.upgradeEndDate) continue; // under construction — no production
-    const bp = BUILDING_BLUEPRINTS[b.id];
+    const bp = workplaceBlueprint(b.id);
     if (!bp) continue;
     const stats = bp[b.level as Level];
 

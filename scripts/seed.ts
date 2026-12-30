@@ -102,7 +102,7 @@ const buildingData = [
   {
     id: "builders_guild", name: "Builders' Guild", level: "level_1",
     goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, spriteSize: 60, workers: 0,
-    description: "Leilon's guild of carpenters, masons, and craftsmen. The more builders employed here, the cheaper it becomes to restore and upgrade the town's other buildings.",
+    description: "Leilon's guild of carpenters, masons, and craftsmen. Each project reserves builders until completion.",
     mapX: 1843, mapY: 842,
   },
   {

@@ -18,6 +18,7 @@ export const city = sqliteTable("city", {
   totalDeceased: integer("total_deceased").notNull().default(0),
   morale: integer("morale").notNull().default(0), // base morale set by DM, -100 to 100
   playerPassword: text("player_password"), // shared password for player access (nullable = no login required yet)
+  plotState: text("plot_state").notNull().default('{"base":1,"levels":{}}'),
   hiddenBuildings: text("hidden_buildings").notNull().default("[]"),    // JSON array of building IDs not shown on map
   concealedBuildings: text("concealed_buildings").notNull().default("[]"), // JSON array of building IDs shown as "???"
   seasonOverride: text("season_override"),
@@ -25,6 +26,8 @@ export const city = sqliteTable("city", {
   stormActive: integer("storm_active").notNull().default(0),             // 1 = storm event active
   stormMessage: text("storm_message").notNull().default(""),             // DM-editable message shown to players
   musicTrack: text("music_track"),                                       // filename served at /api/music/<name>; null = no music
+  achievements: text("achievements").notNull().default("{}"),
+  rebuildingGoals: text("rebuilding_goals"),
   showWalkers: integer("show_walkers").notNull().default(1),
   nightMode: integer("night_mode").notNull().default(0),                 // 1 = dark veil over the map
   palisadeMapX: integer("palisade_map_x").notNull().default(2048),       // map-canvas pixel coords for the palisade nameplate

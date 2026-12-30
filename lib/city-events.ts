@@ -1,3 +1,4 @@
+import { readLand } from "@/lib/plots";
 import { eventPool, type EventPool } from "./event-details";
 import { randomInt, randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
@@ -26,7 +27,7 @@ export function eventDeck(tx: Connection) {
   const residents = all.filter(c => !c.draft);
   const living = residents.filter(c => c.status !== "dead");
   const present = living.filter(c => !c.away).length;
-  const sites = withWorkforce(workplaces(tx.select().from(buildings).all(), town.palisadeLevel),
+  const sites = withWorkforce(workplaces(tx.select().from(buildings).all(), town.palisadeLevel, town.plotState),
     residents, !!town.professionsEnabled, town.currentDate).filter(b => !JSON.parse(town.hiddenBuildings).includes(b.id));
   const morale = cityConditions(town,sites,present,residents.length-living.length,living.filter(c=>c.status==="injured").length).effectiveMorale;
   const active = sites.filter(b => b.level !== "ruined" && !b.upgradeEndDate && !isBuildingClosed(b));
@@ -50,7 +51,7 @@ export function eventDeck(tx: Connection) {
   if (site("market")) add("merchant","Bogaty kupiec opłacił miejsce na targu","A wealthy merchant paid for a market stall",5 + security*.15,{gold:10});
   if (morale < 0 && crew.length >= 2) add("strike","Strajk robotników","Workers on strike",8 + (-morale)*.35,{},crew);
   if (town.materials >= 5) add("theft","Kradzież materiałów budowlanych","Building supplies stolen",2 + risk*25,{materials:-5});
-  if (sites.some(b=>b.upgradeEndDate)) add("find","Sprzedano srebrną broszę znalezioną na budowie","Silver brooch found during construction and sold",12,{gold:15});
+  if (readLand(town.plotState).project || sites.some(b=>b.upgradeEndDate)) add("find","Sprzedano srebrną broszę znalezioną na budowie","Silver brooch found during construction and sold",12,{gold:15});
   if (town.food >= 10 + foodBudget(residents,active).total) add("sale","Sprzedaż nadwyżek żywności","Sale of surplus food",8 + security*.09,{food:-10,gold:5});
   if (builders.length >= 2) add("brawl","Bójka budowniczych","Builders’ brawl",3 + risk*8 + unrest*8,{},builders);
   add("driftwood","Fale wyrzuciły na brzeg drewno","Driftwood washed ashore",10 + morale*.07,{materials:3});

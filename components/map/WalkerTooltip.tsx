@@ -28,7 +28,7 @@ function CitizenRow({person}: {person: WalkerProfile}) {
   const tr = useTranslation();
   const portrait = usePortraitUrl(person.portrait);
   const [failed, setFailed] = useState(false);
-  return <div className="flex items-center gap-3 p-4 border-t border-[var(--civic-border)]">
+  return <div className="flex items-center gap-3 p-4">
     <div className="flex size-14 shrink-0 items-center justify-center rounded-full overflow-hidden border border-[#99773c] bg-[#e6d3ad] text-[#755427]"
       style={{fontFamily:"var(--font-cinzel),serif"}}>
       {portrait && !failed ? <img src={portrait} alt="" onError={()=>setFailed(true)} className="size-full object-cover" />
@@ -51,13 +51,16 @@ export function ResidentCard({card,people,close,position}: {
   const tr = useTranslation();
   return (
       <aside ref={card} data-resident-card aria-label={tr("Following citizen")} onMouseDown={e=>e.stopPropagation()}
-        className="absolute left-0 top-0 z-30 w-[304px] cursor-default rounded border pr-6"
-        style={{...position, background:"var(--civic-parchment)", borderColor:"var(--civic-border-strong)", boxShadow:"var(--civic-shadow)"}}>
+        className="absolute left-0 top-0 z-30 w-[304px] max-w-[calc(100%-16px)] cursor-default pr-6"
+        style={{...position, background:"var(--civic-parchment)", color:"var(--civic-ink)",
+          clipPath:"var(--civic-sheet-edge)", font:"14px/1.5 var(--font-im-fell),Georgia,serif"}}>
         <div className="absolute right-2 top-2">
           <button type="button" className="civic-modal-close cursor-pointer" style={{width:26,height:26}}
             aria-label={tr("Stop following")} onClick={close}><X size={15}/></button>
         </div>
-        {people.map(person=><CitizenRow key={person.id} person={person} />)}
+        <div className="divide-y divide-[var(--civic-border)]">
+          {people.map(person=><CitizenRow key={person.id} person={person} />)}
+        </div>
       </aside>
   );
 }

@@ -1,3 +1,4 @@
+import { useParchmentSound } from "./Parchment";
 import { useTranslation } from "@/lib/i18n";
 import { useSwipeBack } from "./MobileBack";
 import type { ReactNode } from "react";
@@ -16,6 +17,7 @@ export type CivicHeaderProps = {
 export default function CivicHeader({ title, subtitle, onClose, leading, actions, closeLabel, compact = false }: CivicHeaderProps) {
   const tr = useTranslation();
   const back = useSwipeBack();
+  useParchmentSound();
   return <header style={actions ? { gap: 8 } : undefined} className={`civic-modal-header${compact ? " civic-modal-header-compact" : ""}`}>
     <div className="civic-modal-heading">{leading}<div>
       <h2 className="civic-modal-title">{title}</h2>

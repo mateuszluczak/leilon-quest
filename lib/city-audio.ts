@@ -32,6 +32,7 @@ export class AudioScene {
   weather: Weather = "clear";
   season = "";
   speak?: (speaker: string, key: string, lines: string[]) => void;
+  parchment?: () => void;
   interfaceSound?: (action: "gazette" | "quests" | "economy" | "tech" | "citizens" | "city" | "settings" | "filter") => void;
   openBuilding?: (id: string) => void;
   timeLapse?: (dawnSeconds: number | null) => void;

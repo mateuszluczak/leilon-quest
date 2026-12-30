@@ -63,16 +63,18 @@ export default function GazetteFeed({ cityDate, onOpen }: { cityDate: string; on
     try { localStorage.setItem(key, minimized ? "0" : "1"); } catch { /* Session only. */ }
   }
 
-  const label = minimized ? tr("Expand Gazette") : tr("Minimize Gazette");
+  const empty = records.length === 0;
+  const compact = minimized || empty;
+  const label = empty ? tr("The Leilon Chronicle") : minimized ? tr("Expand Chronicle") : tr("Minimize Chronicle");
   return <>
-  {records.length > 0 && <aside className={minimized ? styles.mini : styles.feed} aria-label={tr("The Leilon Gazette")} aria-live="polite">
-    <button type="button" onClick={toggle} title={label} aria-expanded={!minimized}
+  <aside className={compact ? styles.mini : styles.feed} aria-label={tr("The Leilon Chronicle")} aria-live="polite">
+    <button type="button" onClick={empty ? onOpen : toggle} title={label} aria-expanded={empty ? undefined : !minimized} aria-haspopup={empty ? "dialog" : undefined}
       aria-label={unread ? label + " (" + unread + ")" : label}
       className={`${styles.toggle} grid size-8 cursor-pointer place-items-center rounded border border-stone-700/60 bg-stone-950/85 text-stone-300 transition hover:bg-stone-800 hover:text-white`}>
-      {minimized ? <><ScrollText size={17} aria-hidden />{unread > 0 && <span className={styles.badge}>{unread}</span>}</> : <ChevronDown size={18} aria-hidden />}
+      {compact ? <><ScrollText size={17} aria-hidden />{unread > 0 && <span className={styles.badge}>{unread}</span>}</> : <ChevronDown size={18} aria-hidden />}
     </button>
-    <div hidden={minimized}>
-    <h3><button type="button" aria-haspopup="dialog" onClick={onOpen}>{tr("The Leilon Gazette")}
+    <div hidden={compact}>
+    <h3><button type="button" aria-haspopup="dialog" onClick={onOpen}>{tr("The Leilon Chronicle")}
     </button></h3>
     <div className={styles.entries} onWheel={event => event.stopPropagation()}>
     {records.map(record => {
@@ -85,7 +87,7 @@ export default function GazetteFeed({ cityDate, onOpen }: { cityDate: string; on
     })}
     </div>
     </div>
-  </aside>}
+  </aside>
   {quest && <QuestDetails quest={quest} cityDate={cityDate} onClose={() => setQuest(null)} />}
   </>;
 }

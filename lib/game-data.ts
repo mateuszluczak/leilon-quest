@@ -1,4 +1,4 @@
-export type Level = "ruined" | "level_1" | "level_2" | "level_3";
+export type Level = "ruined" | "level_1" | "level_2" | "level_3" | "level_4";
 
 export type BuildingStaffing = Pick<import("./schema").Building, "id" | "level" | "upgradeEndDate" | "workers" | "notableWorkers">;
 
@@ -8,6 +8,7 @@ export function isBuildingClosed(b: BuildingStaffing): boolean {
 }
 
 export function buildingStatusLabel(building: BuildingStaffing, label: string): string {
+  if(building.id==="settlers_camp" && !building.upgradeEndDate)return "Temporary shelter";
   return isBuildingClosed(building) ? `${label} · Closed` : label;
 }
 
@@ -16,13 +17,20 @@ export const NEXT_LEVEL: Record<Level, Level | null> = {
   level_1: "level_2",
   level_2: "level_3",
   level_3: null,
+  level_4: null,
 };
+
+export function nextBuildingLevel(id: string, level: Level): Level | null {
+  if(id==="settlers_camp")return null;
+  return NEXT_LEVEL[level];
+}
 
 export const PREV_LEVEL: Record<Level, Level | null> = {
   ruined: null,
   level_1: "ruined",
   level_2: "level_1",
   level_3: "level_2",
+  level_4: "level_3",
 };
 
 export const LEVEL_LABEL: Record<Level, string> = {
@@ -30,6 +38,7 @@ export const LEVEL_LABEL: Record<Level, string> = {
   level_1: "Level 1",
   level_2: "Level 2",
   level_3: "Level 3",
+  level_4: "Level 4",
 };
 
 export type LevelStats = {
@@ -58,7 +67,7 @@ const unstaffedWall: LevelStats = {
 // Temporary shelter reduces the penalty without adding permanent homes.
 export const FULL_HOUSING_PENALTY_PERCENT = 25;
 export const HOUSING_PENALTY: Record<Level, number> = {
-  ruined: 20, level_1: 15, level_2: 10, level_3: 5,
+  ruined: 20, level_1: 15, level_2: 10, level_3: 5, level_4: 5,
 };
 
 export function campEffect(level: Level) {
@@ -87,41 +96,60 @@ export const FOOD_PER_POPULATION = 5;
  *
  * Flat buildings: produce at a fixed rate regardless of workers.
  */
-export const BUILDING_BLUEPRINTS: Record<string, Record<Level, LevelStats>> = {
+export const homes = {
+  house: {size:[3,3], unit:1},
+  houseM: {size:[4,5], unit:2},
+  houseL: {size:[6,6], unit:3},
+} as const;
+
+export function homeStep(key:keyof typeof homes, target:number) {
+  const {size,unit}=homes[key];
+  const gold=unit*([0,20,12,14][target]??0);
+  return {size, beds:unit*(target+1), food:0, gold, materials:gold/2, days:unit+1};
+}
+
+function largeHouse(level:number): LevelStats {
+  const next=level<3 ? homeStep("houseL",level+1) : null;
+  return {goldPerDay:0,matsPerDay:0,foodPerDay:0,workersMax:0,wagePerWorker:0,matsPerWorker:0,foodPerWorker:0,
+    housingCapacity:level ? homeStep("houseL",level).beds : 0,
+    upgradeCost:next ? {gold:next.gold,materials:next.materials} : null,upgradeDays:next?.days??0};
+}
+
+export const BUILDING_BLUEPRINTS: Record<string, Record<Exclude<Level, "level_4">, LevelStats> & Record<string, LevelStats>> = {
   fishery: {
-    ruined:  { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0,  wagePerWorker: 1, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 100, materials: 45  }, upgradeDays: 3 },
-    level_1: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 5,  wagePerWorker: 1, matsPerWorker: 0, foodPerWorker: 3, housingCapacity: 0, upgradeCost: { gold: 200, materials: 90  }, upgradeDays: 5 },
-    level_2: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 10, wagePerWorker: 1, matsPerWorker: 0, foodPerWorker: 5, housingCapacity: 0, upgradeCost: { gold: 400, materials: 180 }, upgradeDays: 6 },
+    ruined:  { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0,  wagePerWorker: 1, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 100, materials: 45 }, upgradeDays: 3 },
+    level_1: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 5,  wagePerWorker: 1, matsPerWorker: 0, foodPerWorker: 3, housingCapacity: 0, upgradeCost: { gold: 150, materials: 70 }, upgradeDays: 5 },
+    level_2: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 10, wagePerWorker: 1, matsPerWorker: 0, foodPerWorker: 5, housingCapacity: 0, upgradeCost: { gold: 250, materials: 115 }, upgradeDays: 6 },
     level_3: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 15, wagePerWorker: 1, matsPerWorker: 0, foodPerWorker: 7, housingCapacity: 0, upgradeCost: null,                           upgradeDays: 0 },
   },
   market: {
-    ruined:  { goldPerDay: 0,  matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 120, materials: 60  }, upgradeDays: 2 },
-    level_1: { goldPerDay: 8,  matsPerDay: 0, foodPerDay: 3, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 240, materials: 120 }, upgradeDays: 3 },
-    level_2: { goldPerDay: 15, matsPerDay: 0, foodPerDay: 5, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 480, materials: 240 }, upgradeDays: 5 },
+    ruined:  { goldPerDay: 0,  matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 120, materials: 60 }, upgradeDays: 2 },
+    level_1: { goldPerDay: 8,  matsPerDay: 0, foodPerDay: 3, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 180, materials: 90 }, upgradeDays: 3 },
+    level_2: { goldPerDay: 15, matsPerDay: 0, foodPerDay: 5, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 300, materials: 150 }, upgradeDays: 5 },
     level_3: { goldPerDay: 25, matsPerDay: 0, foodPerDay: 8, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: null,                           upgradeDays: 0 },
   },
   tavern: {
-    ruined:  { goldPerDay: 0,  matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0,                upgradeCost: { gold: 80,  materials: 38  }, upgradeDays: 2 },
-    level_1: { goldPerDay: 6,  matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0,                upgradeCost: { gold: 160, materials: 75  }, upgradeDays: 3 },
-    level_2: { goldPerDay: 10, matsPerDay: 0, foodPerDay: 0, workersMax: 1, wagePerWorker: 1, goldPerWorker: 2, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, moraleBonus: 10, upgradeCost: { gold: 320, materials: 150 }, upgradeDays: 5 },
+    ruined:  { goldPerDay: 0,  matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0,                upgradeCost: { gold: 80, materials: 40 }, upgradeDays: 2 },
+    level_1: { goldPerDay: 6,  matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0,                upgradeCost: { gold: 120, materials: 60 }, upgradeDays: 3 },
+    level_2: { goldPerDay: 10, matsPerDay: 0, foodPerDay: 0, workersMax: 1, wagePerWorker: 1, goldPerWorker: 2, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, moraleBonus: 10, upgradeCost: { gold: 200, materials: 100 }, upgradeDays: 5 },
     level_3: { goldPerDay: 16, matsPerDay: 0, foodPerDay: 0, workersMax: 2, wagePerWorker: 1, goldPerWorker: 2, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, moraleBonus: 20, upgradeCost: null,                           upgradeDays: 0 },
   },
   temple: {
-    ruined:  { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0,                upgradeCost: { gold: 90,  materials: 53  }, upgradeDays: 3 },
-    level_1: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 2, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0,                upgradeCost: { gold: 180, materials: 105 }, upgradeDays: 5 },
-    level_2: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 4, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, moraleBonus: 10, upgradeCost: { gold: 360, materials: 210 }, upgradeDays: 6 },
+    ruined:  { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0,                upgradeCost: { gold: 90, materials: 50 }, upgradeDays: 3 },
+    level_1: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 2, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0,                upgradeCost: { gold: 135, materials: 75 }, upgradeDays: 5 },
+    level_2: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 4, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, moraleBonus: 10, upgradeCost: { gold: 225, materials: 125 }, upgradeDays: 6 },
     level_3: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 7, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, moraleBonus: 20, upgradeCost: null,                           upgradeDays: 0 },
   },
   tower_of_talivar: {
-    ruined:  { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 320,  materials: 180 }, upgradeDays: 5 },
-    level_1: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 640,  materials: 360 }, upgradeDays: 5 },
-    level_2: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 1280, materials: 720 }, upgradeDays: 6 },
+    ruined:  { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 150, materials: 100 }, upgradeDays: 5 },
+    level_1: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 250, materials: 150 }, upgradeDays: 5 },
+    level_2: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 400, materials: 250 }, upgradeDays: 6 },
     level_3: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: null,                            upgradeDays: 0 },
   },
   smithy: {
-    ruined:  { goldPerDay: 0, matsPerDay: 0,  foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 60,  materials: 75  }, upgradeDays: 3 },
-    level_1: { goldPerDay: 0, matsPerDay: 5,  foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 120, materials: 150 }, upgradeDays: 3 },
-    level_2: { goldPerDay: 0, matsPerDay: 10, foodPerDay: 0, workersMax: 1, wagePerWorker: 1, matsPerWorker: 4, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 240, materials: 300 }, upgradeDays: 5 },
+    ruined:  { goldPerDay: 0, matsPerDay: 0,  foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 60, materials: 75 }, upgradeDays: 3 },
+    level_1: { goldPerDay: 0, matsPerDay: 5,  foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 90, materials: 115 }, upgradeDays: 3 },
+    level_2: { goldPerDay: 0, matsPerDay: 10, foodPerDay: 0, workersMax: 1, wagePerWorker: 1, matsPerWorker: 4, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 150, materials: 190 }, upgradeDays: 5 },
     level_3: { goldPerDay: 0, matsPerDay: 18, foodPerDay: 0, workersMax: 2, wagePerWorker: 1, matsPerWorker: 4, foodPerWorker: 0, housingCapacity: 0, upgradeCost: null,                           upgradeDays: 0 },
   },
   palisade: {
@@ -130,46 +158,46 @@ export const BUILDING_BLUEPRINTS: Record<string, Record<Level, LevelStats>> = {
     level_3: { ...unstaffedWall, workersMax: GATE_GUARDS, wagePerWorker: 1 },
   },
   barracks: {
-    ruined:  { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0,  wagePerWorker: 1, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 100, materials: 90  }, upgradeDays: 3 },
-    level_1: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 5,  wagePerWorker: 1, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 200, materials: 180 }, upgradeDays: 5 },
-    level_2: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 10, wagePerWorker: 1, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 400, materials: 360 }, upgradeDays: 6 },
-    level_3: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 15, wagePerWorker: 1, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: null,                           upgradeDays: 0 },
+    ruined:  { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0,  wagePerWorker: 1, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 100, materials: 90 }, upgradeDays: 3 },
+    level_1: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 10,  wagePerWorker: 1, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 130, materials: 110 }, upgradeDays: 5 },
+    level_2: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 20, wagePerWorker: 1, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 200, materials: 180 }, upgradeDays: 6 },
+    level_3: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 30, wagePerWorker: 1, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: null,                           upgradeDays: 0 },
   },
   graveyard: {
-    ruined:  { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, graveCapacity:  0, upgradeCost: { gold: 60,  materials: 60  }, upgradeDays: 2 },
-    level_1: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, graveCapacity: 10, upgradeCost: { gold: 120, materials: 120 }, upgradeDays: 3 },
-    level_2: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, graveCapacity: 20, upgradeCost: { gold: 240, materials: 240 }, upgradeDays: 5 },
+    ruined:  { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, graveCapacity:  0, upgradeCost: { gold: 60, materials: 60 }, upgradeDays: 2 },
+    level_1: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, graveCapacity: 10, upgradeCost: { gold: 90, materials: 90 }, upgradeDays: 3 },
+    level_2: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, graveCapacity: 20, upgradeCost: { gold: 150, materials: 150 }, upgradeDays: 5 },
     level_3: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, graveCapacity: 35, upgradeCost: null,                           upgradeDays: 0 },
   },
   lumberyard: {
-    ruined:  { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0,  wagePerWorker: 1, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 100, materials: 90  }, upgradeDays: 2 },
-    level_1: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 10, wagePerWorker: 1, matsPerWorker: 2, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 200, materials: 180 }, upgradeDays: 3 },
-    level_2: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 15, wagePerWorker: 1, matsPerWorker: 4, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 400, materials: 360 }, upgradeDays: 5 },
+    ruined:  { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0,  wagePerWorker: 1, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 100, materials: 90 }, upgradeDays: 2 },
+    level_1: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 10, wagePerWorker: 1, matsPerWorker: 2, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 150, materials: 135 }, upgradeDays: 3 },
+    level_2: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 15, wagePerWorker: 1, matsPerWorker: 4, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 250, materials: 225 }, upgradeDays: 5 },
     level_3: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 20, wagePerWorker: 1, matsPerWorker: 6, foodPerWorker: 0, housingCapacity: 0, upgradeCost: null,                           upgradeDays: 0 },
   },
   pinchwit_farm: {
-    ruined:  { goldPerDay: 0, matsPerDay: 0, foodPerDay:  0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 60,  materials: 30  }, upgradeDays: 2 },
-    level_1: { goldPerDay: 3, matsPerDay: 0, foodPerDay: -2, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 120, materials: 60  }, upgradeDays: 3 },
-    level_2: { goldPerDay: 6, matsPerDay: 0, foodPerDay: -4, workersMax: 2, wagePerWorker: 1, matsPerWorker: 0, foodPerWorker: 5, housingCapacity: 0, upgradeCost: { gold: 240, materials: 120 }, upgradeDays: 5 },
+    ruined:  { goldPerDay: 0, matsPerDay: 0, foodPerDay:  0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 60, materials: 30 }, upgradeDays: 2 },
+    level_1: { goldPerDay: 3, matsPerDay: 0, foodPerDay: -2, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 90, materials: 45 }, upgradeDays: 3 },
+    level_2: { goldPerDay: 6, matsPerDay: 0, foodPerDay: -4, workersMax: 2, wagePerWorker: 1, matsPerWorker: 0, foodPerWorker: 5, housingCapacity: 0, upgradeCost: { gold: 150, materials: 75 }, upgradeDays: 5 },
     level_3: { goldPerDay: 10, matsPerDay: 0, foodPerDay: -7, workersMax: 4, wagePerWorker: 1, matsPerWorker: 0, foodPerWorker: 5, housingCapacity: 0, upgradeCost: null,                           upgradeDays: 0 },
   },
   builders_guild: {
-    ruined:  { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0,  wagePerWorker: 1, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 80,  materials: 45  }, upgradeDays: 2 },
-    level_1: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 10, wagePerWorker: 1, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 160, materials: 90  }, upgradeDays: 3 },
-    level_2: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 15, wagePerWorker: 1, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 320, materials: 180 }, upgradeDays: 5 },
+    ruined:  { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0,  wagePerWorker: 1, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 80, materials: 45 }, upgradeDays: 2 },
+    level_1: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 10, wagePerWorker: 1, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 100, materials: 60 }, upgradeDays: 3 },
+    level_2: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 15, wagePerWorker: 1, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 160, materials: 100 }, upgradeDays: 5 },
     level_3: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 20, wagePerWorker: 1, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: null,                           upgradeDays: 0 },
   },
   barge_yard: {
-    ruined:  { goldPerDay: 0,  matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 100, materials: 80  }, upgradeDays: 3 },
-    level_1: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 2, wagePerWorker: 1, goldPerWorker: 5, materialCostPerWorker: 2, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 200, materials: 160 }, upgradeDays: 4 },
-    level_2: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 4, wagePerWorker: 1, goldPerWorker: 6, materialCostPerWorker: 2, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 400, materials: 320 }, upgradeDays: 6 },
+    ruined:  { goldPerDay: 0,  matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 100, materials: 80 }, upgradeDays: 3 },
+    level_1: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 2, wagePerWorker: 1, goldPerWorker: 5, materialCostPerWorker: 2, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 150, materials: 120 }, upgradeDays: 4 },
+    level_2: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 4, wagePerWorker: 1, goldPerWorker: 6, materialCostPerWorker: 2, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 250, materials: 200 }, upgradeDays: 6 },
     level_3: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 6, wagePerWorker: 1, goldPerWorker: 7, materialCostPerWorker: 2, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: null,                           upgradeDays: 0 },
   },
   // ── Special locations ──────────────────────────────────────────────────────
   aubreys_shoppe: {
-    ruined:  { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 100, materials: 50 }, upgradeDays: 2 },
-    level_1: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 200, materials: 100 }, upgradeDays: 4 },
-    level_2: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 400, materials: 200 }, upgradeDays: 6 },
+    ruined:  { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 80, materials: 40 }, upgradeDays: 2 },
+    level_1: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 120, materials: 60 }, upgradeDays: 4 },
+    level_2: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 200, materials: 100 }, upgradeDays: 6 },
     level_3: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: null, upgradeDays: 0 },
   },
   // ── Housing buildings ──────────────────────────────────────────────────────
@@ -180,10 +208,8 @@ export const BUILDING_BLUEPRINTS: Record<string, Record<Level, LevelStats>> = {
     level_3: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: null,                           upgradeDays: 0 },
   },
   residential: {
-    ruined:  { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity:  0, upgradeCost: { gold: 120, materials:  60 }, upgradeDays: 5 },
-    level_1: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 30, upgradeCost: { gold: 240, materials: 120 }, upgradeDays: 6 },
-    level_2: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 50, upgradeCost: { gold: 480, materials: 240 }, upgradeDays: 8 },
-    level_3: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 75, upgradeCost: null,                          upgradeDays: 0 },
+    ruined:largeHouse(0), level_1:largeHouse(1), level_2:largeHouse(2), level_3:largeHouse(3),
+    level_4:largeHouse(4), // Read older saves; no new level IV projects.
   },
 };
 
@@ -201,49 +227,22 @@ export const MARKET_RATES: Record<Level, number | null> = {
   level_1: 2,
   level_2: 1.5,
   level_3: 1.25,
+  level_4: null,
 };
 
-/** 2% cost/time reduction per builder assigned, capped at 90%. Does not apply to the guild itself. */
-export const BUILDER_DISCOUNT_PER_WORKER = 0.02;
-export const BUILDER_DISCOUNT_MAX = 0.9;
-
-/** Compute the discount fraction (0–BUILDER_DISCOUNT_MAX) for a given number of builders. */
-export function builderDiscount(buildersCount: number): number {
-  return Math.min(buildersCount * BUILDER_DISCOUNT_PER_WORKER, BUILDER_DISCOUNT_MAX);
-}
-
-/** Reduce construction days by 2% per builder (minimum 1 day). */
-export function computeUpgradeDays(baseDays: number, buildersCount: number): number {
-  const discount = builderDiscount(buildersCount);
-  return Math.max(1, Math.round(baseDays * (1 - discount)));
-}
-
-export function computeUpgradeCost(
-  baseCost: { gold: number; materials: number },
-  buildersCount: number,
-): { gold: number; materials: number } {
-  const discount = builderDiscount(buildersCount);
-  return {
-    gold: Math.ceil(baseCost.gold * (1 - discount)),
-    materials: Math.ceil(baseCost.materials * (1 - discount)),
-  };
-}
-
 export const GUARD_SAFETY_CAP: Record<Level, number> = {
-  ruined: 0, level_1: 80, level_2: 90, level_3: 99,
+  ruined: 0, level_1: 80, level_2: 90, level_3: 99, level_4: 99,
 };
 
 // Indexed by the current level. Each entry describes the next upgrade.
 export const PALISADE_UPGRADES = [
-  { name: "Fixed Palisade", safety: 5, days: 10, cost: { gold: 80, materials: 480 } },
-  { name: "Gates", safety: 10, days: 7, cost: { gold: 160, materials: 600 } },
-  { name: "Reinforced Walls", safety: 15, days: 14, cost: { gold: 320, materials: 720 } },
+  { name: "Fixed Palisade", safety: 5, days: 10, cost: { gold: 60, materials: 300 } },
+  { name: "Gates", safety: 10, days: 7, cost: { gold: 120, materials: 400 } },
+  { name: "Reinforced Walls", safety: 15, days: 14, cost: { gold: 200, materials: 500 } },
 ] as const;
 
-export function palisadeUpgrade(level: number, builders: number) {
-  const step = PALISADE_UPGRADES[level];
-  if (!step) return null;
-  return { ...step, cost: computeUpgradeCost(step.cost, builders), days: computeUpgradeDays(step.days, builders) };
+export function palisadeUpgrade(level: number) {
+  return PALISADE_UPGRADES[level] ?? null;
 }
 
 export function palisadeBonus(level: number, gateGuards = 0) {
@@ -276,4 +275,22 @@ export function completedUpgrade(id: string, level: Level) {
     ...(stats && { goldPerDay: stats.goldPerDay, matsPerDay: stats.matsPerDay, foodPerDay: stats.foodPerDay }),
     upgradeEndDate: null, upgradePrevLevel: null, upgradeBuildersCount: null,
   };
+}
+
+function farmStats(workersMax:number,foodPerWorker:number):LevelStats {
+  return {workersMax,foodPerWorker,wagePerWorker:1,foodPerDay:0,goldPerDay:0,matsPerDay:0,
+    matsPerWorker:0,housingCapacity:0,upgradeCost:null,upgradeDays:0};
+}
+// Plot farms are fixed-size workplaces. The tier encodes size, not an upgrade path.
+export const farmBlueprint = {
+  ruined:farmStats(0,0), level_1:farmStats(1,2), level_2:farmStats(2,2.5), level_3:farmStats(3,3),
+};
+export function workplaceBlueprint(id:string): typeof BUILDING_BLUEPRINTS[string] {
+  return id.startsWith("farm-") ? farmBlueprint : BUILDING_BLUEPRINTS[id];
+}
+
+export function producesResources(b: Pick<import("./schema").Building,"id"|"goldPerDay"|"matsPerDay"|"foodPerDay">){
+  return b.goldPerDay>0 || b.matsPerDay>0 || b.foodPerDay>0 ||
+    Object.values(workplaceBlueprint(b.id)??{}).some(s=>s.goldPerDay>0 || s.matsPerDay>0 ||
+      s.foodPerDay>0 || (s.goldPerWorker??0)>0 || s.matsPerWorker>0 || s.foodPerWorker>0);
 }

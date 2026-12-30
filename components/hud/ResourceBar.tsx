@@ -1,5 +1,6 @@
 "use client";
 
+import { GoldIcon, MaterialsIcon, FoodIcon, PopulationIcon, HousingIcon, MoraleIcon } from "@/components/hud/CityIcons";
 import { resourceDisplay } from "@/lib/resource-display";
 
 import { useTranslation } from "@/lib/i18n";
@@ -9,7 +10,7 @@ import type { City } from "@/lib/schema";
 import type { CitySnapshot, DailyRates } from "@/lib/types";
 import styles from "./CityHeader.module.css";
 import { formatHarptosDate } from "@/lib/harptos";
-import { Coins, Hammer, Heart, Home, Users, Wheat } from "lucide-react";
+
 
 interface ResourceBarProps {
   city: City;
@@ -35,7 +36,7 @@ export default function ResourceBar({ city, dailyRates, housing, population, sto
       {/* Left: Gold + Materials + Food */}
       <div className={styles.group} style={{ justifyContent: "flex-end", paddingRight: "20px" }}>
         <Stat
-          icon={<Coins size={16} />}
+          icon={<GoldIcon size={21} />}
           value={city.gold}
           delta={dailyRates.gold}
           label={tr("Gold")}
@@ -43,7 +44,7 @@ export default function ResourceBar({ city, dailyRates, housing, population, sto
           tooltip={<GoldTooltip rates={dailyRates} />}
         />
         <Stat
-          icon={<Hammer size={16} />}
+          icon={<MaterialsIcon size={21} />}
           value={city.materials}
           delta={dailyRates.materials}
           label={tr("Materials")}
@@ -51,7 +52,7 @@ export default function ResourceBar({ city, dailyRates, housing, population, sto
           tooltip={<MaterialsTooltip rates={dailyRates} />}
         />
         <Stat
-          icon={<Wheat size={16} />}
+          icon={<FoodIcon size={21} />}
           value={city.food}
           delta={dailyRates.food}
           label={tr("Food")}
@@ -320,7 +321,7 @@ function HousingStat({ penalty, capacity, settlers, population, graveCapacity, g
       </TooltipPanel>
     }>
       <div style={{ display: "flex", alignItems: "center", gap: "5px", cursor: "default" }}>
-        <span style={{ color, opacity: 0.9 }}><Home size={16} /></span>
+        <span style={{ color, opacity: 0.9 }}><HousingIcon size={21} /></span>
         <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: "1px" }}>
           <span className={styles.value}>
             {housed}/{capacity}
@@ -373,7 +374,7 @@ function MoraleStat({ baseMorale, effectiveMorale, gravePenalty, housingPenalty,
       </TooltipPanel>
     }>
       <div style={{ display: "flex", alignItems: "center", gap: "5px", cursor: "default" }}>
-        <span style={{ color: iconColor, opacity: 0.9 }}><Heart size={16} /></span>
+        <span style={{ color: iconColor, opacity: 0.9 }}><MoraleIcon size={21} /></span>
         <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: "1px" }}>
           <span className={styles.value} style={{ color }}>
             {tr(displayText)}
@@ -406,7 +407,7 @@ function PopStat({ value, working, freePopulation, injured }: { value: number; w
       </TooltipPanel>
     }>
       <div style={{ display: "flex", alignItems: "center", gap: "5px", cursor: "default" }}>
-        <span style={{ color: "#7ab47a", opacity: 0.9 }}><Users size={16} /></span>
+        <span style={{ color: "#7ab47a", opacity: 0.9 }}><PopulationIcon size={21} /></span>
         <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: "1px" }}>
           <span className={styles.value}>
             {value.toLocaleString(tr("en-US"))}

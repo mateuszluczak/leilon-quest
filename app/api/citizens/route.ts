@@ -1,3 +1,4 @@
+import { readLand } from "@/lib/plots";
 import { availableWalkers } from "@/lib/walkers";
 import { workplaces } from "@/lib/gates";
 import { roster } from "@/lib/roster";
@@ -9,7 +10,7 @@ import { buildings, citizens, city, citizenParents, citizenSiblings } from "@/li
 import { relativesFor } from "@/lib/relationships";
 import { canWork, holdsWorkerSlot, citizenTypeLabel } from "@/lib/names";
 import { isDmAuthenticated, isPlayerAuthenticated } from "@/lib/auth";
-import { BUILDING_BLUEPRINTS, type Level } from "@/lib/game-data";
+import { workplaceBlueprint, type Level } from "@/lib/game-data";
 import { CITY_LOCKED_MESSAGE } from "@/lib/lock";
 import { emitCityUpdate } from "@/lib/sse";
 import type { CitizenAssignmentOptions, CitizenWithDetails } from "@/lib/types";
@@ -19,7 +20,7 @@ export async function GET() {
   const rawCitizens = db.select().from(citizens).all();
   const allCitizens = isDm ? rawCitizens : rawCitizens.filter((c) => c.draft !== 1);
   const cityRow = db.select().from(city).where(eq(city.id, 1)).get();
-  const allBuildings = workplaces(db.select().from(buildings).all(), cityRow?.palisadeLevel ?? 0);
+  const allBuildings = workplaces(db.select().from(buildings).all(), cityRow?.palisadeLevel ?? 0,cityRow?.plotState);
 
   const buildingMap = new Map(allBuildings.map((b) => [b.id, b.name]));
   const parentage = db.select().from(citizenParents).all();
@@ -28,7 +29,7 @@ export async function GET() {
   const hidden = JSON.parse(cityRow?.hiddenBuildings ?? "[]") as string[];
   const active = allBuildings.filter(b => !hidden.includes(b.id) && b.level !== "ruined" && !b.upgradeEndDate);
   const portions = foodBudget(roster(db, rawCitizens), active).portions;
-  const wages = new Map(active.map(b => [b.id, b.wagePerWorker ?? BUILDING_BLUEPRINTS[b.id]?.[b.level as Level]?.wagePerWorker ?? 0]));
+  const wages = new Map(active.map(b => [b.id, b.wagePerWorker ?? workplaceBlueprint(b.id)?.[b.level as Level]?.wagePerWorker ?? 0]));
   const enriched: CitizenWithDetails[] = allCitizens.map((c) => ({
     ...c,
     walkingSprite: isDm ? c.walkingSprite : null,
@@ -69,11 +70,11 @@ export async function GET() {
   const concealed = JSON.parse(cityRow?.concealedBuildings ?? "[]") as string[];
   const assignment: CitizenAssignmentOptions = {
     locked: cityRow?.locked === 1,
-    constructionName: allBuildings.find((b) => b.upgradeEndDate)?.name ?? null,
+    constructionName: allBuildings.find((b) => b.upgradeEndDate)?.name ?? (readLand(cityRow?.plotState).project ? "Housing" : null),
     locations: allBuildings
       .filter((b) => !hidden.includes(b.id) && !concealed.includes(b.id) && b.level !== "ruined")
       .flatMap((b) => {
-        const capacity = BUILDING_BLUEPRINTS[b.id]?.[b.level as Level]?.workersMax ?? 0;
+        const capacity = workplaceBlueprint(b.id)?.[b.level as Level]?.workersMax ?? 0;
         if (!capacity) return [];
         return [{
           id: b.id, name: b.name, capacity,
@@ -118,8 +119,8 @@ export async function PATCH(req: NextRequest) {
     if (!canWork(citizen)) return reject("Only present, uninjured citizens of working age can be assigned.");
     if (citizen.buildingId === buildingId) return null;
 
-    const allBuildings = workplaces(tx.select().from(buildings).all(), cityRow.palisadeLevel);
-    const construction = allBuildings.find((b) => b.upgradeEndDate);
+    const allBuildings = workplaces(tx.select().from(buildings).all(), cityRow.palisadeLevel, cityRow.plotState);
+    const construction = allBuildings.find((b) => b.upgradeEndDate) ?? (readLand(cityRow?.plotState).project ? {name:"Housing"} : null);
     if (citizen.buildingId === "builders_guild" && construction) {
       return reject(`Builders are locked while ${construction.name} is under construction.`, 409);
     }
@@ -129,7 +130,7 @@ export async function PATCH(req: NextRequest) {
       const target = allBuildings.find((b) => b.id === buildingId);
       if (!target || hidden.includes(buildingId) || concealed.includes(buildingId)) return reject("Location unavailable.");
       if (target.level === "ruined" || target.upgradeEndDate) return reject("This location is ruined or under construction.");
-      const capacity = BUILDING_BLUEPRINTS[buildingId]?.[target.level as Level]?.workersMax ?? 0;
+      const capacity = workplaceBlueprint(buildingId)?.[target.level as Level]?.workersMax ?? 0;
       const workers = tx.select().from(citizens).all().filter((c) => c.buildingId === buildingId && holdsWorkerSlot(c)).length;
       if (!capacity || workers >= capacity) return reject(`${target.name} has no free worker slots.`, 409);
     }

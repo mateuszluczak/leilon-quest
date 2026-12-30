@@ -1,8 +1,10 @@
 "use client";
 
+import { GoldIcon, MaterialsIcon, DaysIcon, CrewIcon } from "@/components/hud/CityIcons";
+import { buildingCrew } from "@/lib/plots";
 import { useTranslation } from "@/lib/i18n";
 import { useEffect, useRef, useState } from "react";
-import { Check, Coins, Feather, Fence, Hammer, Hourglass, Layers, LockKeyhole, Swords, Sparkles } from "lucide-react";
+import { Check, Feather, Fence, Hammer, LockKeyhole, Swords, Sparkles } from "lucide-react";
 import { formatHarptosDate } from "@/lib/harptos";
 import { GUILD_NAME, numerals } from "@/lib/guild";
 import { techTree, type Branch } from "@/lib/tech-tree";
@@ -118,10 +120,10 @@ export default function TechTreeOverlay({ snapshot, onClose }: { snapshot: CityS
               step.tier <= b.current ? <p>{tr("This level has already been built.")}</p> :
               cost && <>
                 <div className={styles.cost}>
-                  <span data-short={cost.gold > snapshot.city.gold}><Coins size={15} />{cost.gold} {tr("gold")}</span>
-                  <span data-short={cost.materials > snapshot.city.materials}><Layers size={15} />{cost.materials} {tr("materials")}</span>
-                  <span><Hourglass size={15} />{cost.days ? cost.days + " " + tr.noun(cost.days, "day") : tr("Instant")}</span>
-                  <small>{tr("For this step only · current builder discounts applied where eligible")}</small>
+                  <span data-short={cost.gold > snapshot.city.gold}><GoldIcon/>{cost.gold} {tr("gold")}</span>
+                  <span data-short={cost.materials > snapshot.city.materials}><MaterialsIcon/>{cost.materials} {tr("materials")}</span>
+                  <span><DaysIcon/>{cost.days ? cost.days + " " + tr.noun(cost.days, "day") : tr("Instant")}</span>
+                  <span><CrewIcon/>{buildingCrew(b.id,step.tier)} {tr("Required builders")}</span>
                 </div>
                 {step.requirement && <p>{tr(step.requirement)}</p>}
                 {step.tier > b.current + 1 && <p>{tr("Requires Level")} {numerals[step.tier - 1]} {tr("first.")}</p>}

@@ -1,3 +1,4 @@
+import { headers } from "next/headers";
 import { mapAssets } from "@/lib/map-assets";
 import { randomInt } from "node:crypto";
 import { formatHarptosDate } from "@/lib/harptos";
@@ -41,7 +42,10 @@ export function generateMetadata() {
   return { title: row ? `Leilon - ${formatHarptosDate(row.date)}` : "Leilon" };
 }
 
-export default async function PlayerPage() {
+export default async function PlayerPage({searchParams}:{searchParams:Promise<{sandbox?:string}>}) {
+  const dm=await isDmAuthenticated();
+  const sandbox=process.env.NODE_ENV==="development" && dm && (await searchParams).sandbox==="1" &&
+    /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test((await headers()).get("host")??"");
   const cityRow = db.select().from(city).where(eq(city.id, 1)).get();
 
   // Only require login if a player password has been set
@@ -60,11 +64,11 @@ export default async function PlayerPage() {
   }
 
   const residents = roster();
-  const allBuildings = withWorkforce(workplaces(db.select().from(buildings).all(), cityRow.palisadeLevel), residents, cityRow.professionsEnabled === 1, cityRow.currentDate);
+  const allBuildings = withWorkforce(workplaces(db.select().from(buildings).all(), cityRow.palisadeLevel, cityRow.plotState), residents, cityRow.professionsEnabled === 1, cityRow.currentDate);
   const hiddenBuildings = JSON.parse(cityRow.hiddenBuildings ?? "[]") as string[];
   const concealedBuildings = JSON.parse(cityRow.concealedBuildings ?? "[]") as string[];
   const activeBuildings = allBuildings.filter((b) => !hiddenBuildings.includes(b.id));
-  const allQuests = linkQuests(db.select().from(quests).all(), residents, await isDmAuthenticated());
+  const allQuests = linkQuests(db.select().from(quests).all(), residents, dm);
   const allLivingCitizens = residents.filter(c => !c.draft && c.status !== "dead");
 
   const livingNotables = allLivingCitizens.filter((c) => c.role === "notable");
@@ -118,11 +122,12 @@ export default async function PlayerPage() {
 
   const initial: CitySnapshot = {
     city: { ...cityRow, population: totalPop },
-    buildings: buildingsWithNpcs.filter(b => b.id !== "palisade"),
+    buildings: buildingsWithNpcs.filter(b => b.id !== "palisade" && !b.id.startsWith("farm-")),
+    farms: buildingsWithNpcs.filter(b=>b.id.startsWith("farm-")),
     gates: buildingsWithNpcs.find(b => b.id === "palisade"),
     population: { healthy, injured, exhausted: allLivingCitizens.filter(c => c.status === "exhausted").length },
     dailyRates: (() => {
-      const base = calculateDailyRates(activeBuildings, totalPop, notableCount, injured, effectiveMorale, 100, residents.length ? foodBudget(residents, activeBuildings).total : undefined, cityRow.materials);
+      const base = calculateDailyRates(activeBuildings, totalPop, notableCount, injured, effectiveMorale, 100, residents.length ? foodBudget(residents, activeBuildings).total : undefined, cityRow.materials,cityRow.plotState);
       return { ...base, working: assignedWorkers, freePopulation: Math.max(0, workable - assignedWorkers) };
     })(),
     housing, moraleModifier,
@@ -138,5 +143,5 @@ export default async function PlayerPage() {
     },
   };
 
-  return <CityView assets={mapAssets} initial={initial} loadingLine={loadingLines[randomInt(loadingLines.length)]} />;
+  return <CityView key={String(sandbox)} preview={sandbox} assets={mapAssets} initial={initial} loadingLine={loadingLines[randomInt(loadingLines.length)]} />;
 }

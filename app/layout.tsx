@@ -5,6 +5,7 @@ import type { Metadata, Viewport } from "next";
 import { IM_Fell_English, Cinzel_Decorative } from "next/font/google";
 import "@fontsource-variable/cinzel";
 import "./globals.css";
+import "../components/map/plots.css";
 import "@/components/map/terrain-weather.css";
 
 const imFell = IM_Fell_English({

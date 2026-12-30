@@ -1,275 +1,191 @@
 "use client";
 
-import { useTranslation } from "@/lib/i18n";
+
+import { GoldIcon, MaterialsIcon, FoodIcon } from "@/components/hud/CityIcons";
 import { useState } from "react";
+import { useTranslation } from "@/lib/i18n";
 import type { City } from "@/lib/schema";
 import { FULL_HOUSING_PENALTY_PERCENT } from "@/lib/game-data";
 import { clampMorale } from "@/lib/resources";
+import styles from "./ResourceManager.module.css";
 
 interface ResourceManagerProps {
   city: City;
   moraleModifier: number;
-  onAction: (url: string, body: object) => Promise<void>;
+  busy: boolean;
+  onAction: (url: string, body: object, onSuccess: () => void) => Promise<void>;
 }
 
-export default function ResourceManager({ city, moraleModifier, onAction }: ResourceManagerProps) {
-  const tr = useTranslation();
-  const [gold, setGold] = useState(0);
-  const [materials, setMaterials] = useState(0);
-  const [food, setFood] = useState(0);
-  const [reason, setReason] = useState("");
+const resources = [
+  { key: "gold", name: "Gold", Icon: GoldIcon, color: "text-amber-300" },
+  { key: "materials", name: "Materials", Icon: MaterialsIcon, color: "text-sky-300" },
+  { key: "food", name: "Food", Icon: FoodIcon, color: "text-orange-300" },
+] as const;
+const empty = { gold: "", materials: "", food: "" };
+const signed = (n: number) => n > 0 ? "+" + n : String(n);
 
-  const [moraleTarget, setMoraleTarget] = useState(city.morale);
-  const [moraleReason, setMoraleReason] = useState("");
-
-  async function handleResourceSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    await onAction("/api/admin/resources", { gold, materials, food, reason });
-    setGold(0);
-    setMaterials(0);
-    setFood(0);
-    setReason("");
-  }
-
-  async function handleMoraleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    await onAction("/api/admin/resources", { moraleTo: moraleTarget, reason: moraleReason });
-    setMoraleTarget(moraleTarget); // keep target (DM may want to adjust further)
-    setMoraleReason("");
-  }
-
-  const effectiveMorale = clampMorale(moraleTarget + moraleModifier);
-
-  return (
-    <div className="max-w-lg space-y-8">
-      {/* ── Gold / Materials / Food ── */}
-      <form onSubmit={handleResourceSubmit} className="space-y-5">
-        <p className="text-sm text-stone-400">
-          {tr("Adjust city resources. Use negative numbers to deduct. Values are clamped at 0.")}
-        </p>
-
-        {/* Current totals */}
-        <div className="flex gap-4 rounded-xl border border-stone-700/50 bg-stone-900/50 p-4">
-          <Stat label={tr("Gold")} value={city.gold} color="text-amber-400" />
-          <Stat label={tr("Materials")} value={city.materials} color="text-sky-400" />
-          <Stat label={tr("Food")} value={city.food} color="text-orange-400" />
-        </div>
-
-        {/* Adjustments */}
-        <div className="space-y-3">
-          <ResourceInput label={tr("Gold")} value={gold} onChange={setGold} color="text-amber-400" />
-          <ResourceInput label={tr("Materials")} value={materials} onChange={setMaterials} color="text-sky-400" />
-          <ResourceInput label={tr("Food")} value={food} onChange={setFood} color="text-orange-400" />
-        </div>
-
-        {/* Reason */}
-        <div>
-          <label className="mb-1.5 block text-xs font-bold uppercase tracking-widest text-stone-500">
-            {tr("Reason")} <span className="text-red-500">*</span>
-          </label>
-          <textarea
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            placeholder={tr("e.g. Players found a merchant's cache...")}
-            rows={2}
-            required
-            className="w-full rounded-lg border border-stone-700/60 bg-stone-800/60 px-3 py-2 text-sm text-stone-100 placeholder-stone-600 focus:border-amber-600/60 focus:outline-none resize-none"
-          />
-        </div>
-
-        <button
-          type="submit"
-          disabled={gold === 0 && materials === 0 && food === 0}
-          className="w-full rounded-lg bg-amber-700 px-4 py-2 text-sm font-semibold text-amber-100 transition hover:bg-amber-600 disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          {tr("Apply Adjustment")}
-        </button>
-      </form>
-
-      {/* ── Morale ── */}
-      <form onSubmit={handleMoraleSubmit} className="space-y-5 border-t border-stone-800 pt-6">
-        <div>
-          <h3 className="text-sm font-bold text-stone-300 mb-1">{tr("Morale")}</h3>
-          <p className="text-xs text-stone-500">
-            {tr("Base morale set by DM. Each missing grave costs 5 morale (up to 40). The housing penalty reaches its cap when")} {FULL_HOUSING_PENALTY_PERCENT}{tr("% of residents in town lack homes. Missed meals cost 20 the next day. Debt costs 10 plus 5 per additional day (up to 40).")}
-          </p>
-        </div>
-
-        {/* Current morale display */}
-        <div className="flex gap-4 rounded-xl border border-stone-700/50 bg-stone-900/50 p-4">
-          <div className="flex flex-col">
-            <span className={`text-lg font-bold tabular-nums ${city.morale > 0 ? "text-green-400" : city.morale < 0 ? "text-red-400" : "text-stone-400"}`}>
-              {city.morale > 0 ? "+" : ""}{city.morale}
-            </span>
-            <span className="text-[10px] text-stone-500">{tr("Base")}</span>
-          </div>
-          {moraleModifier !== 0 && (
-            <div className="flex flex-col">
-              <span className={`text-lg font-bold tabular-nums ${moraleModifier < 0 ? "text-red-400" : "text-green-400"}`}>
-                {moraleModifier > 0 ? "+" : ""}{moraleModifier}
-              </span>
-              <span className="text-[10px] text-stone-500">{tr("Modifiers")}</span>
-            </div>
-          )}
-          <div className="flex flex-col">
-            <span className={`text-lg font-bold tabular-nums ${effectiveMorale > 0 ? "text-green-400" : effectiveMorale < 0 ? "text-red-400" : "text-stone-400"}`}>
-              {effectiveMorale > 0 ? "+" : ""}{effectiveMorale}%
-            </span>
-            <span className="text-[10px] text-stone-500">{tr("Effective")}</span>
-          </div>
-        </div>
-
-        {/* Slider + number input */}
-        <div className="space-y-2">
-          <div className="flex items-center gap-3">
-            <span className="w-10 text-xs text-stone-500 text-right">−100</span>
-            <input
-              type="range"
-              min={-100}
-              max={100}
-              step={5}
-              value={moraleTarget}
-              onChange={(e) => setMoraleTarget(Number(e.target.value))}
-              className="flex-1 accent-amber-500"
-            />
-            <span className="w-10 text-xs text-stone-500">+100</span>
-          </div>
-          <div className="flex items-center justify-center gap-2">
-            {[-25, -10, -5].map((d) => (
-              <button
-                key={d}
-                type="button"
-                onClick={() => setMoraleTarget(Math.max(-100, moraleTarget + d))}
-                className="rounded px-2 py-1 text-xs text-stone-400 hover:text-stone-200 border border-stone-700 hover:border-stone-500 transition"
-              >
-                {d}
-              </button>
-            ))}
-            <input
-              type="number"
-              min={-100}
-              max={100}
-              value={moraleTarget}
-              onChange={(e) => setMoraleTarget(Math.max(-100, Math.min(100, parseInt(e.target.value) || 0)))}
-              className="w-20 rounded-lg border border-stone-700/60 bg-stone-800/60 px-2 py-1 text-center text-sm text-stone-100 focus:border-amber-600/60 focus:outline-none tabular-nums"
-            />
-            {[5, 10, 25].map((d) => (
-              <button
-                key={d}
-                type="button"
-                onClick={() => setMoraleTarget(Math.min(100, moraleTarget + d))}
-                className="rounded px-2 py-1 text-xs text-stone-400 hover:text-stone-200 border border-stone-700 hover:border-stone-500 transition"
-              >
-                +{d}
-              </button>
-            ))}
-          </div>
-          {moraleTarget !== city.morale && (
-            <p className="text-xs text-center text-stone-500">
-              {tr("Change:")} <span className={moraleTarget > city.morale ? "text-green-400" : "text-red-400"}>
-                {moraleTarget > city.morale ? "+" : ""}{moraleTarget - city.morale}
-              </span>
-              {" → "}{tr("new effective morale:")}{" "}
-              <span className={effectiveMorale > 0 ? "text-green-400" : effectiveMorale < 0 ? "text-red-400" : "text-stone-400"}>
-                {effectiveMorale > 0 ? "+" : ""}{effectiveMorale}%
-              </span>
-            </p>
-          )}
-        </div>
-
-        {/* Reason */}
-        <div>
-          <label className="mb-1.5 block text-xs font-bold uppercase tracking-widest text-stone-500">
-            {tr("Reason")} <span className="text-red-500">*</span>
-          </label>
-          <textarea
-            value={moraleReason}
-            onChange={(e) => setMoraleReason(e.target.value)}
-            placeholder={tr("e.g. Citizens morale improved after defeating the goblin threat...")}
-            rows={2}
-            required
-            className="w-full rounded-lg border border-stone-700/60 bg-stone-800/60 px-3 py-2 text-sm text-stone-100 placeholder-stone-600 focus:border-amber-600/60 focus:outline-none resize-none"
-          />
-        </div>
-
-        <button
-          type="submit"
-          disabled={moraleTarget === city.morale}
-          className="w-full rounded-lg bg-emerald-800 px-4 py-2 text-sm font-semibold text-emerald-100 transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          {tr("Set Morale")}
-        </button>
-      </form>
-    </div>
-  );
-}
-
-function fmtN(n: number): string {
-  const r = Math.round(n * 10) / 10;
-  return r % 1 === 0 ? String(r) : r.toFixed(1);
-}
-
-function Stat({ label, value, color }: { label: string; value: number; color: string }) {
-  const tr = useTranslation();
-  return (
-    <div className="flex flex-col items-center">
-      <span className={`text-lg font-bold tabular-nums ${color}`}>{fmtN(value)}</span>
-      <span className="text-[10px] text-stone-500">{tr(label)}</span>
-    </div>
-  );
-}
-
-function ResourceInput({
-  label,
-  value,
-  onChange,
-  color,
-}: {
+function Stepper({ label, value, change, morale = false }: {
   label: string;
-  value: number;
-  onChange: (v: number) => void;
-  color: string;
+  value: string;
+  change: (value: string) => void;
+  morale?: boolean;
+}) {
+  const steps = morale ? [-25, -10, -5, 5, 10, 25] : [-10, -1, 1, 10];
+  function step(n: number) {
+    const next = (Number(value) || 0) + n;
+    change(String(morale ? clampMorale(next) : next));
+  }
+  const button = (n: number) => (
+    <button type="button" key={n} aria-label={label + " " + signed(n)} onClick={() => step(n)}>
+      {signed(n)}
+    </button>
+  );
+
+  return (
+    <div className={styles.stepper}>
+      {steps.filter(n => n < 0).map(button)}
+      <input type="text" inputMode="numeric" aria-label={label} value={value} placeholder="0"
+        onChange={e => {
+          const text = e.target.value;
+          if (/^[+-]?[0-9]*$/.test(text) && (text.length <= 1 || Number.isSafeInteger(Number(text)))) change(text);
+        }}
+      />
+      {steps.filter(n => n > 0).map(button)}
+    </div>
+  );
+}
+
+function SubmitChanges({ reason, setReason, placeholder, action, reset, dirty, valid }: {
+  reason: string;
+  setReason: (value: string) => void;
+  placeholder: string;
+  action: string;
+  reset: () => void;
+  dirty: boolean;
+  valid: boolean;
 }) {
   const tr = useTranslation();
   return (
-    <div className="flex items-center gap-3">
-      <label className={`w-24 text-sm font-semibold ${color}`}>{tr(label)}</label>
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          onClick={() => onChange(value - 10)}
-          className="rounded px-2 py-1 text-xs text-stone-400 hover:text-stone-200 border border-stone-700 hover:border-stone-500 transition"
-        >
-          -10
-        </button>
-        <button
-          type="button"
-          onClick={() => onChange(value - 1)}
-          className="rounded px-2 py-1 text-xs text-stone-400 hover:text-stone-200 border border-stone-700 hover:border-stone-500 transition"
-        >
-          -1
-        </button>
-        <input
-          type="number"
-          value={value}
-          onChange={(e) => onChange(parseInt(e.target.value) || 0)}
-          className="w-20 rounded-lg border border-stone-700/60 bg-stone-800/60 px-2 py-1 text-center text-sm text-stone-100 focus:border-amber-600/60 focus:outline-none tabular-nums"
-        />
-        <button
-          type="button"
-          onClick={() => onChange(value + 1)}
-          className="rounded px-2 py-1 text-xs text-stone-400 hover:text-stone-200 border border-stone-700 hover:border-stone-500 transition"
-        >
-          +1
-        </button>
-        <button
-          type="button"
-          onClick={() => onChange(value + 10)}
-          className="rounded px-2 py-1 text-xs text-stone-400 hover:text-stone-200 border border-stone-700 hover:border-stone-500 transition"
-        >
-          +10
-        </button>
+    <footer>
+      <label>
+        {tr("Reason")} <span className="text-amber-300">*</span>
+        <textarea value={reason} onChange={e => setReason(e.target.value)}
+          placeholder={placeholder} rows={2} required />
+      </label>
+      <div className="flex gap-2">
+        <button type="button" disabled={!dirty && !reason} onClick={reset}>{tr("Clear")}</button>
+        <button type="submit" disabled={!valid || !reason.trim()}>{action}</button>
       </div>
+    </footer>
+  );
+}
+
+export default function ResourceManager({ city, moraleModifier, onAction, busy }: ResourceManagerProps) {
+  const tr = useTranslation();
+  const pl = tr.language === "pl";
+  const fmt = new Intl.NumberFormat(pl ? "pl-PL" : "en-US", { maximumFractionDigits: 1 });
+  const [values, setValues] = useState(empty);
+  const [reason, setReason] = useState("");
+  const [target, setTarget] = useState<string | null>(null);
+  const [moraleReason, setMoraleReason] = useState("");
+  const base = target ?? String(city.morale);
+  const proposed = Number(base);
+  const validMorale = base !== "" && Number.isInteger(proposed) && Math.abs(proposed) <= 100;
+  const effective = (n: number) => signed(clampMorale(n + moraleModifier)) + "%";
+  const preview = resources.map(resource => {
+    const current = city[resource.key];
+    const delta = Number(values[resource.key]);
+    // Match /api/admin/resources. Deductions cannot increase an existing debt.
+    const applied = Math.max(delta, -Math.max(0, current));
+    return { ...resource, current, delta, applied, after: current + applied };
+  });
+  const canAdjust = preview.every(row => Number.isSafeInteger(row.delta)) && preview.some(row => row.applied !== 0);
+
+  function resetResources() {
+    setValues(empty);
+    setReason("");
+  }
+  function resetMorale() {
+    setTarget(null);
+    setMoraleReason("");
+  }
+
+  return (
+    <div className={styles.grid}>
+      <form onSubmit={e => {
+        e.preventDefault();
+        if (busy || !canAdjust || !reason.trim()) return;
+        const changes = Object.fromEntries(preview.map(row => [row.key, row.delta]));
+        void onAction("/api/admin/resources", { ...changes, reason: reason.trim() }, resetResources);
+      }}>
+        <fieldset disabled={busy}>
+          <h2>{pl ? "Korekta zasobów" : "Adjust resources"}</h2>
+          {preview.map(({ key, name, Icon, color, current, delta, applied, after }) => (
+            <section key={key}>
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-2"><Icon size={16} className={color}/>{tr(name)}</span>
+                <output aria-live="polite">
+                  {fmt.format(current)}
+                  {Number.isFinite(delta) && delta !== 0 && (
+                    <strong className={applied > 0 ? "text-emerald-300" : "text-orange-300"}> → {fmt.format(after)}</strong>
+                  )}
+                </output>
+              </div>
+              <Stepper label={tr(name)} value={values[key]} change={value => setValues({...values, [key]: value})}/>
+              {Number.isFinite(delta) && applied !== delta && (
+                <p className="text-xs text-amber-300">
+                  {pl ? "Można odjąć maksymalnie " : "Maximum deduction is "}{fmt.format(Math.abs(applied))}.
+                </p>
+              )}
+            </section>
+          ))}
+          <SubmitChanges reason={reason} setReason={setReason} reset={resetResources}
+            placeholder={tr("e.g. Players found a merchant's cache...")} action={tr("Apply Adjustment")}
+            valid={canAdjust} dirty={Object.values(values).some(Boolean)} />
+        </fieldset>
+      </form>
+
+      <form onSubmit={e => {
+        e.preventDefault();
+        if (busy || !validMorale || proposed === city.morale || !moraleReason.trim()) return;
+        void onAction("/api/admin/resources", { moraleTo: proposed, reason: moraleReason.trim() }, resetMorale);
+      }}>
+        <fieldset disabled={busy}>
+          <h2>{tr("Morale")}</h2>
+          <dl>
+            <div><dt>{tr("Base")}</dt><dd>{signed(city.morale)}</dd></div>
+            <div><dt>{tr("Modifiers")}</dt><dd>{signed(moraleModifier)}</dd></div>
+            <div><dt>{tr("Effective")}</dt><dd>{effective(city.morale)}</dd></div>
+          </dl>
+          <section>
+            <div className="flex items-center justify-between gap-2">
+              <span>{pl ? "Nowa baza" : "New base"}</span>
+              <output className="text-amber-200">{validMorale ? signed(proposed) : "—"}</output>
+            </div>
+            <div className="flex items-center gap-3 text-xs text-stone-400">
+              −100
+              <input aria-label={tr("Morale")} type="range" min={-100} max={100} step={1}
+                value={validMorale ? proposed : city.morale} onChange={e => setTarget(e.target.value)}
+                className="min-w-0 flex-1 accent-amber-500" />
+              +100
+            </div>
+            <Stepper label={pl ? "Nowa baza" : "New base"} value={base} change={setTarget} morale />
+            <p className="text-sm text-stone-300" aria-live="polite">
+              {validMorale ? <>
+                {pl ? "Morale po zmianie" : "Effective morale after change"}{" "}
+                <strong className="text-amber-200">{effective(proposed)}</strong>
+              </> : <span className="text-orange-300">{pl ? "Wpisz wartość od −100 do 100." : "Enter a value between −100 and 100."}</span>}
+            </p>
+          </section>
+          <details>
+            <summary>{pl ? "Co wpływa na morale?" : "What affects morale?"}</summary>
+            {tr("Base morale set by DM. Each missing grave costs 5 morale (up to 40). The housing penalty reaches its cap when")} {FULL_HOUSING_PENALTY_PERCENT}{tr("% of residents in town lack homes. Missed meals cost 20 the next day. Debt costs 10 plus 5 per additional day (up to 40).")}
+          </details>
+          <SubmitChanges reason={moraleReason} setReason={setMoraleReason} reset={resetMorale}
+            placeholder={tr("e.g. Citizens morale improved after defeating the goblin threat...")} action={tr("Set Morale")}
+            valid={validMorale && proposed !== city.morale} dirty={target !== null} />
+        </fieldset>
+      </form>
     </div>
   );
 }

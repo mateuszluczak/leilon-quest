@@ -1,6 +1,9 @@
 "use client";
+import { ResourceIcon } from "@/components/hud/CityIcons";
+import dynamic from "next/dynamic";
 import Editor from "./Editor";
 import StaffEditor from "./StaffEditor";
+import { readLand, constructionCapacity, constructionSummary, checkConstruction, buildingCrew, plotProjects, type Capacity } from "@/lib/plots";
 import { useTranslation } from "@/lib/i18n";
 import { missingSpriteWarning } from "@/lib/building-sprites";
 import { PALISADE_PROJECT } from "@/lib/gates";
@@ -8,28 +11,31 @@ import { PALISADE_PROJECT } from "@/lib/gates";
 import { guildDowngradeBlocked, guildRequirement, levels, tierOf } from "@/lib/guild";
 import { dailyCrewTotals, daysBetween } from "@/lib/resources";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Lock, CheckCircle2, Wrench } from "lucide-react";
 import type { BuildingWithNpcs, UpgradeQuest } from "@/lib/types";
 import type { City } from "@/lib/schema";
 import {
   BUILDING_BLUEPRINTS, campEffect, isBuildingClosed,
-  NEXT_LEVEL,
+  nextBuildingLevel,
   PREV_LEVEL,
   LEVEL_LABEL,
   PALISADE_UPGRADES, palisadeBonus, palisadeUpgrade,
-  computeUpgradeCost,
-  computeUpgradeDays,
   type Level,
   type LevelStats,
 } from "@/lib/game-data";
 import { formatHarptosDate } from "@/lib/harptos";
+
+const subscribeLocal = () => () => {};
+const localDevelopment = () => process.env.NODE_ENV==="development" && ["localhost","127.0.0.1","[::1]"].includes(location.hostname);
+const BuildingPreview = dynamic(()=>import("./BuildingPreview"),{ssr:false});
 
 const LEVEL_BADGE: Record<Level, string> = {
   ruined:  "bg-red-900/50 text-red-400",
   level_1: "bg-stone-700/60 text-stone-300",
   level_2: "bg-amber-800/60 text-amber-300",
   level_3: "bg-amber-600/60 text-amber-200",
+  level_4: "bg-amber-600/60 text-amber-200",
 };
 
 interface BuildingManagerProps {
@@ -48,6 +54,8 @@ export default function BuildingManager({
   onAction,
 }: BuildingManagerProps) {
   const tr = useTranslation();
+  const local=useSyncExternalStore(subscribeLocal,localDevelopment,()=>false);
+  const [preview,setPreview]=useState(false);
   const [selected,setSelected] = useState<string>();
   const [section,setSection]=useState("level");
   function inspect(id:string, tab=selected ? section : "level") {
@@ -58,7 +66,9 @@ export default function BuildingManager({
     setSelected(id);
   }
   const current = buildings.find(b=>b.id===selected);
-  const project = buildings.find(b=>b.upgradeEndDate);
+  const land=readLand(city.plotState);
+  const cap=constructionCapacity(city,buildings,land);
+  const project = buildings.find(b=>b.id===PALISADE_PROJECT);
   const [search, setSearch] = useState("");
   const query = search.trim().toLowerCase();
   const [status,setStatus] = useState("all");
@@ -84,7 +94,7 @@ export default function BuildingManager({
     if (status==="construction") return !!b.upgradeEndDate;
     if (status==="closed") return b.level!=="ruined" && !b.upgradeEndDate && isBuildingClosed(b);
     if (status==="ruined") return b.level==="ruined" && !b.upgradeEndDate;
-    if (status==="quest") return !!NEXT_LEVEL[b.level as Level] && !b.upgradeEndDate && !!b.upgradeQuest && b.upgradeQuest.status!=="completed";
+    if (status==="quest") return !!nextBuildingLevel(b.id, b.level as Level) && !b.upgradeEndDate && !!b.upgradeQuest && b.upgradeQuest.status!=="completed";
     if (status==="vacancies") return b.level!=="ruined" && !hidden.has(b.id) &&
       b.workers+(b.reservedSlots??0)<BUILDING_BLUEPRINTS[b.id][b.level as Level].workersMax;
     if (status==="staffed") return b.workers>0 || (b.notableWorkers??0)>0;
@@ -94,12 +104,27 @@ export default function BuildingManager({
     (status==="all" || (status==="construction" && buildings.some(b=>b.id===PALISADE_PROJECT && b.upgradeEndDate)) ||
       (status==="vacancies" && city.palisadeLevel>=2 && gateGuards<4) || (status==="staffed" && !!gateGuards) || (status==="ruined" && !city.palisadeLevel && !buildings.some(b=>b.id===PALISADE_PROJECT)));
   const guild = buildings.find(b => b.id === "builders_guild");
-  const builders = guild && guild.level !== "ruined" && !guild.upgradeEndDate && !JSON.parse(city.hiddenBuildings).includes(guild.id)
-    ? guild.effectiveWorkers ?? guild.workers : 0;
-
   return (
     <div data-manager>
+      <p className="mb-3 text-sm text-amber-200">{constructionSummary(cap,pl)}</p>
+      {plotProjects(land).map(housingProject=><div key={housingProject.id} className="mb-3 flex flex-wrap items-center gap-3 rounded border border-amber-900/60 p-3 text-sm text-amber-200">
+        <strong>{pl?"Działka":"Plot"} {housingProject.id}</strong>
+        {housingProject.target===0 ? (pl?"Rozbiórka":"Demolition") : housingProject.design?.startsWith("farm")?(pl?"Budowa farmy":"Farm construction"):(pl?"Budowa domu":"House construction")}
+        {" · "}{formatHarptosDate(housingProject.due)}
+        <button className="ml-auto rounded border border-red-800 px-3 py-1 text-red-300" onClick={()=>{
+          if(window.confirm(pl?"Anulować prace bez zwrotu surowców?":"Cancel work without a refund?")) {
+            void onAction("/api/admin/buildings", {action:"cancel_upgrade",buildingId:"plot-"+housingProject.id,expectedDue:housingProject.due});
+          }
+        }}>{pl?"Anuluj prace":"Cancel work"}</button>
+      </div>)}
       <div className="flex flex-wrap items-center gap-2">
+      <button className="rounded-lg border border-amber-700 px-3 py-2 text-sm text-amber-300" data-preview onClick={()=>setPreview(true)}>
+        {pl?"Narzędzia deweloperskie · Podgląd poziomów":"Developer tools · Level preview"}
+      </button>
+      {local && <a className="rounded-lg border border-amber-700 px-3 py-2 text-sm text-amber-300" href="/?sandbox=1" target="_blank" rel="noopener">
+        {pl?"Otwórz sandbox ↗":"Open sandbox ↗"}
+      </a>}
+      {preview && <BuildingPreview city={city} buildings={buildings} sprites={sprites} close={()=>setPreview(false)}/>}
       <input
         type="search"
         placeholder={tr("Search buildings…")}
@@ -136,7 +161,7 @@ export default function BuildingManager({
           return <article key={b.id} data-current={selected===b.id}>
             <button data-record onClick={()=>inspect(b.id)}>
             <strong>{tr(b.name)}{visibility(b.id)!=="visible" && <small>{labels[visibility(b.id)]}</small>}</strong>
-            <span>{tr(LEVEL_LABEL[b.level as Level])}</span>
+            <span>{b.id==="settlers_camp"?"—":tr(LEVEL_LABEL[b.level as Level])}</span>
             <span>{max ? (b.workers+(b.reservedSlots??0))+" / "+max : b.notableWorkers?"":"—"}{b.notableWorkers ? (max?" + ":"")+b.notableWorkers+" NPC" : ""}</span>
             <span className={b.upgradeEndDate?"text-amber-300":closed?"text-red-300":""}>
               {b.upgradeEndDate ? (pl?"Do ":"Until ")+formatHarptosDate(b.upgradeEndDate)
@@ -145,7 +170,7 @@ export default function BuildingManager({
             </span>
             </button>
             <div data-shortcuts>
-              <button onClick={()=>inspect(b.id,"level")}>{pl?"Rozbudowa":"Upgrade"}</button>
+              <button onClick={()=>inspect(b.id,"level")}>{b.id==="settlers_camp"?(pl?"Obóz":"Camp"):pl?"Rozbudowa":"Upgrade"}</button>
               <button onClick={()=>inspect(b.id,"staff")}>{pl?"Obsada":"Staff"}</button>
               <button onClick={()=>inspect(b.id,"production")}>{pl?"Produkcja":"Production"}</button>
               <button onClick={()=>inspect(b.id,"map")}>{pl?"Mapa":"Map"}</button>
@@ -159,7 +184,7 @@ export default function BuildingManager({
         <div data-inspector>
         <nav>
           {Object.entries({
-            level:pl?"Rozbudowa":"Upgrade",
+            level:selected==="settlers_camp"?(pl?"Obóz":"Camp"):pl?"Rozbudowa":"Upgrade",
             ...((current || city.palisadeLevel>=2) && {staff:pl?"Obsada":"Staff"}),
             ...(current && {production:pl?"Produkcja":"Production", description:tr("Description")}),
             map:pl?"Mapa":"Map",
@@ -178,13 +203,13 @@ export default function BuildingManager({
         <MapPositionEditor building={current} onAction={onAction} />
         </> : <PalisadePositionEditor mapX={city.palisadeMapX} mapY={city.palisadeMapY} onAction={onAction} />)}
         {section==="description" && current && <DescriptionEditor building={current} onAction={onAction} />}
-        {section==="staff" && <StaffEditor id={selected} ruined={current?.level==="ruined"} locked={selected==="builders_guild" && !!project}
+        {section==="staff" && <StaffEditor id={selected} ruined={current?.level==="ruined"} locked={selected==="builders_guild" && cap.running>0}
           capacity={current ? BUILDING_BLUEPRINTS[current.id][current.level as Level].workersMax : city.palisadeLevel>=2?4:0}
           onAction={onAction} />}
         {section==="production" && current && <ResourceEditor key={current.level} building={current} onAction={onAction}/>}
         {section==="level" && (current ? <BuildingCard sprites={sprites} building={current} city={city} buildings={buildings} onAction={onAction}/>
           : <PalisadeCard gateGuards={gateGuards} guildTier={tierOf(guild?.level)}
-            builders={builders} construction={project} city={city} onAction={onAction} />)}
+            cap={cap} construction={project} city={city} onAction={onAction} />)}
         </div>
       </Editor>}
       </div>
@@ -192,14 +217,20 @@ export default function BuildingManager({
   );
 }
 
+function CrewNotice({required,reason}:{required:number;reason:ReturnType<typeof checkConstruction>}) {
+  const tr=useTranslation();
+  return <p className="mb-2 text-sm text-amber-200">{tr("Required builders")} · {required}
+    {reason && " · "+tr({busy:"Construction limit reached.",strategic:"Strategic construction limit reached.",crew:"Not enough available builders."}[reason])}</p>;
+}
+
 function PalisadeCard({
-  builders, construction,
+  cap, construction,
   gateGuards,
   guildTier,
   city,
   onAction,
 }: {
-  builders: number;
+  cap: Capacity;
   construction?: BuildingWithNpcs;
   gateGuards: number;
   guildTier: number;
@@ -209,7 +240,9 @@ function PalisadeCard({
   const tr = useTranslation();
   const level = city.palisadeLevel;
   const upgradeLabel = level ? `Level ${level} · ${PALISADE_UPGRADES[level - 1].name}` : "Ruined";
-  const next = palisadeUpgrade(level, builders);
+  const next = palisadeUpgrade(level);
+  const required = buildingCrew("palisade",level+1);
+  const reason = next && checkConstruction(cap,required,true);
   const due = construction?.id === PALISADE_PROJECT ? construction.upgradeEndDate : null;
   const remaining = due ? daysBetween(city.currentDate, due) : 0;
   const cost = next?.cost;
@@ -231,9 +264,9 @@ function PalisadeCard({
 
       {due && <p className="mb-2 text-sm text-amber-300">{tr(next?.name)} · {remaining} {tr("days remaining · Due")} {formatHarptosDate(due)}</p>}
       {!due && requirement && <p className="mb-2 text-xs text-amber-300">{tr(requirement)}</p>}
-      {!due && construction && next && <p className="mb-2 text-xs text-amber-300">{tr(construction.name)} {tr("is already under construction.")}</p>}
+      {!due && next && <CrewNotice required={required} reason={reason}/>}
       <LevelActions key={level} id="palisade" name="Palisade" level={levels[level]} started={!!due}
-        canStart={!construction && !requirement} cost={cost} days={next?.days} stepName={next?.name}
+        canStart={!due && !reason && !requirement} cost={cost} days={next?.days} stepName={next?.name}
         cantAfford={cantAfford} onAction={onAction} />
     </div>
   );
@@ -300,37 +333,32 @@ function BuildingCard({
   const tr = useTranslation();
   const bp = BUILDING_BLUEPRINTS[building.id];
   const currentLevel = building.level as Level;
-  const nextLevel = NEXT_LEVEL[currentLevel];
-  const prevLevel = PREV_LEVEL[currentLevel];
+  const nextLevel = nextBuildingLevel(building.id, currentLevel);
+  const prevLevel = building.id==="settlers_camp"?null:PREV_LEVEL[currentLevel];
   const upWarning = nextLevel ? missingSpriteWarning(building.id, nextLevel, sprites) : "";
   const downWarning = prevLevel ? missingSpriteWarning(building.id, prevLevel, sprites) : "";
-  const baseCost = bp[currentLevel].upgradeCost;
+  const baseCost = nextLevel?bp[currentLevel].upgradeCost:null;
 
   const guild = buildings.find(b => b.id === "builders_guild");
   const requirement = nextLevel && !building.upgradeEndDate
     ? guildRequirement(building.id, tierOf(nextLevel), tierOf(guild?.level)) : null;
   const downgradeBlocked = building.id === "builders_guild" && prevLevel && !building.upgradeEndDate
     && guildDowngradeBlocked(prevLevel, buildings, city.palisadeLevel);
-  const buildersCount = building.id !== "builders_guild" && guild && guild.level !== "ruined"
-    && !guild.upgradeEndDate && !(JSON.parse(city.hiddenBuildings) as string[]).includes(guild.id)
-    ? guild.effectiveWorkers ?? guild.workers : 0;
-  const cost = baseCost && building.id !== "builders_guild"
-    ? computeUpgradeCost(baseCost, buildersCount)
-    : baseCost;
-
+  const cost = baseCost;
   const quest = building.upgradeQuest as UpgradeQuest | null;
   const questBlocked = !!quest && quest.status !== "completed";
 
   // Construction state
   const underConstruction = !!building.upgradeEndDate;
-  const isAnyUnderConstruction = buildings.some((b) => !!b.upgradeEndDate);
+  const required = buildingCrew(building.id,tierOf(nextLevel??undefined));
+  const reason = nextLevel && checkConstruction(constructionCapacity(city,buildings,readLand(city.plotState)),required,building.id!=="residential");
   const daysRemaining = underConstruction
     ? Math.max(0, Math.round((new Date(building.upgradeEndDate!).getTime() - new Date(city.currentDate).getTime()) / 86400000))
     : null;
   const baseDays = nextLevel ? bp[currentLevel].upgradeDays : 0;
-  const daysIfStarted = nextLevel ? computeUpgradeDays(baseDays, buildersCount) : 0;
+  const daysIfStarted = nextLevel ? baseDays : 0;
 
-  const canUpgrade = !requirement && !!nextLevel && !!cost && city.gold >= cost.gold && city.materials >= cost.materials && !questBlocked && !isAnyUnderConstruction;
+  const canUpgrade = !requirement && !!nextLevel && !!cost && city.gold >= cost.gold && city.materials >= cost.materials && !questBlocked && !reason && !underConstruction;
   const cantAfford = !!nextLevel && !!cost && (city.gold < cost.gold || city.materials < cost.materials);
   const crew = dailyCrewTotals(building, bp[currentLevel], city.materials);
   const nextStats = nextLevel ? bp[nextLevel] : null;
@@ -343,7 +371,7 @@ function BuildingCard({
 
           <div className="mt-0.5">
             <span className={`rounded px-2 py-0.5 text-xs font-semibold ${LEVEL_BADGE[currentLevel]}`}>
-              {tr(LEVEL_LABEL[currentLevel])}
+              {tr(building.id==="settlers_camp"?"Temporary shelter":LEVEL_LABEL[currentLevel])}
             </span>
           </div>
         </div>
@@ -439,7 +467,7 @@ function BuildingCard({
         </div>
       )}
 
-      {nextLevel && !underConstruction && isAnyUnderConstruction && <p className="mb-2 text-sm text-amber-300">{tr(buildings.find(b=>b.upgradeEndDate)?.name)} {tr("is already under construction.")}</p>}
+      {nextLevel && !underConstruction && <CrewNotice required={required} reason={reason}/>}
       {cantAfford && !underConstruction && <p className="mb-2 text-sm text-amber-300">{tr.language==="pl"?"Brakuje złota lub materiałów.":"Insufficient gold or materials."}</p>}
       {/* Actions */}
       {requirement && <p className="mb-2 text-xs text-amber-300">{tr(requirement)}</p>}
@@ -449,7 +477,7 @@ function BuildingCard({
         cantAfford={cantAfford} downgradeBlocked={!!downgradeBlocked}
         upWarning={upWarning} downWarning={downWarning} onAction={onAction} />
 
-      <div className="mt-5"><QuestLinkEditor key={building.upgradeQuestId} building={building} onAction={onAction} /></div>
+      {building.id!=="settlers_camp"&&<div className="mt-5"><QuestLinkEditor key={building.upgradeQuestId} building={building} onAction={onAction} /></div>}
 
     </div>
   );
@@ -771,8 +799,8 @@ function LevelActions({
 }) {
   const tr = useTranslation();
   const dialog = useRef<HTMLDialogElement>(null);
-  const next = NEXT_LEVEL[level];
-  const prev = PREV_LEVEL[level];
+  const next = nextBuildingLevel(id, level);
+  const prev = id==="settlers_camp"?null:PREV_LEVEL[level];
   const act = (action: string, extra = {}) =>
     onAction("/api/admin/buildings", { buildingId: id, action, ...extra });
   function upgrade(payment: "pay" | "skip" | "paid") {
@@ -804,7 +832,7 @@ function LevelActions({
           }}>{tr("Cancel construction")}</button>
         ) : prev && (
           <button type="button" className={danger} disabled={downgradeBlocked} onClick={() => {
-            if (confirm([tr.format("Downgrade {0} to {1}?", tr(name), tr(LEVEL_LABEL[prev])), tr(downWarning)].filter(Boolean).join("\n\n"))) act("downgrade");
+            if (confirm([tr.format("Downgrade {0} to {1}?", tr(name), tr(LEVEL_LABEL[prev])), tr("Workers who lose their slots will be unassigned automatically."), tr(downWarning)].filter(Boolean).join("\n\n"))) act("downgrade");
           }}>{tr("Downgrade")}</button>
         )}
       </div>
@@ -817,7 +845,7 @@ function LevelActions({
             : tr("Upgrade immediately, bypassing Guild and quest requirements. Should the city pay for this upgrade?")}</p>
           {upWarning && <p className="rounded-lg border border-amber-800/60 bg-amber-950/40 p-3 text-xs text-amber-200">{tr(upWarning)}</p>}
           {!started && cost && (
-            <p className="font-medium">{cost.gold} {tr("gold ·")} {cost.materials} {tr("materials")}
+            <p className="font-medium"><ResourceIcon resource="gold"/> {cost.gold} {tr("gold ·")} <ResourceIcon resource="materials"/> {cost.materials} {tr("materials")}
               {cantAfford && <span className="block text-xs text-red-300">{tr("Insufficient resources")}</span>}
             </p>
           )}

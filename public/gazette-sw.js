@@ -1,7 +1,7 @@
 self.addEventListener("push", event => {
   const pl = event.data?.json().language !== "en";
-  event.waitUntil(self.registration.showNotification(pl ? "Gazeta Leilon" : "The Leilon Gazette", {
-    body: pl ? "W Gazecie czekają nowe wieści z miasta." : "Read the latest news from Leilon.",
+  event.waitUntil(self.registration.showNotification(pl ? "Kronika Leilon" : "The Leilon Chronicle", {
+    body: pl ? "W kronice czekają nowe wieści z miasta." : "Read the latest news from Leilon.",
     tag:"leilon-gazette"
   }));
 });

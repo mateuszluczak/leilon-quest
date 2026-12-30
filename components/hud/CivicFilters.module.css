@@ -62,3 +62,20 @@
   .filters::-webkit-scrollbar { display:none; }
   .filters button { height:44px; }
 }
+
+.picker {
+  position:relative; display:flex; align-items:center; justify-content:center;
+  gap:5px; border:1px solid var(--civic-border); border-radius:3px; color:var(--civic-muted);
+}
+.picker select { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; font-size:16px }
+.picker:hover { background:#8b6a3010 }
+.picker:focus-within { outline:2px solid var(--civic-gold); outline-offset:2px }
+.picker[data-selected=true] { color:var(--civic-surface); background:var(--civic-gold) }
+.picker .count { color:inherit }
+.filters[data-grouped] :is(button,.picker) {
+  flex:1 0 0; min-width:max-content; padding:6px 9px;
+  font:500 11px/1.5 var(--font-cinzel),serif; text-transform:uppercase; letter-spacing:.035em;
+}
+@media(max-width:767px) {
+  .filters[data-grouped] :is(button,.picker) { min-height:44px; padding-inline:12px }
+}

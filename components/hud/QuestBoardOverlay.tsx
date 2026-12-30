@@ -84,7 +84,7 @@ export default function QuestBoardOverlay({ cityDate, onClose }: QuestBoardOverl
   ];
 
   return (
-    <CivicModal navigation title={tr("Quest Log")} subtitle={tr("Missions & Undertakings of Leilon")} onClose={onClose}>
+    <CivicModal navigation className="civic-ledger" title={tr("Quest Log")} subtitle={tr("Missions & Undertakings of Leilon")} onClose={onClose}>
       <CivicFilters<Tab> subject={tr("quests")}
         options={TABS.map(option => ({...option, count: loading ? undefined : groups[option.key].length}))}
         active={tab} onSelect={key=>{setTab(key);select(null);setMobileOpen(false);}}

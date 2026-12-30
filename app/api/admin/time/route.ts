@@ -147,7 +147,7 @@ function runSettlement(newDate:string, firstDayProduction:number, previewOnly:bo
       tx.update(city).set({
         seasonOverride: simulated.days > 0 ? null : cityRow.seasonOverride,
         nightMode: simulated.days > 0 ? 0 : cityRow.nightMode,
-        palisadeLevel: simulated.city.palisadeLevel, currentDate: target, gold: simulated.city.gold, materials: simulated.city.materials,
+        plotState: simulated.city.plotState, palisadeLevel: simulated.city.palisadeLevel, currentDate: target, gold: simulated.city.gold, materials: simulated.city.materials,
         foodShortage: simulated.city.foodShortage, debtDays: simulated.city.debtDays, lastPatrol: simulated.city.lastPatrol,
         food: simulated.city.food, experienceThroughDate: simulated.city.experienceThroughDate,
       }).where(eq(city.id, 1)).run();
@@ -161,7 +161,7 @@ function runSettlement(newDate:string, firstDayProduction:number, previewOnly:bo
       for (const completion of simulated.completed) {
         if (completion.id === PALISADE_PROJECT) {
           tx.delete(buildings).where(eq(buildings.id, PALISADE_PROJECT)).run();
-        } else {
+        } else if (!completion.id.startsWith("plot-")) {
           const building = simulated.buildings.find((b) => b.id === completion.id)!;
           tx.update(buildings).set(building).where(eq(buildings.id, building.id)).run();
         }

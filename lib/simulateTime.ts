@@ -1,7 +1,9 @@
+import { plotProjects, setProjects } from "./plots";
+import { readLand } from "./plots";
 import { tierOf } from "./guild";
 import { workplaces, PALISADE_PROJECT } from "./gates";
 import type { Building, City } from "./schema";
-import { completedUpgrade, LEVEL_LABEL, NEXT_LEVEL, townSafety, type Level } from "./game-data";
+import { NEXT_LEVEL, completedUpgrade, LEVEL_LABEL, nextBuildingLevel, townSafety, type Level } from "./game-data";
 import { addDays } from "./harptos";
 import { calculateDailyRates, cityConditions, daysBetween } from "./resources";
 import { DISCOVERY_DAYS, foodBudget, isWorker, workplaceAccident, TRAITS, type Resident } from "./traits";
@@ -9,7 +11,8 @@ import { advancePracticeDay, canPractise, withWorkforce } from "./trades";
 
 export function simulateTime(initial: { city: City; buildings: Building[]; citizens: Resident[]; fallbackPopulation?: { healthy: number; injured: number } }, toDate: string, firstDayProduction = 100) {
   const city = { ...initial.city };
-  const buildings = workplaces(initial.buildings, city.palisadeLevel).map((b) => ({ ...b }));
+  const land = readLand(city.plotState);
+  const buildings = workplaces(initial.buildings, city.palisadeLevel, city.plotState).map((b) => ({ ...b }));
   const citizens = initial.citizens.map((c) => ({ ...c }));
   const enabled = city.professionsEnabled === 1;
   const hidden = JSON.parse(city.hiddenBuildings) as string[];
@@ -30,7 +33,7 @@ export function simulateTime(initial: { city: City; buildings: Building[]; citiz
     const { effectiveMorale: morale } = cityConditions(city, active, present, dead, injured);
     const barracks = active.find(b => b.id === "barracks" && !b.upgradeEndDate);
     const patrol = barracks ? townSafety(barracks.level as Level, barracks.workers, 0, present, barracks.effectiveWorkers).patrol : 0;
-    const daily = calculateDailyRates(active, total, 0, injured, morale, productionPercent, citizens.length ? foodBudget(citizens, active).total : undefined, city.materials);
+    const daily = calculateDailyRates(active, total, 0, injured, morale, productionPercent, citizens.length ? foodBudget(citizens, active).total : undefined, city.materials,city.plotState);
     return { daily, patrol };
   }
   const reports: {date:string; net:number[]; percent:number}[] = [];
@@ -77,12 +80,12 @@ export function simulateTime(initial: { city: City; buildings: Building[]; citiz
       for (const citizen of citizens) {
         const crew = workers.filter(c => c.buildingId === citizen.buildingId);
         const share = citizen.buildingId === "barge_yard" ? supplied : 1;
-        if (enabled) advancePracticeDay(citizen, buildings, inactive, crew, share);
+        if (enabled) advancePracticeDay(citizen, buildings, inactive, crew, share, !!land.project);
         const production = (day === 0 ? firstDayProduction : 100) * share;
         if (!production || !citizen.buildingId || !citizen.traits.length) continue;
         const working = citizen.role === "notable"
           ? isWorker(citizen) && buildings.some(b => b.id === citizen.buildingId && !inactive.includes(b.id) && b.level !== "ruined" && !b.upgradeEndDate)
-          : canPractise(citizen, buildings, inactive);
+          : canPractise(citizen, buildings, inactive, !!land.project);
         if (!working) continue;
         // Resolve injuries after today's shift, before tomorrow's staffing and morale.
         if (workplaceAccident(citizen, date, production)) {
@@ -104,9 +107,24 @@ export function simulateTime(initial: { city: City; buildings: Building[]; citiz
       }
     }
     for (const c of citizens) if (c.offDuty) c.offDuty = 0;
+    for (const job of plotProjects(land)) {
+      if(job.due>nextDate) continue;
+      const {id,target,design,variant}=job;
+      if(variant)(land.variants??={})[id]=variant;
+      if(design)(land.designs??={})[id]=design;
+      land.levels[id]=target;
+      setProjects(land,plotProjects(land).filter(other=>other.id!==id));
+      city.plotState=JSON.stringify(land);
+      completed.push({id:"plot-"+id,name:(design?.startsWith("farm")?"Farm ":"Plot ")+id,date:nextDate,level:target?"Level "+target:"cleared land"});
+    }
     for (const building of buildings) {
       if (!building.upgradeEndDate || building.upgradeEndDate > nextDate) continue;
-      const level = NEXT_LEVEL[building.level as Level];
+      // Honour projects started under the previous upgrade rules.
+      const level = building.id === "residential" && building.level === "level_3"
+        ? "level_4"
+        : building.id === "settlers_camp"
+          ? NEXT_LEVEL[building.level as Level]
+          : nextBuildingLevel(building.id, building.level as Level);
       if (!level) continue;
       if (building.id === PALISADE_PROJECT) city.palisadeLevel = tierOf(level);
       Object.assign(building, completedUpgrade(building.id, level));

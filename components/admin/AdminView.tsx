@@ -1,11 +1,12 @@
 "use client";
+import { GoldIcon, MaterialsIcon, FoodIcon, PopulationIcon } from "@/components/hud/CityIcons";
 import { createPortal } from "react-dom";
 import { useTranslation } from "@/lib/i18n";
-import { Building2, Users, Coins, CalendarDays, Dices, ScrollText, BookOpen, Settings, CloudSun, Hammer, Wheat } from "lucide-react";
+import { Building2, Users, Coins, CalendarDays, Dices, ScrollText, BookOpen, Settings, CloudSun, Lock, LockOpen, LogOut, Map, Menu } from "lucide-react";
 import Environment from "./Environment";
 import styles from "./AdminView.module.css";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useCityUpdate } from "@/lib/sseClient";
 import type { CitySnapshot } from "@/lib/types";
 import { festivalCountdown, festivalsFrom, formatHarptosDate } from "@/lib/harptos";
@@ -19,11 +20,6 @@ import TownRecords from "./TownRecords";
 import QuestManager from "./QuestManager";
 import CitizensManager from "./CitizensManager";
 import SettingsManager from "./SettingsManager";
-
-function fmtN(n: number): string {
-  const r = Math.round(n * 10) / 10;
-  return r % 1 === 0 ? String(r) : r.toFixed(1);
-}
 
 type Tab = "buildings" | "resources" | "time" | "events" | "citizens" | "quests" | "records" | "environment" | "settings";
 
@@ -40,6 +36,19 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "settings",  label: "Settings" },
 ];
 
+function subscribeToTab(callback: () => void) {
+  window.addEventListener("hashchange", callback);
+  return () => window.removeEventListener("hashchange", callback);
+}
+
+function readTab(): Tab {
+  return TABS.find(tab => tab.id === window.location.hash.slice(1))?.id ?? "buildings";
+}
+
+function navigateTo(tab: Tab) {
+  window.location.hash = tab;
+}
+
 interface AdminViewProps {
   initial: CitySnapshot;
   sprites: string[];
@@ -48,8 +57,13 @@ interface AdminViewProps {
 export default function AdminView({ initial, sprites }: AdminViewProps) {
   const tr = useTranslation();
   const [snapshot, setSnapshot] = useState<CitySnapshot>(initial);
-  const [activeTab, setActiveTab] = useState<Tab>("buildings");
+  const activeTab = useSyncExternalStore(subscribeToTab, readTab, () => "buildings");
+  const currentButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    currentButton.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [activeTab]);
   const pl = tr.language === "pl";
+  const numbers = new Intl.NumberFormat(pl ? "pl-PL" : "en-US", { maximumFractionDigits: 1 });
   const tabLabel = (label:string) => label==="Environment" && pl ? "Otoczenie" : tr(label);
   const {city} = snapshot;
   const [calendar,setCalendar] = useState(false);
@@ -67,8 +81,14 @@ export default function AdminView({ initial, sprites }: AdminViewProps) {
   }, []);
 
   const refresh = useCallback(async () => {
-    const res = await fetch("/api/city");
-    if (res.ok) setSnapshot(await res.json());
+    try {
+      const res = await fetch("/api/city");
+      if (!res.ok) return false;
+      setSnapshot(await res.json());
+      return true;
+    } catch {
+      return false;
+    }
   }, []);
 
 
@@ -76,7 +96,7 @@ export default function AdminView({ initial, sprites }: AdminViewProps) {
 
   /** Centralised admin action handler */
   const onAction = useCallback(
-    async (url: string, body: object) => {
+    async (url: string, body: object, onSuccess?: () => void) => {
       setBusy(true);
       try {
         const isPost = url.includes("time") || url.includes("resources");
@@ -85,12 +105,15 @@ export default function AdminView({ initial, sprites }: AdminViewProps) {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
         });
-        const data = await res.json();
         if (!res.ok) {
-          notify("error", data.error ?? "Something went wrong.");
+          const data = await res.json().catch(() => null);
+          notify("error", data?.error ?? "Something went wrong.");
         } else {
-          notify("success", "Done.");
-          await refresh();
+          onSuccess?.();
+          if (await refresh()) notify("success", "Done.");
+          else notify("error", pl
+            ? "Zapisano. Odśwież stronę, aby zobaczyć aktualne dane."
+            : "Saved. Reload the page to see current data.");
         }
       } catch {
         notify("error", "Network error.");
@@ -98,7 +121,7 @@ export default function AdminView({ initial, sprites }: AdminViewProps) {
         setBusy(false);
       }
     },
-    [notify, refresh]
+    [notify, refresh, pl]
   );
 
   // Cleanup timer on unmount
@@ -107,9 +130,9 @@ export default function AdminView({ initial, sprites }: AdminViewProps) {
   return (
     <div className={styles.panel}>
       <header className={styles.header}>
-        <div className="flex flex-wrap items-center gap-2">
-        <button className={styles.date} onClick={()=>setActiveTab("time")}>{formatHarptosDate(city.currentDate)}</button>
-        <button className="border border-amber-800 bg-amber-950/30" onClick={()=>setCalendar(true)} aria-haspopup="dialog" title={pl?"Święta Harptosa":"Harptos festivals"}>
+        <div className={styles.dates}>
+        <button className={styles.date} onClick={()=>navigateTo("time")}>{formatHarptosDate(city.currentDate)}</button>
+        <button className="border border-amber-800 bg-amber-950/30" onClick={()=>setCalendar(true)} aria-haspopup="dialog" aria-label={pl?"Święta Harptosa":"Harptos festivals"} title={pl?"Święta Harptosa":"Harptos festivals"}>
           <CalendarDays size={17}/>
           <span className="text-left">{pl?"Święta":"Festivals"}
             <small className="block text-stone-300">{festival.name} · {festivalCountdown(festival.days,pl)} ›</small>
@@ -120,26 +143,30 @@ export default function AdminView({ initial, sprites }: AdminViewProps) {
           <Festivals today={city.currentDate}/>
         </Editor>}
         <div className={styles.metrics}>
-          {([["Gold",city.gold,Coins],["Materials",city.materials,Hammer],["Food",city.food,Wheat],["Population",city.population,Users]] as const).map(([label,value,Icon])=>
-            <button key={label} onClick={()=>setActiveTab(label==="Population"?"citizens":"resources")} title={tr(label)}>
-              <Icon size={16}/><span>{tr(label)}</span>{fmtN(value)}
+          {([["Gold",city.gold,GoldIcon],["Materials",city.materials,MaterialsIcon],["Food",city.food,FoodIcon],["Population",city.population,PopulationIcon]] as const).map(([label,value,Icon])=>
+            <button key={label} onClick={()=>navigateTo(label==="Population"?"citizens":"resources")} title={tr(label)} aria-label={tr(label)+" "+numbers.format(value)}>
+              <Icon size={16}/><span>{tr(label)}</span>{numbers.format(value)}
             </button>)}
         </div>
         <div className={styles.actions}>
           <button disabled={busy} aria-pressed={!!city.locked} onClick={()=>onAction("/api/admin/settings",{locked:!city.locked})}
+            aria-label={city.locked ? tr("Unlock the city — players can edit again") : tr("Lock the city — freeze player allocations, stash, market")}
             title={city.locked ? tr("Unlock the city — players can edit again") : tr("Lock the city — freeze player allocations, stash, market")}>
-            {city.locked ? tr("🔒 Locked") : tr("🔓 Unlocked")}
+            {city.locked ? <Lock size={16}/> : <LockOpen size={16}/>}
+            <span>{city.locked ? tr("Locked") : (pl ? "Odblokowane" : "Unlocked")}</span>
           </button>
           <a
             href="/"
             target="_blank"
+            title={tr("View Map ↗")} aria-label={tr("View Map ↗")}
             className="rounded-lg border border-stone-700 px-3 py-1.5 text-xs text-stone-400 transition hover:border-stone-500 hover:text-stone-200"
           >
-            {tr("View Map ↗")}
+            <Map size={16}/><span>{tr("View Map ↗")}</span>
           </a>
           <form action="/api/auth/logout" method="POST">
             <button
               type="submit"
+              title={tr("Logout")} aria-label={tr("Logout")}
               className="rounded-lg border border-stone-700 px-3 py-1.5 text-xs text-stone-400 transition hover:border-stone-500 hover:text-stone-200"
               onClick={async (e) => {
                 e.preventDefault();
@@ -147,7 +174,7 @@ export default function AdminView({ initial, sprites }: AdminViewProps) {
                 window.location.href = "/admin/login";
               }}
             >
-              {tr("Logout")}
+              <LogOut size={16}/><span>{tr("Logout")}</span>
             </button>
           </form>
         </div>
@@ -155,12 +182,20 @@ export default function AdminView({ initial, sprites }: AdminViewProps) {
 
       <nav className={styles.nav} aria-label={tr("DM Panel — City of Leilon")}>
         <strong>Leilon · DM</strong>
+        <label className={styles.jump}>
+          <Menu size={18}/>
+          <select aria-label={pl ? "Wybierz sekcję" : "Choose section"} value={activeTab} onChange={e=>navigateTo(e.target.value as Tab)}>
+            {TABS.map(({id,label})=><option key={id} value={id}>{tabLabel(label)}</option>)}
+          </select>
+        </label>
+        <div className={styles.tabs}>
         {TABS.map(({id,label})=>{
           const Icon = icons[id];
-          return <button key={id} onClick={()=>setActiveTab(id)} aria-current={activeTab===id?"page":undefined}>
+          return <button key={id} ref={activeTab===id ? currentButton : null} onClick={()=>navigateTo(id)} aria-current={activeTab===id?"page":undefined}>
             <Icon size={17}/>{tabLabel(label)}
           </button>;
         })}
+        </div>
       </nav>
       {busy && <div role="status" className="fixed bottom-4 right-4 z-50 rounded bg-stone-800 px-3 py-2">{tr("Saving…")}</div>}
       {/* Notification toast */}
@@ -189,13 +224,13 @@ export default function AdminView({ initial, sprites }: AdminViewProps) {
           />
         )}
         {activeTab === "resources" && (
-          <ResourceManager city={snapshot.city} moraleModifier={snapshot.moraleModifier} onAction={onAction} />
+          <ResourceManager city={snapshot.city} moraleModifier={snapshot.moraleModifier} onAction={onAction} busy={busy} />
         )}
         {activeTab === "events" && <EventManager key={snapshot.city.currentDate} />}
         {activeTab === "time" && (
           <TimeManager key={city.currentDate} busy={busy}
             city={snapshot.city}
-            buildings={snapshot.gates ? [...snapshot.buildings, snapshot.gates] : snapshot.buildings}
+            buildings={[...snapshot.buildings,...(snapshot.farms??[]),...(snapshot.gates?[snapshot.gates]:[])]}
             hiddenBuildings={snapshot.mapSettings.hiddenBuildings}
             effectiveMorale={snapshot.dailyRates.effectiveMorale}
             stormActive={snapshot.mapSettings.stormActive}
@@ -205,12 +240,12 @@ export default function AdminView({ initial, sprites }: AdminViewProps) {
         )}
         {activeTab === "citizens" && (
           <CitizensManager
-            buildings={snapshot.gates ? [...snapshot.buildings, snapshot.gates] : snapshot.buildings}
+            buildings={[...snapshot.buildings,...(snapshot.farms??[]),...(snapshot.gates?[snapshot.gates]:[])]}
             cityDate={snapshot.city.currentDate}
             onAction={onAction}
           />
         )}
-{activeTab === "quests" && <QuestManager cityDate={snapshot.city.currentDate} />}
+        {activeTab === "quests" && <QuestManager cityDate={snapshot.city.currentDate} />}
         {activeTab === "records" && <TownRecords cityDate={snapshot.city.currentDate} />}
         {activeTab === "environment" && <Environment city={city} busy={busy} save={body=>onAction("/api/admin/settings",body)} />}
         {activeTab === "settings" && <SettingsManager />}

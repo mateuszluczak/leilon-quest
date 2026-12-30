@@ -1,10 +1,11 @@
-import { gatePost } from "@/lib/gates";
+import { readLand } from "@/lib/plots";
+import { farmPosts, gatePost } from "@/lib/gates";
 import { NextRequest, NextResponse } from "next/server";
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { buildings, citizens, city } from "@/lib/schema";
 import { canWork, holdsWorkerSlot } from "@/lib/names";
-import { BUILDING_BLUEPRINTS, type Level } from "@/lib/game-data";
+import { workplaceBlueprint, type Level } from "@/lib/game-data";
 import { emitCityUpdate } from "@/lib/sse";
 import { isDmAuthenticated, isPlayerAuthenticated } from "@/lib/auth";
 import { isCityLocked, CITY_LOCKED_MESSAGE } from "@/lib/lock";
@@ -26,12 +27,14 @@ export async function PATCH(req: NextRequest) {
   const { buildingId, action } = body;
 
   if (action === "set_workers") {
-    const blueprint = BUILDING_BLUEPRINTS[buildingId];
+    if(typeof buildingId!=="string") return NextResponse.json({error:"Invalid building"},{status:400});
+    const blueprint = workplaceBlueprint(buildingId);
     if (!blueprint) {
       return NextResponse.json({ error: "Unknown building" }, { status: 400 });
     }
     const building = buildingId === "palisade"
       ? gatePost(db.select().from(city).where(eq(city.id, 1)).get()?.palisadeLevel ?? 0)
+      : buildingId.startsWith("farm-") ? farmPosts(db.select().from(city).where(eq(city.id,1)).get()?.plotState).find(f=>f.id===buildingId)
       : db.select().from(buildings).where(eq(buildings.id, buildingId)).get();
     if (!building) {
       return NextResponse.json({ error: "Building not found" }, { status: 404 });
@@ -47,7 +50,7 @@ export async function PATCH(req: NextRequest) {
     const target = Math.max(0, Math.min(stats.workersMax - reserved, body.workers ?? 0));
 
     if (buildingId === "builders_guild" && target < assigned.length) {
-      const construction = db.select().from(buildings).where(isNotNull(buildings.upgradeEndDate)).get();
+      const construction = db.select().from(buildings).where(isNotNull(buildings.upgradeEndDate)).get() ?? (readLand(db.select().from(city).where(eq(city.id,1)).get()?.plotState).project ? {name:"Housing"} : null);
       if (construction) {
         return NextResponse.json(
           { error: `Builders are locked while ${construction.name} is under construction.` },

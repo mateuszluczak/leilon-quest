@@ -101,7 +101,7 @@ export default function LocationModal({ title, subtitle, description, anchorRect
         <CivicHeader compact title={tr(title)} subtitle={tr(subtitle)} onClose={onClose} />
 
         {/* Body */}
-        <div style={{ flex: 1, overflowY: "auto", padding: "14px", background: P.bg, color: P.ink }}>
+        <div style={{ flex: 1, overflowY: "auto", padding: "14px", color: P.ink }}>
           <p style={{ fontSize: "13px", lineHeight: 1.6, fontStyle: "italic", color: P.inkFaded, margin: children ? "0 0 12px" : 0 }}>
             {tr(description)}
           </p>

@@ -1,5 +1,6 @@
 "use client";
 
+import { ResourceIcon } from "@/components/hud/CityIcons";
 import { resourceDisplay } from "@/lib/resource-display";
 
 import { useTranslation } from "@/lib/i18n";
@@ -44,7 +45,7 @@ export default function ResourceHistoryChart({ history, currentDate }: { history
   }
   return <section className="economy-history">
     <div className="economy-section-heading"><h3>{tr("Resource history")}</h3><span>{tr("Past")} {period} {tr("game days")}</span></div>
-    <div className="economy-history-controls"><div>{(["gold", "materials", "food"] as Resource[]).map((r) => <CivicFilter key={r} active={resource === r} onClick={() => setResource(r)}>{tr.resource(r)}</CivicFilter>)}</div><div>{[10, 30].map((days) => <CivicFilter key={days} active={period === days} onClick={() => { setPeriod(days); setSelectedDate(null); }}>{days} {tr("days")}</CivicFilter>)}</div></div>
+    <div className="economy-history-controls"><div>{(["gold", "materials", "food"] as Resource[]).map((r) => <CivicFilter key={r} active={resource === r} onClick={() => setResource(r)}><ResourceIcon resource={r}/> {tr.resource(r)}</CivicFilter>)}</div><div>{[10, 30].map((days) => <CivicFilter key={days} active={period === days} onClick={() => { setPeriod(days); setSelectedDate(null); }}>{days} {tr("days")}</CivicFilter>)}</div></div>
     <p className="economy-note">{tr("Reconstructed from recorded production, trade, donations and spending. Points show recorded dates, rather than daily snapshots.")}</p>
     {points.length < 2 && <p className="economy-note">{tr("Only today’s balance is available in this period. More recorded dates will extend the chart.")}</p>}
     <div className="economy-history-readout" aria-live="polite"><span>{selected ? shortDate(selected.date) : tr("Today")}</span><strong style={{ color: COLORS[resource] }}>{selected ? fmt(selected[resource]) : "—"}{selected?.[resource] != null && <small>{tr(resource)}</small>}</strong></div>

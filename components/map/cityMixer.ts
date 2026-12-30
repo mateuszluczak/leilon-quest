@@ -233,6 +233,33 @@ export function createMixer(scene: AudioScene) {
     pulse(peak-.035,154,42,.61,.23);
     fadeRush=()=>bus.gain.setTargetAtTime(0,context.currentTime,.016);
   };
+  // A short paper rustle. Two creases soften as the sheet settles.
+  let paper: AudioBuffer | undefined;
+  let lastOpen=-1;
+  scene.parchment=()=>{
+    const now=context.currentTime;
+    if(!ambience||document.hidden||context.state!=="running"||now-lastOpen<.09)return;
+    lastOpen=now;
+    if(!paper){
+      paper=context.createBuffer(1,Math.ceil(context.sampleRate*.215),context.sampleRate);
+      const samples=paper.getChannelData(0);
+      for(let i=0;i<samples.length;i++){
+        const t=i/context.sampleRate;
+        const fold=(start:number,width:number)=>Math.exp(-(((t-start)/width)**2));
+        const envelope=.45*fold(.042,.022)+fold(.097,.034)+.38*fold(.159,.019);
+        samples[i]=(Math.random()*2-1)*envelope*(.7+.3*Math.sin(480*t+Math.sin(90*t)));
+      }
+    }
+    const source=context.createBufferSource(), tone=context.createBiquadFilter(), gain=context.createGain();
+    source.buffer=paper;
+    tone.type="bandpass";
+    tone.Q.value=.85;
+    tone.frequency.setValueAtTime(3300,now);
+    tone.frequency.exponentialRampToValueAtTime(950,now+.20);
+    gain.gain.value=.085;
+    source.connect(tone).connect(gain).connect(city);
+    source.start(now);
+  };
   scene.interfaceSound = action => cue(ui[action]);
   scene.openBuilding = id => {
     const [name, volume, offset, duration] = entrances[id] ?? ["leather", .5];
@@ -504,6 +531,7 @@ export function createMixer(scene: AudioScene) {
     close() {
       scene.timeLapse = undefined;
       scene.speak = undefined;
+      scene.parchment = undefined;
       scene.interfaceSound = undefined;
       scene.openBuilding = undefined;
       scene.thunder = undefined;

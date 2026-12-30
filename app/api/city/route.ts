@@ -22,7 +22,7 @@ export async function GET() {
   const isDm = await isDmAuthenticated();
 
   const residents = roster();
-  const allBuildings = withWorkforce(workplaces(db.select().from(buildings).all(), cityRow.palisadeLevel), residents, cityRow.professionsEnabled === 1, cityRow.currentDate);
+  const allBuildings = withWorkforce(workplaces(db.select().from(buildings).all(), cityRow.palisadeLevel, cityRow.plotState), residents, cityRow.professionsEnabled === 1, cityRow.currentDate);
   const hiddenBuildings = JSON.parse(cityRow.hiddenBuildings ?? "[]") as string[];
   const concealedBuildings = JSON.parse(cityRow.concealedBuildings ?? "[]") as string[];
   const activeBuildings = allBuildings.filter((b) => !hiddenBuildings.includes(b.id));
@@ -90,7 +90,7 @@ export async function GET() {
     cityRow, activeBuildings, totalPop - awayCount, deadCount, injured,
   );
 
-  const baseRates = calculateDailyRates(activeBuildings, totalPop, notableCount, injured, effectiveMorale, 100, residents.length ? foodBudget(residents, activeBuildings).total : undefined, cityRow.materials);
+  const baseRates = calculateDailyRates(activeBuildings, totalPop, notableCount, injured, effectiveMorale, 100, residents.length ? foodBudget(residents, activeBuildings).total : undefined, cityRow.materials,cityRow.plotState);
   const dailyRates = {
     ...baseRates,
     working: assignedWorkers,
@@ -110,7 +110,8 @@ export async function GET() {
 
   return NextResponse.json({
     city: { ...cityRow, population: totalPop },
-    buildings: buildingsWithNotables.filter(b => b.id !== "palisade"),
+    buildings: buildingsWithNotables.filter(b => b.id !== "palisade" && !b.id.startsWith("farm-")),
+    farms: buildingsWithNotables.filter(b=>b.id.startsWith("farm-")),
     gates: buildingsWithNotables.find(b => b.id === "palisade"),
     population: { healthy, injured, exhausted: allCitizens.filter(c => c.status === "exhausted").length },
     dailyRates,

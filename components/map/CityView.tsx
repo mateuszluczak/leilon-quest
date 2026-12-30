@@ -21,8 +21,12 @@ import TechTreeOverlay from "@/components/hud/TechTreeOverlay";
 import EconomyOverlay from "@/components/hud/EconomyOverlay";
 import CitizensOverlay from "@/components/hud/CitizensOverlay";
 import QuestBoardOverlay from "@/components/hud/QuestBoardOverlay";
+import { ParchmentAudio } from "@/components/hud/Parchment";
 import MobileNavigation, { MobileNavigationProvider, type LocateCitizen, type MobileSection } from "@/components/hud/MobileNavigation";
 import MobileTopBar from "@/components/hud/MobileTopBar";
+import { PlotPanel, UpgradeAction } from "./Plots";
+import { useBuildSandbox } from "./useBuildSandbox";
+import { readLand, type Design } from "@/lib/plots";
 import { Eye, EyeOff, Maximize, Minimize, Settings } from "lucide-react";
 import { AudioScene } from "@/lib/city-audio";
 import { useMapSettings } from "../hud/PlayerSettings";
@@ -37,12 +41,13 @@ import BuildingsList from "./BuildingsList";
 import PalisadeModal from "./PalisadeModal";
 
 interface CityViewProps {
+  preview:boolean;
   assets:string[];
   initial: CitySnapshot;
   loadingLine: string;
 }
 
-export default function CityView({ initial, loadingLine, assets }: CityViewProps) {
+export default function CityView({ preview, initial, loadingLine, assets }: CityViewProps) {
   const tr = useTranslation();
   const [ready, setReady] = useState(false);
   const voices = useMemo(()=>citizenLines(assets),[assets]);
@@ -64,7 +69,7 @@ export default function CityView({ initial, loadingLine, assets }: CityViewProps
   const [activeSection, setActiveSection] = useState<MobileSection>("city");
   useEffect(() => {
     if (location.hash === "#gazette") {
-      setActiveSection("gazette");
+      requestAnimationFrame(() => setActiveSection("gazette"));
       history.replaceState(history.state, "", location.pathname + location.search);
     }
     const show = (event: MessageEvent) => {
@@ -81,17 +86,39 @@ export default function CityView({ initial, loadingLine, assets }: CityViewProps
   const season = snapshot.city.seasonOverride ?? forecast(snapshot.city.currentDate).start;
   const weather = snapshot.city.weather;
   const {graphics, immersive, scroll} = useMapSettings();
+  const [buildingMode, setBuildingMode]=useState(false);
+  const [plot,choose]=useState("");
+  const [{design,variant},selectDesign]=useState<{design:Design;variant?:string}>({design:"house"});
+  const setDesign=useCallback((design:Design,variant?:string)=>selectDesign({design,variant}),[]);
+  const [filter,setFilter]=useState("all");
+  const sandbox=useBuildSandbox(snapshot,preview);
+  const map=sandbox.map;
+  const land=useMemo(()=>readLand(map.city.plotState),[map.city.plotState]);
+  const inspectLot=useCallback((id:string,rect?:DOMRect)=>{
+    setAnchorRect(rect??null);
+    setSelectedBuilding(null);setPoi(null);setPalisadeAnchor(null);setPalisadeOpen(false);
+    setFilter("all");setDesign("house");choose(id);
+    scene.openBuilding?.("residential");
+  },[scene]);
+  const parcels=useMemo(()=>({land,inspectLot,sandbox:sandbox.active,open:buildingMode,selected:plot,choose,filter,design,variant,setDesign}),[land,inspectLot,sandbox.active,buildingMode,plot,filter,design,variant,setDesign]);
+  function closePlots(){setBuildingMode(false);setDesign("house");choose("");setFilter("all")}
+  useEffect(()=>{
+    if(!buildingMode||plot||selectedBuilding||palisadeAnchor)return;
+    const escape=(e:KeyboardEvent)=>{if(e.key==="Escape")closePlots()};
+    window.addEventListener("keydown",escape);
+    return ()=>window.removeEventListener("keydown",escape);
+  },[buildingMode,plot,selectedBuilding,palisadeAnchor]);
   const [clean, setClean] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [canFullscreen, setCanFullscreen] = useState(false);
   useEffect(() => {
     const sync = () => setFullscreen(!!document.fullscreenElement);
     const restore = (e: KeyboardEvent) => { if (e.key === "Escape") setClean(false); };
-    setCanFullscreen(!!document.fullscreenEnabled);
-    sync();
+    const frame = requestAnimationFrame(() => {setCanFullscreen(!!document.fullscreenEnabled);sync()});
     document.addEventListener("fullscreenchange", sync);
     document.addEventListener("keydown", restore);
     return () => {
+      cancelAnimationFrame(frame);
       document.removeEventListener("fullscreenchange", sync);
       document.removeEventListener("keydown", restore);
     };
@@ -164,12 +191,13 @@ export default function CityView({ initial, loadingLine, assets }: CityViewProps
   const palisadeDue = snapshot.buildings.find(b => b.id === PALISADE_PROJECT)?.upgradeEndDate;
 
   function navigate(section: MobileSection) {
+    closePlots();
     setSelectedBuilding(null);
     setAnchorRect(null);
     setPalisadeAnchor(null);
     setPalisadeOpen(false);
     setPoi(null);
-    if (section !== activeSection) scene.interfaceSound?.(section);
+    if (section==="city" && section !== activeSection) scene.interfaceSound?.(section);
     setActiveSection(section);
   }
 
@@ -179,9 +207,12 @@ export default function CityView({ initial, loadingLine, assets }: CityViewProps
     return true;
   };
 
+  const plotPanel = (buildingMode||plot) && !selectedBuilding && !palisadeAnchor && !palisadeOpen && <PlotPanel buildingMode={buildingMode} anchorRect={anchorRect} mobile={isMobile} openBuilding={handleMobileBuildingOpen} openWall={()=>setPalisadeOpen(true)} key={plot} view={parcels} snapshot={map} sandbox={sandbox}
+    refresh={refresh} close={plot && filter!=="empty"?()=>choose(""):closePlots} filterBy={v=>{setFilter(v);choose("")}}/>;
   const walkerLines = useMemo(()=>({...voices,...snapshot.mapSettings.walkerLines}),[voices,snapshot.mapSettings.walkerLines]);
   return (
     <MobileNavigationProvider value={{ active: activeSection, locateCitizen: isMobile ? undefined : locateCitizen, onNavigate: navigate, mobile: isMobile }}>
+    <ParchmentAudio.Provider value={scene}>
     <MorningReport scene={scene} onNight={setOvernight} />
     <div data-clean={clean && !isMobile || undefined} data-scroll={scroll && !isMobile || undefined} ref={cityRef} className="city-view relative flex flex-col" onClickCapture={event => {
       if (event.target instanceof Element && event.target.closest("button.civic-filter[aria-pressed=false]")) {
@@ -193,7 +224,11 @@ export default function CityView({ initial, loadingLine, assets }: CityViewProps
           <div aria-hidden className="pointer-events-none fixed inset-0 z-[100] bg-[#080b1b] transition-opacity duration-1000 motion-reduce:transition-none"
             style={{opacity:overnight ? .78 : 0}} />
           <MobileTopBar city={snapshot.city} onRefresh={refresh} />
+          {plotPanel && <div className="mobile-plot-backdrop" onClick={e=>{if(e.target===e.currentTarget)closePlots()}}>
+            {plotPanel}
+          </div>}
           <BuildingsList
+            onBuild={()=>{navigate("city");setBuildingMode(true)}}
             snapshot={snapshot}
             onBuildingClick={handleMobileBuildingOpen}
             onPoiClick={(point) => setPoi({ point })}
@@ -206,13 +241,12 @@ export default function CityView({ initial, loadingLine, assets }: CityViewProps
           {!clean && <ResourceBar
             city={snapshot.city}
             dailyRates={snapshot.dailyRates}
-            housing={snapshot.housing}
+            housing={map.housing}
             population={snapshot.population}
             stormActive={snapshot.mapSettings.stormActive}
           />}
 
-          {!clean && <ActionBanners
-            onGazetteOpen={() => navigate("gazette")}
+          {!clean && <ActionBanners building={buildingMode} onBuild={()=>{navigate("city");setBuildingMode(!buildingMode)}}
             onCitizensOpen={() => navigate("citizens")}
             onQuestsOpen={() => navigate("quests")}
             onTechOpen={() => navigate("tech")}
@@ -222,9 +256,9 @@ export default function CityView({ initial, loadingLine, assets }: CityViewProps
           <div className="relative flex flex-col flex-1 overflow-hidden">
             {!ready && <CityLoader line={loadingLine} />}
             <div data-map-paused={covered || undefined} inert={!ready} className="isolate flex flex-1 flex-col">
-              <CityMap locator={locator} scene={scene} sprites={sprites}
+              <CityMap parcels={parcels} locator={locator} scene={scene} sprites={sprites}
                 immersive={immersive} graphics={graphics}
-                buildings={snapshot.buildings.filter(b => b.id !== PALISADE_PROJECT)}
+                buildings={map.buildings.filter(b => b.id !== PALISADE_PROJECT)}
                 palisadeBuilding={!!palisadeDue}
                 palisadeLevel={snapshot.city.palisadeLevel}
                 palisadeMapX={snapshot.city.palisadeMapX}
@@ -234,20 +268,26 @@ export default function CityView({ initial, loadingLine, assets }: CityViewProps
                 onBuildingClick={handleBuildingClick}
                 onPoiClick={(point, anchor) => setPoi({ point, anchor })}
                 onPalisadeClick={rect => { scene.openBuilding?.("palisade"); setPalisadeAnchor(rect); }}
-                hiddenBuildings={mapSettings.hiddenBuildings}
+                hiddenBuildings={map.mapSettings.hiddenBuildings}
                 concealedBuildings={mapSettings.concealedBuildings}
                 showWalkers={snapshot.city.showWalkers === 1}
                 walkers={mapSettings.walkers}
                 walkerProfiles={mapSettings.walkerProfiles}
                 walkerCandidates={mapSettings.walkerCandidates}
                 walkerLines={walkerLines}
-                residential={mapSettings.residential}
+                settlers={map.housing.settlers} residential={mapSettings.residential}
                 weather={weather} season={season}
                 stormActive={mapSettings.stormActive}
                 stormMessage={mapSettings.stormMessage}
                 nightMode={nightMode}
               />
-              {ready && !clean && <GazetteFeed cityDate={snapshot.city.currentDate} onOpen={() => navigate("gazette")} />}
+              {ready && plotPanel}
+              {sandbox.active&&!clean&&<div className="sandbox-return">
+                <strong>Sandbox</strong>
+                <button disabled={!sandbox.steps} onClick={()=>{closePlots();sandbox.undo()}}>{tr.language==="pl"?"Cofnij":"Undo"}</button>
+                <button disabled={!sandbox.steps} onClick={()=>{closePlots();sandbox.reset()}}>{tr.language==="pl"?"Przywróć mapę":"Restore map"}</button>
+              </div>}
+              {ready && !clean && !buildingMode && !plot && !sandbox.active && <GazetteFeed cityDate={snapshot.city.currentDate} onOpen={() => navigate("gazette")} />}
             </div>
           </div>
         </>
@@ -277,7 +317,8 @@ export default function CityView({ initial, loadingLine, assets }: CityViewProps
       )}
 
       {(palisadeAnchor || palisadeOpen) && (
-        <PalisadeModal
+        <PalisadeModal buildingMode={buildingMode}
+          upgradeAction={buildingMode&&!sandbox.active&&<UpgradeAction snapshot={snapshot} id="palisade" refresh={refresh} close={()=>{setPalisadeAnchor(null);setPalisadeOpen(false)}}/>}
           guildTier={guildTier}
           builders={builders} due={palisadeDue} cityDate={snapshot.city.currentDate}
           gates={snapshot.gates}
@@ -290,7 +331,7 @@ export default function CityView({ initial, loadingLine, assets }: CityViewProps
       )}
 
       {!isMobile && <div className={`map-tools ${clean ? "restore" : ""}`}>
-        <button type="button" aria-label={visibilityLabel} title={visibilityLabel} onClick={() => setClean(!clean)}>
+        <button type="button" aria-label={visibilityLabel} title={visibilityLabel} onClick={() => {closePlots();setClean(!clean)}}>
           {clean ? <Eye size={17} /> : <EyeOff size={17} />}
         </button>
         {!clean && canFullscreen && <button type="button" aria-label={screenLabel} title={screenLabel}
@@ -301,18 +342,20 @@ export default function CityView({ initial, loadingLine, assets }: CityViewProps
             } catch { window.alert(tr("Fullscreen unavailable")); }
           }}>{fullscreen ? <Minimize size={16}/> : <Maximize size={16}/>}</button>}
       </div>}
-      {(isMobile || !clean) && <button type="button" aria-label={tr("Settings")} title={tr("Settings")} onClick={() => { scene.interfaceSound?.("settings"); setSettingsOpen(true); }}
+      {(isMobile || !clean) && <button type="button" aria-label={tr("Settings")} title={tr("Settings")} onClick={() => { setSettingsOpen(true); }}
         className={`fixed z-20 grid place-items-center rounded border border-stone-700/60 bg-stone-950/85 text-stone-300 hover:bg-stone-800 hover:text-white ${isMobile ? "right-[68px] top-[calc(12px+env(safe-area-inset-top))] size-10" : "bottom-4 left-4 size-8"}`}>
         <Settings size={17} />
       </button>}
       <MusicPlayer scene={scene} night={nightMode} track={track ?? null} settingsOpen={settingsOpen} onClose={() => setSettingsOpen(false)} />
 
       {selectedBuilding && (isMobile || anchorRect) && (
-        <BuildingModal
+        <BuildingModal buildingMode={buildingMode}
+          upgradeAction={buildingMode&&!sandbox.active&&<UpgradeAction snapshot={snapshot} id={selectedBuilding.id} refresh={refresh} close={handleModalClose}/>}
+          sandboxUpgrade={sandbox.active?()=>{sandbox.change(selectedBuilding.id);handleModalClose()}:undefined}
           guildTier={guildTier}
           building={selectedBuilding}
           availableMaterials={snapshot.city.materials}
-          present={snapshot.housing.present}
+          settlers={map.housing.settlers} present={map.housing.present}
           lastPatrol={snapshot.city.lastPatrol}
           gateGuards={snapshot.gates?.workers}
           palisadeLevel={snapshot.city.palisadeLevel}
@@ -320,7 +363,7 @@ export default function CityView({ initial, loadingLine, assets }: CityViewProps
           buildersCount={builders}
           freeWorkers={snapshot.dailyRates.freePopulation}
           cityDate={snapshot.city.currentDate}
-          constructionName={snapshot.buildings.find((b) => b.upgradeEndDate)?.name ?? null}
+          constructionName={snapshot.buildings.find((b) => b.upgradeEndDate)?.name ?? (land.project ? "Housing" : null)}
           locked={snapshot.city.locked === 1}
           onClose={handleModalClose}
           anchorRect={anchorRect}
@@ -328,6 +371,7 @@ export default function CityView({ initial, loadingLine, assets }: CityViewProps
         />
       )}
     </div>
+    </ParchmentAudio.Provider>
     </MobileNavigationProvider>
   );
 }

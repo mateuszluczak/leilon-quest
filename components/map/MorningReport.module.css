@@ -30,10 +30,6 @@
 .report [data-sign="-1"], .content p { color:#902e21 }
 .event, .content p { padding:12px clamp(12px,4vw,28px) 4px }
 .event:only-child { border:0 }
-@media (prefers-reduced-motion: no-preference) {
-  .report { animation: revealReport .32s ease-out both }
-  @keyframes revealReport { from { opacity:0; transform:translateY(10px) } }
-}
 .forecast {
   display:flex;
   flex-wrap:wrap;

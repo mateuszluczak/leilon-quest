@@ -126,7 +126,7 @@ test('Display time advances to tenths without rounding the audit data', () => {
 });
 function reset() {
   for (const name of ['citizen_siblings','citizen_parents','city','buildings','citizens','population','town_records']) sql.exec(`DELETE FROM ${name}`);
-  database.insert(city).values({ id: 1, currentDate: '1492-01-01', gold: 1000, materials: 1000, food: 1000, morale: 0 }).run();
+  database.insert(city).values({ id: 1, plotState: JSON.stringify({base:3,levels:{}}), currentDate: '1492-01-01', gold: 1000, materials: 1000, food: 1000, morale: 0 }).run();
   for (const id of ['fishery','lumberyard','builders_guild','residential','tavern','barracks']) {
     const level = id === 'residential' ? 'level_3' : 'level_1';
     const stats = BUILDING_BLUEPRINTS[id]?.[level];
@@ -757,7 +757,8 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
     const popup = renderMapPart('LocationModal', { title: island.name, description: island.description, register: 'Point of interest' });
     assert(popup.includes(island.description));
     assert(!popup.includes('Upgrade Cost'));
-    assert(renderMapPart('PalisadeModal', { level: 0 }).includes('Upgrade Cost'));
+    assert(!renderMapPart('PalisadeModal', { level: 0 }).includes('Upgrade Cost'));
+    assert(renderMapPart('PalisadeModal', { level: 0, buildingMode: true }).includes('Upgrade Cost'));
     assert(!BUILDING_BLUEPRINTS[island.id]);
   });
   const Profile=require('../components/hud/CitizenProfile.tsx').default;
@@ -1249,7 +1250,16 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
   database.delete(citizens).where(eq(citizens.id,draft.id)).run();
   assert.equal(database.select().from(schema.citizenMemories).all().length,0);
   reset();
-  test("tech tree includes missing plans, quest locks, guild discounts and special level caps", () => {
+  test("upgrade preview compares worker slots, rates and full production", () => {
+    const { upgradeBenefits } = require("../lib/tech-tree.ts");
+    const site = {id:"fishery",level:"level_1"};
+    const {details} = upgradeBenefits(site,"level_2",true);
+    assert.deepEqual(details.filter(row=>row.resource==="food").map(row=>[row.from,row.to]), [["3","5"],["15","50"]]);
+    assert.ok(details.some(row=>row.label==="Pracownicy" && row.from==="5" && row.to==="10"));
+    const custom = upgradeBenefits({...site,foodPerWorker:4},"level_2",true);
+    assert.deepEqual(custom.details.filter(row=>row.resource==="food").map(row=>[row.from,row.to]), [["20","40"]]);
+  });
+  test("tech tree includes missing plans, quest locks, base costs and special level caps", () => {
     const { techTree } = require("../lib/tech-tree.ts");
     const state = snapshot();
     const tavern = state.buildings.find(b => b.id === "tavern");
@@ -1262,7 +1272,7 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
     state.buildings.push({id:"barge_yard",name:"Secret port",level:"level_3"});
     const branches = techTree({...state, mapSettings:{hiddenBuildings:["barge_yard"],concealedBuildings:["fishery"]}});
     const branch = id => branches.find(b=>b.id===id);
-    assert.equal(branches.length,Object.keys(BUILDING_BLUEPRINTS).length);
+    assert.equal(branches.length,Object.keys(BUILDING_BLUEPRINTS).length-1);
     assert(!branches.some(b=>b.steps.some(s=>s.effects.some(e=>e.startsWith("Trains ")))));
     assert(branch("barge_yard").steps.every(s=>s.effects.includes("−2 materials each")));
     assert.deepEqual(branch("palisade").steps.map(s=>s.effects),[
@@ -1276,7 +1286,7 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
     assert.match(shop[0].description,/selection changes every day/);
     assert.match(shop[1].description,/back to Aubrey/);
     assert(shop.every(s=>s.cost?.gold>0 && s.cost.materials>0 && s.cost.days>0));
-    assert.deepEqual(branch("settlers_camp").steps.map(s=>s.effects[0].split(" ")[0]),["−15","−10","−5"]);
+    assert.equal(branch("settlers_camp"),undefined);
     assert.equal(branch("fishery").steps.length,0);
     assert.equal(branch("barge_yard").current,0);
     assert.deepEqual(branch("barge_yard").steps.map(s=>s.feature),[undefined,"Trade contracts",undefined]);
@@ -1288,15 +1298,15 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
     assert.deepEqual(branch("market").steps.map(s=>s.effects.find(e=>e.startsWith("Exchange "))),["Exchange 2:1","Exchange 1.5:1","Exchange 1.25:1"]);
     assert.deepEqual(branch("tavern").steps.map(s=>s.feature),[undefined,undefined,"Expeditions"]);
     const steps = branches.flatMap(b=>b.steps);
-    assert.deepEqual(branch("builders_guild").steps.map(s=>s.feature),[undefined,undefined,"Parallel Construction"]);
-    assert.match(branch("builders_guild").steps[2].description,/while another is still underway/);
+    assert.deepEqual(branch("builders_guild").steps.map(s=>s.feature),[undefined,"Parallel Construction",undefined]);
+    assert.match(branch("builders_guild").steps[1].description,/Only one can be strategic/);
     assert.equal(steps.filter(s=>s.description).length,8);
     for(const step of steps) assert.equal(!!step.description,!!step.feature);
     assert.match(branch("barge_yard").steps[1].description,/ships to other cities/);
     assert.match(branch("market").steps[0].description,/local market/);
     assert.equal(branch("tavern").quest,"Find ale");
-    assert.equal(branch("tavern").steps[1].cost.gold,157);
-    assert.equal(branch("builders_guild").steps[1].cost.gold,160);
+    assert.equal(branch("tavern").steps[1].cost.gold,120);
+    assert.equal(branch("builders_guild").steps[1].cost.gold,100);
   });
   database.update(city).set({materials:3000}).run();
   const changeLevel = (buildingId, action = "upgrade") =>
@@ -1307,11 +1317,20 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
   assert.equal(guildTree("builders_guild").steps[1].requirement, null);
   assert.equal(guildTree("residential").steps[2].requirement, null);
   assert.equal(guildTree("fishery").steps[1].requirement, "Requires Builders' Guild level II.");
+  function staffGuild(count=10) {
+    const current=snapshot().citizens.filter(c=>c.buildingId==="builders_guild").length;
+    for(let i=current;i<count;i++) database.insert(citizens).values({
+      id:9000+i,firstName:"Builder",lastName:String(i),age:30,buildingId:"builders_guild",constructionDays:10
+    }).run();
+  }
+  await expectStatus(await changeLevel("palisade"),409);
+  staffGuild();
+  database.update(city).set({food:5000,gold:5000}).run();
   const beforeBlockedUpgrade = snapshot();
   await expectStatus(await changeLevel("fishery"), 409);
   assert.deepEqual(snapshot(), beforeBlockedUpgrade);
   assert.deepEqual(guildTree("palisade").steps.map(s=>s.cost.days),[10,7,14]);
-  assert.deepEqual(require("../lib/game-data.ts").PALISADE_UPGRADES.map(u=>u.cost.materials),[480,600,720]);
+  assert.deepEqual(require("../lib/game-data.ts").PALISADE_UPGRADES.map(u=>u.cost.materials),[300,400,500]);
   const repairCost = guildTree("palisade").steps[0].cost;
   await expectStatus(await changeLevel("palisade"), 200);
   const started = snapshot();
@@ -1325,8 +1344,8 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
   assert.deepEqual(previewWall.completed.map(c=>[c.name,c.date,c.level]),[["Palisade",due,"Level 1"]]);
   assert.deepEqual(snapshot(),started);
   assert(!buildEconomySnapshot(started).buildings.some(b=>b.id==="palisade_project"));
-  assert.equal(require("../lib/game-data.ts").palisadeUpgrade(0,10).days,8);
-  await expectStatus(await changeLevel("builders_guild"),400);
+  assert.equal(require("../lib/game-data.ts").palisadeUpgrade(0).days,10);
+  await expectStatus(await changeLevel("builders_guild"),409);
   await expectStatus(await changeLevel("palisade"),400);
   await expectStatus(await changeLevel("palisade","downgrade"),409);
   await expectStatus(await workplaceRoute.PATCH(request("/api/citizens",{citizenId:3,buildingId:null})),409);
@@ -1358,7 +1377,7 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
   reset();
   const sendGuard = citizenId => workplaceRoute.PATCH(request("/api/citizens", {citizenId,buildingId:"palisade"}));
   await expectStatus(await sendGuard(1),400);
-  database.update(city).set({palisadeLevel:2, materials:720, gold:320, professionsEnabled:1}).run();
+  database.update(city).set({palisadeLevel:2, materials:500, gold:200, professionsEnabled:1}).run();
   const gateCount = workers => playerBuildings.PATCH(request("/api/buildings",{action:"set_workers",buildingId:"palisade",workers}));
   database.update(citizens).set({buildingId:null}).where(eq(citizens.id,1)).run();
   await expectStatus(await gateCount(1),200);
@@ -1383,7 +1402,7 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
     assert.match(render(3,3),/Town safety \+10 points/);
     assert.match(render(3,4),/Town safety \+15 points/);
     assert.match(render(3,2),/disabled=""[^>]*title="Assignments locked"/);
-    assert.deepEqual(require("../lib/game-data.ts").PALISADE_UPGRADES.map(u=>u.cost.gold),[80,160,320]);
+    assert.deepEqual(require("../lib/game-data.ts").PALISADE_UPGRADES.map(u=>u.cost.gold),[60,120,200]);
   });
   test("gate guards earn wages and Guard XP independently of patrols",()=>{
     const state=snapshot();
@@ -1402,6 +1421,7 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
   database.update(buildings).set({level:"level_2"}).where(eq(buildings.id,"builders_guild")).run();
   await expectStatus(await changeLevel("palisade"),409);
   database.update(buildings).set({level:"level_3"}).where(eq(buildings.id,"builders_guild")).run();
+  staffGuild(15);
   await expectStatus(await changeLevel("palisade"),200);
   const walls = snapshot().city;
   assert.deepEqual([walls.palisadeLevel,walls.gold,walls.materials],[2,0,0]);
@@ -1418,6 +1438,7 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
   assert(!snapshot().citizens.some(c=>c.buildingId==="palisade"));
   reset();
   database.update(city).set({professionsEnabled:1}).run();
+  staffGuild();
   await expectStatus(await changeLevel("palisade"),200);
   const midway = simulateTime(snapshot(),"1492-01-03");
   assert.equal(midway.citizens.find(c=>c.id===3).constructionDays,31);
@@ -1436,6 +1457,7 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
   await expectStatus(await instant("tavern","level_1","pay",quote),200);
   assert.deepEqual(snapshot().city,{...treasury,gold:treasury.gold-quote.gold,materials:treasury.materials-quote.materials});
   reset();
+  staffGuild();
   await expectStatus(await changeLevel("palisade"),200);
   database.insert(schema.quests).values({id:900,title:"Find ale",description:"",dateAdded:"1492-01-01"}).run();
   database.update(buildings).set({upgradeQuestId:900}).where(eq(buildings.id,"tavern")).run();
@@ -1458,6 +1480,266 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
   await expectStatus(await instant("residential","level_3"),400);
   database.delete(schema.quests).where(eq(schema.quests.id,900)).run();
   reset();
+  database.update(buildings).set({level:"level_2"}).where(eq(buildings.id,"residential")).run();
+  assert.equal(guildTree("residential").steps.length,3);
+  assert.equal(guildTree("residential").steps[2].requirement, "Requires Builders' Guild level III.");
+  await expectStatus(await changeLevel("residential"),409);
+  database.update(buildings).set({level:"level_3"}).where(eq(buildings.id,"builders_guild")).run();
+  database.update(city).set({gold:3000,materials:3000}).run();
+  assert.equal(guildTree("residential").steps[2].requirement,null);
+  assert.equal(guildTree("builders_guild").steps.length,3);
+  staffGuild();
+  await expectStatus(await changeLevel("residential"),200);
+  const housingDue = guildTree("residential").finish;
+  await expectStatus(await advance(housingDue),200);
+  assert.equal(snapshot().buildings.find(b=>b.id==="residential").level,"level_3");
+  assert.equal(require("../lib/resources.ts").cityConditions(snapshot().city,snapshot().buildings,100,0,0).housing.capacity,40);
+  await expectStatus(await changeLevel("residential","downgrade"),200);
+  assert.equal(snapshot().buildings.find(b=>b.id==="residential").level,"level_2");
+  reset();
+  {
+    const { plots, readLand, planPlot, plotBeds, blockCapacity, plotLevel } = require("../lib/plots.ts");
+    const start = data => require("../app/api/plots/route.ts").POST(request("/api/plots", data));
+    const find = id => plots.find(p => p.id===id);
+    const land = () => readLand(snapshot().city.plotState);
+    const quote = (id,design="house") => {
+      const {city, buildings, citizens} = snapshot();
+      return {id,design,...planPlot(find(id),land(),city,withWorkforce(buildings,citizens,!!city.professionsEnabled,city.currentDate),design)};
+    };
+    test("starting houses use catalogue capacities",()=>{
+      const {beds}=require("../lib/plots.ts");
+      const initial={base:1,levels:{}};
+      const counts=plots.filter(p=>p.original==="house").map(p=>beds(p,initial));
+      counts.push(blockCapacity("level_1"));
+      assert.deepEqual(counts.filter(Boolean).sort(),[2,2,2,2,4,4,4,4,4,6]);
+      assert.equal(plotBeds(initial)+blockCapacity("level_1"),34);
+      assert.equal(plotBeds(initial)+blockCapacity("level_2"),37);
+      assert.equal(new Set(plots.map(p=>p.id)).size,plots.length);
+      const {designAt,designs}=require("../lib/plots.ts");
+      for(const p of plots.filter(p=>p.original==="house" && beds(p,initial))){
+        assert.equal(beds(p,initial),designs[designAt(initial,p.id)].beds);
+      }
+      assert.equal(beds(find("01"),initial,3),8);
+      assert.equal(beds(find("06"),initial,3),4);
+      assert.equal(quote("02").target,undefined);
+      assert.equal(beds(find("02"),{...initial,levels:{"02":2}}),9);
+      assert.deepEqual([quote("01").gold,quote("01").materials],[24,12]);
+      assert.deepEqual([quote("06").gold,quote("06").materials],[12,6]);
+    });
+    test("town artwork is independent, cell ownership is unique, walls follow the completed level",()=>{
+      const {cityGrid}=require("../lib/city-grid.ts");
+      const {Walls,Town}=require("../components/map/Town.tsx");
+      const atlas=require("../components/map/town-layout.json");
+      const sites=[...snapshot().buildings, {id:"market",mapX:2820,mapY:1238,spriteSize:553,spriteHeight:398}];
+      const {sites:grid}=cityGrid(sites);
+      assert.equal([...grid.keys()].filter(id=>/^\d+$/.test(id)).length,23);
+      assert(grid.get("market").length>9);
+      const cells=[...grid.values()].flat().map(c=>c.i+","+c.j);
+      assert.equal(cells.length,new Set(cells).size);
+      for(const p of plots.filter(p=>p.original!=="empty")){
+        assert.ok(fs.existsSync(path.join(root,"public/sprites/town/"+atlas[p.id].id+".webp")));
+        assert.ok(fs.existsSync(path.join(root,"public/sprites/town/snow-"+p.id+".webp")));
+      }
+      const html=renderToStaticMarkup(React.createElement(Town,{land:{base:1,levels:{"29":0}},winter:true,night:false}));
+      assert(!html.includes('data-town="29"'));
+      assert(html.includes('data-town="13"'));
+      for(const id of require("../lib/city-grid.ts").vacantHomes){
+        assert(!html.includes('data-town="'+id+'"'));
+        assert(!grid.has(id));
+      }
+      assert(!html.includes('map-background.webp'));
+      for(const level of [0,1,2,3]){
+        const wall=renderToStaticMarkup(React.createElement(Walls,{level}));
+        if(!level)assert.equal(wall,"");
+        else {
+          assert(wall.includes("palisade-"+level+".webp"));
+          assert(fs.existsSync(path.join(root,"public/sprites/palisade-"+level+".webp")));
+        }
+      }
+    });
+    staffGuild();
+    const {plotProjects,constructionCapacity,checkConstruction}=require("../lib/plots.ts");
+    const {splitRunners}=require("../components/map/builderRoutes.ts");
+    assert.deepEqual(splitRunners([15,3,2],10),[8,1,1]);
+    assert.deepEqual(splitRunners([9,5],7),[5,2]);
+    assert.deepEqual(splitRunners([2,8],0),[0,0]);
+    database.update(buildings).set({level:"level_2"}).where(eq(buildings.id,"builders_guild")).run();
+    await expectStatus(await changeLevel("fishery"),200);
+    const capacity=()=>constructionCapacity(snapshot().city,withWorkforce(snapshot().buildings,snapshot().citizens,false),land());
+    assert.equal(checkConstruction(capacity(),6,true),"strategic");
+    assert.equal(quote("17").blocked,"crew");
+    staffGuild(15);
+    await expectStatus(await start(quote("17")),200);
+    assert.equal(quote("24").blocked,"busy");
+    await expectStatus(await changeLevel("fishery","cancel_upgrade"),200);
+    const second=quote("24");
+    await expectStatus(await start(second),200);
+    assert.equal(plotProjects(land()).length,2);
+    await expectStatus(await adminBuildings.PATCH(request("/api/admin/buildings",{buildingId:"plot-17",action:"cancel_upgrade",expectedDue:second.due})),200);
+    assert.deepEqual(plotProjects(land()).map(p=>p.id),["24"]);
+    await expectStatus(await start(quote("17")),200);
+    await expectStatus(await advance(second.due),200);
+    assert.equal(capacity().used,0);
+    assert.deepEqual(land().levels,{"17":0,"24":0});
+    reset();
+    staffGuild();
+    const tearDown=quote("17");
+    assert.equal(tearDown.target,0);
+    await expectStatus(await start({...tearDown,id:"99"}),404);
+    await expectStatus(await start({...tearDown,id:"01"}),409);
+    await expectStatus(await start({...tearDown,gold:0}),409);
+    database.update(city).set({locked:1}).run();
+    await expectStatus(await start(tearDown),423);
+    database.update(city).set({locked:0,gold:0}).run();
+    await expectStatus(await start(tearDown),409);
+    database.update(city).set({gold:1000}).run();
+    await expectStatus(await start(tearDown),200);
+    await expectStatus(await start(tearDown),409);
+    await expectStatus(await changeLevel("builders_guild"),409);
+    assert.equal(snapshot().city.gold,1000-tearDown.gold);
+    await expectStatus(await timeRoute.GET(request("/api/admin/time?newDate="+tearDown.due)),200);
+    assert.equal(plotLevel(find("17"),land()),-1);
+    await expectStatus(await advance(tearDown.due),200);
+    assert.equal(plotLevel(find("17"),land()),0);
+    await expectStatus(await start(tearDown),409);
+    const {lotGrid,designs}=require("../lib/plots.ts");
+    const cleared=lotGrid(snapshot().buildings,land(),"house");
+    assert(!cleared.sites.has("17"));
+    assert.equal(planPlot(find("17"),land(),snapshot().city,snapshot().buildings),null);
+    const rebuilt=cleared.free.find(s=>s.cell.i===60 && s.cell.j===2).id;
+    const build = quote(rebuilt);
+    await expectStatus(await start(build),200);
+    assert.equal(plotBeds(land()),28);
+    await expectStatus(await advance(build.due),200);
+    assert.equal(plotBeds(land()),30);
+    await expectStatus(await start(quote(rebuilt)),409);
+    database.update(buildings).set({level:"level_3"}).where(eq(buildings.id,"builders_guild")).run();
+    for (const [level,total] of [[2,31],[3,32]]){
+      const upgrade=quote(rebuilt);
+      await expectStatus(await start(upgrade),200);
+      await expectStatus(await advance(upgrade.due),200);
+      assert.equal(plotBeds(land()),total);
+      assert.equal(plotLevel(find(rebuilt),land()),level);
+    }
+    await expectStatus(await start(tearDown),409);
+    const {cityGrid}=require("../lib/city-grid.ts");
+    const free = cityGrid(snapshot().buildings).free;
+    const vacant=quote(free[0].id);
+    assert(!cityGrid(snapshot().buildings,[vacant.id]).free.some(site=>site.id===vacant.id));
+    await expectStatus(await start(vacant),200);
+    const stop=expectedDue=>adminBuildings.PATCH(request("/api/admin/buildings",{buildingId:"plot-"+vacant.id,action:"cancel_upgrade",expectedDue}));
+    await expectStatus(await stop("stale"),409);
+    await expectStatus(await stop(vacant.due),200);
+    assert.equal(land().project,undefined);
+    assert.equal(plotLevel(find(vacant.id),land()),0);
+    await expectStatus(await start(vacant),200);
+    await expectStatus(await advance(vacant.due),200);
+    assert.equal(plotBeds(land()),34);
+    const neighbour=free.find(s=>s.id!==vacant.id &&
+      Math.abs(s.cell.i-free[0].cell.i)<3 && Math.abs(s.cell.j-free[0].cell.j)<3);
+    assert(neighbour);
+    const overlap=quote(neighbour.id);
+    assert.equal(overlap.blocked,"changed");
+    await expectStatus(await start(overlap),409);
+    assert.equal(land().project,undefined);
+    assert.equal(land().levels[vacant.id],1);
+    const populated=renderToStaticMarkup(React.createElement(require("../components/map/Town.tsx").Town,{land:land()}));
+    assert(!populated.includes("NaN"));
+    assert.match(populated,/town\/\d+\.webp/);
+    const {tentCount}=require("../components/map/SettlersCamp.tsx");
+    assert.deepEqual([0,5,6,18,500].map(tentCount),[0,1,2,4,9]);
+    for(const action of ["upgrade","instant_upgrade","downgrade"]){
+      await expectStatus(await adminBuildings.PATCH(request("/api/admin/buildings",{buildingId:"settlers_camp",action})),409);
+    }
+    reset();
+    staffGuild();
+    database.update(city).set({gold:3000,materials:3000,food:3000,hiddenBuildings:'["barge_yard"]'}).run();
+    database.insert(buildings).values({id:"barge_yard",name:"Barge Yard",level:"ruined",mapX:2457,mapY:1715,spriteSize:300,spriteHeight:285}).run();
+    const {variantsFor,lotArt:previewArt}=require("../components/map/lot-art.ts");
+    assert(!variantsFor("houseL").includes("16"));
+    for(const key of ["farm","farmM","farmL"]){
+      const ids=variantsFor(key);
+      assert.equal(new Set(ids).size,3);
+      for(const variant of ids){
+        const pieces=previewArt("P1",key,1,false,variant);
+        assert.equal(pieces[0].sprite,"/sprites/town/"+variant+".webp");
+        assert(pieces.length<=2);
+      }
+    }
+    const gridFor=key=>lotGrid(snapshot().buildings,land(),key);
+    assert(!gridFor("house").sites.has("barge_yard"));
+    assert(gridFor("yard").free.length>0);
+    assert(gridFor("yard").free.every(p=>p.zone==="Waterfront"));
+    const interior=gridFor("house").free.find(s=>s.zone==="Town Centre");
+    assert(interior);
+    for(const key of ["farm","farmM","farmL"]){
+      const grid=gridFor(key);
+      assert(grid.free.length>0);
+      assert(grid.free.every(s=>["North Gate","South Gate","Beyond the Gate of Souls"].includes(s.zone)));
+      assert.equal(quote(interior.id,key).blocked,"changed");
+      await expectStatus(await start(quote(interior.id,key)),409);
+    }
+    let expectedBeds=28, farmCount=0;
+    for(const key of ["houseM","houseL","farm","farmM","farmL","yard"]){
+      const site=gridFor(key).free[0];
+      assert(site);
+      const project=quote(site.id,key);
+      if(key.startsWith("farm"))project.variant=variantsFor(key)[2];
+      if(key==="houseM"){
+        await expectStatus(await start({...project,variant:"11"}),400);
+        project.variant="43";
+      }
+      await expectStatus(await start({...project,gold:0}),409);
+      await expectStatus(await start(project),200);
+      assert.equal(require("../lib/gates.ts").farmPosts(snapshot().city.plotState).length,farmCount);
+      const name=key==="yard"?"barge_yard":site.id;
+      const [w,h]=designs[key].size;
+      const cells=gridFor("house").sites.get(name);
+      assert.equal(new Set(cells.map(c=>c.i)).size,w);
+      assert.equal(new Set(cells.map(c=>c.j)).size,h);
+      assert.equal(cells.length,w*h);
+      await expectStatus(await advance(project.due),200);
+      assert.equal(gridFor("house").sites.get(name).length,w*h);
+      if(key==="houseM"){
+        assert.equal(land().variants[name],"43");
+        const {lotArt}=require("../components/map/lot-art.ts");
+        assert.equal(lotArt(name,key,1,false,land().variants[name])[0].sprite,"/sprites/town/43.webp");
+        assert.deepEqual(lotArt(name,key,1,false,"43"),lotArt("P1",key,3,false,"43"));
+      }
+      expectedBeds+=designs[key].beds;
+      if(designs[key].food){assert.equal(land().variants[name],project.variant);farmCount++;}
+      assert.equal(plotBeds(land()),expectedBeds);
+      assert.equal(require("../lib/gates.ts").farmPosts(snapshot().city.plotState).length,farmCount);
+      assert(!gridFor("house").free.some(x=>x.id===site.id));
+      if(key==="yard")await expectStatus(await start(project),409);
+    }
+    const state=snapshot();
+    assert.equal(state.buildings.find(b=>b.id==="barge_yard").level,"level_1");
+    assert(!JSON.parse(state.city.hiddenBuildings).includes("barge_yard"));
+    const economy=buildEconomySnapshot(state);
+    const tomorrow=require("../lib/harptos.ts").addDays(state.city.currentDate,1);
+    assert.equal(economy.rates.food,simulateTime(state,tomorrow).rates.food);
+    const farms=economy.buildings.filter(b=>b.id.startsWith("farm-")).sort((a,b)=>a.capacity-b.capacity);
+    assert.deepEqual(farms.map(b=>[b.capacity,b.production.food,b.wages]),[[1,0,0],[2,0,0],[3,0,0]]);
+    database.update(city).set({professionsEnabled:1}).run();
+    database.update(citizens).set({farmingDays:5}).where(eq(citizens.id,1)).run();
+    const assignFarmer=(citizenId,buildingId)=>workplaceRoute.PATCH(request("/api/citizens",{citizenId,buildingId}));
+    await expectStatus(await assignFarmer(1,farms[0].id),200);
+    await expectStatus(await assignFarmer(2,farms[0].id),409);
+    const staffed=buildEconomySnapshot(snapshot());
+    const row=staffed.buildings.find(b=>b.id===farms[0].id);
+    assert.equal(row.wages,1);
+    assert.equal(row.production.food,Math.round(2*(100+staffed.morale))/100);
+    const day=simulateTime(snapshot(),tomorrow);
+    assert.equal(day.rates.food,staffed.rates.food);
+    assert.equal(day.citizens.find(c=>c.id===1).farmingDays,6);
+    await expectStatus(await assignFarmer(1,null),200);
+    assert.equal(buildEconomySnapshot(snapshot()).buildings.find(b=>b.id===farms[0].id).production.food,0);
+    assert.equal(simulateTime(state,tomorrow,0).rates.foodFromBuildings,0);
+
+  }
+  reset();
+  staffGuild();
   await expectStatus(await changeLevel("builders_guild"),200);
   const afterPayment = snapshot().city;
   await expectStatus(await instant("builders_guild","level_1","paid"),200);
@@ -1599,32 +1881,34 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
   reset();
   test("camp reduces only the housing penalty, without adding homes or cancelling storm effects", () => {
     const { cityConditions } = require("../lib/resources.ts");
-    const town = {...snapshot().city,stormActive:1};
+    const town = {...snapshot().city,plotState:JSON.stringify({base:1,levels:{}}),stormActive:1};
     for (const [level,penalty] of [["ruined",20],["level_1",15],["level_2",10],["level_3",5]]) {
       const sites=[{id:"settlers_camp",level},{id:"residential",level:"level_1"}];
       assert.equal(cityConditions(town,sites,60,0,0).effectiveMorale,-20-penalty);
       assert.equal(cityConditions(town,sites,30,0,0).effectiveMorale,-20);
-      assert.equal(cityConditions(town,sites,31,0,0).effectiveMorale,-20-Math.ceil(4*penalty/31));
-      assert.equal(cityConditions(town,sites.slice(0,1),30,0,0).effectiveMorale,-20-penalty);
+      assert.equal(cityConditions(town,sites,35,0,0).effectiveMorale,-20-Math.ceil(4*penalty/35));
+      assert.equal(cityConditions({...town,plotState:null},sites.slice(0,1),30,0,0).effectiveMorale,-20-penalty);
     }
     assert.equal(cityConditions(town,[],0,0,0).effectiveMorale,-20);
   });
   test("a quarter unhoused reaches the camp cap while smaller shortages ease gradually",()=>{
     const { cityConditions } = require("../lib/resources.ts");
-    const town = {...snapshot().city,morale:-9,stormActive:1};
+    const town = {...snapshot().city,plotState:JSON.stringify({base:1,levels:{}}),morale:-9,stormActive:1};
     const sites = [{id:"settlers_camp",level:"level_1"},{id:"residential",level:"level_1"}];
     const morale = n => cityConditions(town,sites,n,0,0).effectiveMorale;
-    assert.deepEqual([30,31,35,39,40,41,90].map(morale),[-29,-31,-38,-43,-44,-44,-44]);
+    assert.deepEqual([34,35,39,44,45,46,90].map(morale),[-29,-31,-37,-43,-44,-44,-44]);
     for(const [level,penalty] of [["ruined",20],["level_1",15],["level_2",10],["level_3",5]]) {
       sites[0].level=level;
-      assert.equal(morale(40),-29-penalty);
+      assert.equal(morale(46),-29-penalty);
     }
   });
   test("camp retains shelter until completion and upgrades in both simulation and economy", () => {
     const { buildEconomySnapshot } = require("../lib/economy.ts");
     const state=snapshot();
+    state.city.plotState=JSON.stringify({base:0,levels:{}});
     state.buildings=state.buildings.filter(b=>b.id!=="residential");
     state.buildings.push({...state.buildings[0],id:"settlers_camp",level:"level_1",upgradeEndDate:"1492-01-02"});
+    for(let i=0;i<40;i++) state.citizens.push({...state.citizens[0],id:1000+i,buildingId:null});
     const before=buildEconomySnapshot(state).rates.effectiveMorale;
     const after=simulateTime(state,"1492-01-02");
     assert.equal(after.rates.effectiveMorale,before);
@@ -1673,7 +1957,12 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
   await expectStatus(await secondHelper(),409);
   database.update(buildings).set({level:"level_3",goldPerDay:16}).where(eq(buildings.id,"tavern")).run();
   await expectStatus(await secondHelper(),200);
-  await expectStatus(await adminBuildings.PATCH(request("/",{buildingId:"tavern",action:"downgrade"})),409);
+  for (const remaining of [1,0]) {
+    await expectStatus(await adminBuildings.PATCH(request("/",{buildingId:"tavern",action:"downgrade"})),200);
+    assert.equal(database.select().from(buildings).where(eq(buildings.id,"tavern")).get().workers,remaining);
+    assert.equal(database.select().from(citizens).where(eq(citizens.id,2)).get().buildingId,null);
+    assert.equal(database.select().from(citizens).where(eq(citizens.id,1)).get().buildingId,remaining ? "tavern" : null);
+  }
   reset();
   test("the yard migration removes legacy flat income without replacing custom DM rates",()=>{
     const old=new Database(":memory:");
@@ -1926,6 +2215,28 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
     assert.equal(linkGazette([record],[quest],[],false).records[0].mentions[0].kind,"quest");
   });
   await require('./test-traits.cjs')({database,reset,snapshot,setDm: value=>{dm=value;},test,request,expectStatus});
+  const playerBuild=require('../app/api/buildings/upgrade/route.ts');
+  const {playerUpgrade}=require('../lib/player-upgrade.ts');
+  for(const id of ['tavern','palisade']){
+    reset();dm=false;
+    database.update(city).set({locked:0,palisadeLevel:0}).run();
+    database.update(buildings).set({level:'level_2',workers:14}).where(eq(buildings.id,'builders_guild')).run();
+    for(let i=11;i<24;i++)database.insert(citizens).values({id:i,firstName:'Builder',lastName:String(i),age:30,buildingId:'builders_guild',constructionDays:29}).run();
+    const before=snapshot();
+    const {quote}=playerUpgrade(before.city,before.buildings,id,true);
+    const start=data=>playerBuild.POST(request('/api/buildings/upgrade',data));
+    database.update(city).set({locked:1}).run();
+    await expectStatus(await start(quote),423);
+    database.update(city).set({locked:0}).run();
+    await expectStatus(await start({...quote,gold:0}),409);
+    assert.equal(snapshot().city.gold,before.city.gold);
+    await expectStatus(await start(quote),200);
+    await expectStatus(await start(quote),409);
+    assert.equal(snapshot().city.gold,before.city.gold-quote.gold);
+    assert.equal(snapshot().city.materials,before.city.materials-quote.materials);
+    assert.equal(snapshot().buildings.find(b=>b.id===(id==='palisade'?'palisade_project':id)).upgradeEndDate,quote.due);
+    assert.equal(database.select().from(townRecords).all().length,1);
+  }
   console.log(`Passed ${checks} trait, trade, skill decay, guard duty, family, admin permission, profile, economy, resource history and MCP checks.`);
   sql.close();
 })().catch(error=>{console.error(error);process.exitCode=1;});

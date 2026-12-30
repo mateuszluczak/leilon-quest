@@ -1,4 +1,5 @@
 "use client";
+import { ResourceIcon } from "@/components/hud/CityIcons";
 import { unavailable, consequences, eventPool, type EventPool } from "@/lib/event-details";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Dices, Check, Shield, Heart } from "lucide-react";
@@ -19,7 +20,7 @@ export function ProposalSummary({proposal}:{proposal:NonNullable<EventView["curr
               <p>{pl?"Rodzice":"Parents"} — {proposal.people.map(c=>c.name).join(pl?" i ":" and ")}</p>
             </> : proposal.people.length > 0 && <p>{proposal.people.map(c=>c.name).join(", ")} · {tr("Off duty · 1 day")}</p>}
           <div className="flex flex-wrap gap-3">{Object.entries(proposal.effect).map(([key,n])=>
-            <span key={key} className={n>0?"text-green-300":"text-red-300"}>{tr.resource(key)} {n>0?"+":""}{n}</span>)}</div>
+            <span key={key} className={n>0?"text-green-300":"text-red-300"}><ResourceIcon resource={key}/> {tr.resource(key)} {n>0?"+":""}{n}</span>)}</div>
   </>;
 }
 
@@ -81,7 +82,7 @@ export default function EventManager() {
           <button type="button" className={button} disabled={busy} onClick={()=>act("discard")}>{pl?"Usuń z raportu":"Remove from report"}</button>
         </div>}
         {!current?.approved && <>
-          <p className="my-4 text-sm text-stone-400">{pl?"Po zatwierdzeniu skutki wydarzenia i wpis w Gazecie pojawią się od razu.":"Approval immediately applies the effects and publishes the event in the Gazette."}</p>
+          <p className="my-4 text-sm text-stone-400">{pl?"Po zatwierdzeniu skutki wydarzenia i wpis w kronice pojawią się od razu.":"Approval immediately applies the effects and publishes the event in the Chronicle."}</p>
           <div className="flex flex-wrap gap-2">
             {proposal && <button type="button" className={button+" bg-amber-800"} disabled={busy} onClick={()=>act("resolve")}><Check size={16}/>{pl?"Zastosuj teraz":"Apply now"}</button>}
             {<select className="rounded border border-stone-700 bg-stone-900 px-2" aria-label={pl?"Pula wydarzeń":"Event pool"} value={pool} onChange={e=>setPool(e.target.value as EventPool)}>

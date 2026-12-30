@@ -1,0 +1,45 @@
+.entries { border:1px solid #373530; border-radius:8px; overflow:hidden; background:#191918 }
+.entries article { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:8px; padding:0 12px }
+.entries article+article { border-top:1px solid #373530 }
+.entries article[data-draft=true] { box-shadow:inset 3px 0 #d9a14c }
+.entries article:hover { background:#24231f }
+.record { min-width:0; text-align:left; padding:12px 4px; overflow-wrap:anywhere }
+.record strong { font-weight:600; color:#f4efe7 }
+.record p { color:#bfbab2; margin-top:3px; font-size:13px }
+.draft { font-size:11px; color:#fed590; border:1px dashed #876431; padding:1px 5px; border-radius:4px }
+.dates,.dates span,.tools,.form footer { display:flex; align-items:center; gap:8px }
+.dates { flex-wrap:wrap; gap:4px 14px; margin-top:5px; font-size:12px; color:#aaa59e }
+.dates span { gap:5px }
+.tools :is(button,select),.form footer button {
+  font-size:13px; padding:7px 10px; min-height:36px; border:1px solid #494640;
+  background:#242422; border-radius:6px; color:#e7e5df;
+}
+.tools select[data-status=active] { color:#ffd58b }
+.tools select[data-status=completed] { color:#98e6b9 }
+.tools select[data-status=failed] { color:#f9ac9f }
+.tools option { color:#f5f5f4 }
+.tools button { min-width:160px }
+.entries [data-draft=true] .tools button { color:#ffd58b; border-color:#896833 }
+.tools :is(button,select):enabled:hover,.form footer button:enabled:hover { background:#37332b; border-color:#83755f }
+.entries :disabled,.form :disabled { opacity:.6 }
+.form footer {
+  flex-wrap:wrap; justify-content:flex-end; position:sticky; bottom:-16px; background:#191918;
+  padding:12px 16px; margin:16px -16px -16px; border-top:1px solid #413c34;
+}
+.form :is(input,textarea,select) { scroll-margin-bottom:76px }
+.form footer .remove { margin-right:auto; color:#ffa999 }
+.form footer button[type=submit] { background:#a84b09; border-color:#bb5e1d; color:white }
+.form footer button[type=submit]:enabled:hover { background:#bf5812 }
+@container (max-width:740px) {
+  .entries article { grid-template-columns:minmax(0,1fr); gap:0 }
+  .record { padding:12px 0 8px }
+  .tools { padding-bottom:12px }
+  .tools button { min-width:0; flex:1 }
+  .tools select { min-width:0; max-width:45% }
+  .tools :is(select,button) { padding:6px; min-height:38px }
+}
+@media(max-width:680px) {
+  .toolbar input[type=search] { flex-basis:100% }
+  .form footer { bottom:-10px; margin:14px -10px -10px; padding:10px }
+  .form :is(input,textarea,select) { font-size:16px }
+}

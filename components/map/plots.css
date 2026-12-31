@@ -27,7 +27,7 @@
 
 .mobile-build-toggle{display:flex;align-items:center;gap:6px;border:1px solid #9a783c8c;border-radius:4px;padding:8px 12px;color:#785421}
 .mobile-plot-backdrop{position:fixed;inset:0;display:grid;place-items:center;z-index:90;background:#150d06aa}
-.mobile-plot-backdrop .plot-panel{width:min(92vw,390px);max-height:90dvh;position:relative;inset:auto;font-size:16px}
+.mobile-plot-backdrop .plot-panel{font-size:16px}
 .mobile-plot-backdrop .plot-panel button,.mobile-plot-backdrop .plot-panel select{min-height:40px}
 .plot-parcel{left:50%;top:50%;right:auto;bottom:auto;border:2px solid currentColor;opacity:.86;background:color-mix(in srgb,currentColor 16%,transparent)}
 .plot-target:is(:hover,:focus-visible,[aria-pressed=true]) .plot-parcel{opacity:1;background:color-mix(in srgb,currentColor 36%,transparent)}
@@ -66,7 +66,6 @@
 .plot-catalogue small{font-size:14px;color:#614324;margin:2px 0 6px}
 .plot-catalogue span{width:100%;display:flex;align-items:center;justify-content:center;gap:3px;padding:5px 0 7px;border-top:1px solid #80583070;font-size:14px;font-weight:bold}
 .plot-catalogue span svg:not(:first-child){margin-left:3px}
-.mobile-plot-backdrop .build-book{inset:auto;width:94vw;max-height:76dvh}
 @media(max-width:980px){
 .build-book header{gap:7px}
 .build-book nav{order:3;overflow:auto;width:100%;font-size:13px}
@@ -131,7 +130,9 @@
 .plot-panel > small { display:block; margin-top:5px; color:var(--civic-muted) }
 .plot-capacity { display:grid; grid-template-columns:1fr auto; gap:3px 8px; border-top:1px solid var(--civic-border); padding-top:8px; margin-top:8px; font-size:14px }
 .plot-capacity dd { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; font-weight:600 }
-.build-shortcut { display:inline-flex; align-items:center; align-self:flex-start; flex:none; gap:7px; padding:7px 12px; margin:0 14px 14px; background:var(--civic-gold); border-radius:3px; color:var(--civic-surface); font:600 12px var(--font-cinzel),serif; cursor:pointer }
+.build-shortcut { display:inline-flex; align-items:center; align-self:flex-start; flex:none; gap:7px; padding:7px 12px; margin:0; background:var(--civic-gold); border-radius:3px; color:var(--civic-surface); font:600 12px var(--font-cinzel),serif; cursor:pointer }
+.civic-building-popup > .build-shortcut { margin:0 14px 14px }
+@media (max-width:767px) { .build-shortcut { min-height:44px; justify-content:center; width:100% } .civic-building-popup > .build-shortcut { width:calc(100% - 28px) } }
 .build-shortcut:hover { background:#73551d }
 .lot-details .build-shortcut { margin:12px 0 0 }
 
@@ -148,7 +149,6 @@
 .mobile-sites .site-world>*{pointer-events:none}
 .mobile-sites .site-marker{position:absolute;transform-origin:center bottom;z-index:5001;color:#ffeab3;text-shadow:0 1px 3px black,0 0 3px black;font-size:24px;line-height:1.5}
 .mobile-sites .site-wall{margin:8px 0 0 8px;padding-inline:12px}
-.mobile-plot-backdrop .plot-panel:has(.mobile-sites){width:min(96vw,520px);max-height:94dvh;padding:12px}
 
 .build-book,.plot-panel,.yard-hint,.parcel-hint {
   background:var(--civic-parchment);
@@ -183,9 +183,16 @@
 .demolition-summary small {color:var(--civic-muted);line-height:1.3;display:block}
 
 .mobile-plot-backdrop :is(.plot-panel,.build-book){
-  width:min(96vw,520px);max-height:94dvh;padding:12px;overflow:auto;overscroll-behavior:contain
+  position:absolute;inset:0;width:100%;height:100dvh;max-height:none;max-width:none;
+  display:flex;flex-direction:column;overflow:auto;overscroll-behavior:contain;
+  border:0;border-radius:0;box-shadow:none;clip-path:none;
+  padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right))
+          max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
 }
-.mobile-plot-backdrop :is(.build-book,.plot-panel:has(.site-directory)){height:min(88dvh,780px);display:flex;flex-direction:column}
+.mobile-plot-backdrop .mobile-sites{display:flex;flex-direction:column;flex:1}
+.mobile-plot-backdrop .site-scroll{flex:1 0 180px;height:auto}
+.mobile-plot-backdrop .plot-catalogue,.mobile-plot-backdrop .site-rows{flex:1;min-height:120px
+}
 .mobile-plot-backdrop .build-tabs{display:grid;grid-template-columns:1fr 1fr 42px;gap:6px;width:100%;margin-bottom:4px}
 .mobile-plot-backdrop .build-tabs button{display:grid;place-items:center;min-height:42px;border:1px solid #98744366;border-radius:4px;font:600 15px Georgia,serif}
 .mobile-plot-backdrop .build-tabs [aria-pressed=true]{background:#785421;color:#fff4d8}

@@ -216,7 +216,7 @@ export function PlotPanel({assets,enter,openBuilding,openWall,buildingMode,ancho
           {submitButtons}
         </>}
         {!buildingMode&&<BuildShortcut enter={enter} ruin={!project&&(ruin||!!farm||!plan)} working={!!project}/>}
-        {buildingMode&&!sandbox.active&&<ProjectActions snapshot={snapshot} id={"plot-"+p.id} refresh={refresh} close={close}/>}
+        {buildingMode&&!sandbox.active&&<ProjectActions shownReason={!project?plan?.blocked:null} snapshot={snapshot} id={"plot-"+p.id} refresh={refresh} close={close}/>}
         {buildingMode&&!project&&!plan&&<p>{pl?"Brak dostępnej rozbudowy.":"No upgrades available."}</p>}
         {buildingMode&&extraActions}
       </div>
@@ -282,10 +282,10 @@ export function UpgradeAction({snapshot,id,refresh,close}:{snapshot:CitySnapshot
   const [error,setError]=useState("");
   const site=snapshot.buildings.find(b=>b.id===id);
   const plan=playerUpgrade(snapshot.city,snapshot.buildings,id,site?.upgradeQuest?.status==="completed");
-  const actions=<ProjectActions snapshot={snapshot} id={id} refresh={refresh} close={close}/>;
+  const reason=error||plan?.blocked;
+  const actions=<ProjectActions shownReason={plan?reason:null} snapshot={snapshot} id={id} refresh={refresh} close={close}/>;
   if(!plan)return actions;
   const quote=JSON.stringify(plan.quote);
-  const reason=error||plan.blocked;
   async function submit(){
     if(busy||plan?.blocked)return;
     if(confirm!==quote){setConfirm(quote);setError("");return}
@@ -309,7 +309,7 @@ export function UpgradeAction({snapshot,id,refresh,close}:{snapshot:CitySnapshot
   </div>;
 }
 
-function ProjectActions({snapshot,id,refresh,close}:Parameters<typeof UpgradeAction>[0]){
+function ProjectActions({snapshot,id,refresh,close,shownReason}:Parameters<typeof UpgradeAction>[0] & {shownReason?:string|null}){
   const pl=useTranslation().language==="pl";
   const [confirm,setConfirm]=useState("");
   const [busy,setBusy]=useState(false);
@@ -351,7 +351,7 @@ function ProjectActions({snapshot,id,refresh,close}:Parameters<typeof UpgradeAct
       else if(response.ok)close();
     }catch{setError("failed")}finally{setBusy(false);setConfirm("")}
   }
-  const reason=error||blocked;
+  const reason=error||(blocked===shownReason?null:blocked);
   const ready=confirm===quote&&(!!refund||preview?.snapshot===snapshot);
   return <div className="lot-details mt-4 border-t border-[#a68a5c70] pt-2">
     {confirm===quote&&refund&&<p className="build-warning">{cancelWarning(refund,pl)}</p>}

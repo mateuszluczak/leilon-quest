@@ -1,3 +1,4 @@
+import { storageLimit, storeBalance } from "./storage";
 import { plotProjects, setProjects } from "./plots";
 import { readLand } from "./plots";
 import { tierOf } from "./guild";
@@ -53,12 +54,19 @@ export function simulateTime(initial: { city: City; buildings: Building[]; citiz
     const foodBalance = round(city.food + daily.food);
     city.foodShortage = Math.max(0, -foodBalance);
     city.food = Math.max(0, foodBalance);
+    const limit = storageLimit(buildings);
+    const materials = storeBalance(before[1], city.materials, limit);
+    const food = storeBalance(before[2], city.food, limit);
+    const lost = { materials:round(city.materials-materials), food:round(city.food-food) };
+    city.materials = materials;
+    city.food = food;
     const net = [city.gold, city.materials, city.food].map((n,i) => round(n - before[i]));
     const percent = day===0 ? firstDayProduction : 100;
     reports.push({date:nextDate,net,percent});
     if (day === days - 1) {
       lastDay = {
         percent,
+        ...(lost.food || lost.materials ? {lost} : {}),
         gross: [daily.gold + daily.wages, daily.materials + daily.materialsUsed, daily.food + daily.foodConsumption].map(round),
         net,
         shortage: city.foodShortage, debt: Math.max(0, -city.gold),
@@ -112,6 +120,13 @@ export function simulateTime(initial: { city: City; buildings: Building[]; citiz
       const {id,target,design,variant}=job;
       if(variant)(land.variants??={})[id]=variant;
       if(design)(land.designs??={})[id]=design;
+      if(!target){
+        for(const c of citizens)if(c.buildingId==="farm-"+id)c.buildingId=null;
+        const index=buildings.findIndex(b=>b.id==="farm-"+id);
+        if(index>=0)buildings.splice(index,1);
+        if(land.designs)delete land.designs[id];
+        if(land.variants)delete land.variants[id];
+      }
       land.levels[id]=target;
       setProjects(land,plotProjects(land).filter(other=>other.id!==id));
       city.plotState=JSON.stringify(land);
@@ -119,6 +134,12 @@ export function simulateTime(initial: { city: City; buildings: Building[]; citiz
     }
     for (const building of buildings) {
       if (!building.upgradeEndDate || building.upgradeEndDate > nextDate) continue;
+      if(building.upgradePrevLevel==="demolition"){
+        for(const c of citizens)if(c.buildingId===building.id)c.buildingId=null;
+        Object.assign(building,completedUpgrade(building.id,"ruined"),{upgradePrevLevel:"removed",workers:0,notableWorkers:0});
+        completed.push({id:building.id,name:building.name,date:nextDate,level:"Ruined"});
+        continue;
+      }
       // Honour projects started under the previous upgrade rules.
       const level = building.id === "residential" && building.level === "level_3"
         ? "level_4"

@@ -71,26 +71,24 @@
 [data-scroll] .group {
   position:relative;
   height:42px;
-  justify-content:space-around!important;
-  padding-inline:16px!important;
-  gap:4px;
-  border-block:1px solid #805830;
-  background:linear-gradient(90deg,#b39061,transparent 18% 82%,#b39061),
-    repeating-linear-gradient(3deg,#8b5a2307 0 1px,transparent 1px 3px),
-    linear-gradient(#b79159,#f1dca4 17%,#f6e5bb 51%,#e0c48d 86%,#ab7948);
-  box-shadow:0 2px 6px #120900a1,inset 0 0 5px #62330077;
+  justify-content:flex-start!important;
+  padding-inline:clamp(16px,2vw,30px)!important;
+  --stat-gap:clamp(10px,calc(7vw - 55px),60px);
+  gap:var(--stat-gap);
+  border-block:1px solid var(--civic-border-strong);
+  background:var(--civic-parchment);
+  box-shadow:0 2px 5px #12090075,inset 0 0 0 2px #fff5,inset 0 0 0 3px var(--civic-border);
 }
 [data-scroll] .group::before {
-  content:""; position:absolute; right:calc(100% - 14px); top:-15px; height:60px; width:var(--scroll-end);
-  background:url(/scroll-end.png) center/100% 100% no-repeat;
-  filter:drop-shadow(0 3px 2px #160e08b0);
-  mask-image:linear-gradient(to right,black 90%,transparent);
+  content:""; position:absolute; right:calc(100% - 2px); top:-6px; height:52px; width:min(64px,var(--scroll-end));
+  background:url(/scroll-fold.svg) center/100% 100% no-repeat;
+  filter:drop-shadow(0 2px 1px #160e0866);
   pointer-events:none;
 }
-[data-scroll] .group:last-child::before { right:auto; left:calc(100% - 14px); transform:scaleX(-1); }
+[data-scroll] .group:last-child::before { right:auto; left:calc(100% - 2px); transform:scaleX(-1); }
 [data-scroll] .group > div + div::before {
-  content:""; position:absolute; left:clamp(-25px,-1.7vw,-6px); width:1px; height:24px;
-  background:linear-gradient(transparent,#80501eaa 28% 72%,transparent);
+  content:""; position:absolute; left:calc(var(--stat-gap) / -2); width:1px; height:24px;
+  background:linear-gradient(transparent,var(--civic-border-strong),transparent);
 }
 [data-scroll] .group > div > div:first-child :is(.value,.detail,svg) { color:#422913!important; }
 [data-scroll] .group > div > div:first-child .detail { color:#634326!important; }

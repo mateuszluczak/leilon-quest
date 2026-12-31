@@ -64,8 +64,8 @@ export default function PalisadeModal({ upgradeAction, buildingMode, builders = 
         {remaining} {tr.noun(remaining, "day")} {tr("remaining · Due")} {formatHarptosDate(due)}
       </p>}
       {buildingMode && !due && cost && (
-        <div>
-          {requirement && <p style={{ marginBottom: "6px" }}>{tr(requirement)}</p>}
+        <div className="mt-5">
+          {requirement && <p className="build-warning" style={{ marginBottom: "6px" }}>{tr(requirement)}</p>}
           <div style={{
             display: "flex", alignItems: "center", gap: "6px",
             marginBottom: "6px",
@@ -104,7 +104,7 @@ export default function PalisadeModal({ upgradeAction, buildingMode, builders = 
           </div>
         </div>
       )}
-      {upgradeAction}
+      {(due || next) && upgradeAction}
     </LocationModal>
   );
 }

@@ -6,7 +6,7 @@
 [data-clean] :is([data-counter-scale],[data-map-arrow]) { display:none; }
 
 [data-scroll] .city-stats {
-  --scroll-end:clamp(64px,10.5vw,150px);
+  --scroll-end:64px;
   position:absolute; top:clamp(24px,3.8vh,44px); left:50%; translate:-50%; z-index:24;
   width:min(calc(100% - 2 * var(--scroll-end) - 5vw),1100px);
   background:none!important; border:0!important; box-shadow:none!important;
@@ -30,6 +30,6 @@
 [data-scroll] .city-actions > div + div { border-left:1px solid #dfbe804d; }
 
 @media (min-width:768px) and (max-width:960px) {
-  [data-scroll] .city-stats { --scroll-end:clamp(52px,calc(30vw - 178px),105px); width:calc(100% - 2 * var(--scroll-end) - 24px); }
+  [data-scroll] .city-stats { --scroll-end:clamp(38px,calc(20vw - 116px),64px); width:calc(100% - 2 * var(--scroll-end) - 24px); }
   [data-scroll] .city-stats > :nth-child(2) { padding-inline:10px!important; }
 }

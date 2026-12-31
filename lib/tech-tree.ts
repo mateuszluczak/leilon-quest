@@ -1,4 +1,4 @@
-import { blockCapacity } from "./plots";
+import { warehouseLimits } from "./storage";
 import { PALISADE_PROJECT } from "./gates";
 import {
   BUILDING_BLUEPRINTS, GUARD_SAFETY_CAP, MARKET_RATES, palisadeUpgrade, PALISADE_UPGRADES, PREV_LEVEL,
@@ -10,10 +10,10 @@ import type { CitySnapshot } from "./types";
 import { GUILD_NAME, guildRequirement, levels, numerals, tierOf } from "./guild";
 
 const names: Record<string, string> = {
-  tavern: "Tavern", tower_of_talivar: "Tower of Talivar", barge_yard: "Barge Yard",
+  warehouse: "Warehouse", tavern: "Tavern", tower_of_talivar: "Tower of Talivar", barge_yard: "Barge Yard",
   pinchwit_farm: "Pinchwit Farm", smithy: "Smithy", fishery: "Fishery", lumberyard: "Lumberyard",
   market: "Market", builders_guild: GUILD_NAME, temple: "Temple", barracks: "Barracks",
-  residential: "House", settlers_camp: "Settlers’ Camp", graveyard: "Graveyard",
+  graveyard: "Graveyard",
   aubreys_shoppe: "Aubrey’s Particularities Shoppe",
 };
 
@@ -99,6 +99,10 @@ export function upgradeBenefits(building: CitySnapshot["buildings"][number], lev
     details.push({label,from:format(a),to:format(b),resource});
   }
   const staff = usesHelpers(id) ? (pl?"Pomocnicy":"Helpers") : id==="barracks" ? (pl?"Strażnicy":"Guards") : (pl?"Pracownicy":"Workers");
+  if(id==="warehouse"){
+    change(pl?"Żywność":"Food",warehouseLimits[current],warehouseLimits[level],"","food");
+    change(pl?"Materiały":"Materials",warehouseLimits[current],warehouseLimits[level],"","materials");
+  }
   change(staff,before.workersMax,after.workersMax);
   change(pl?"Miejsca mieszkalne":"Housing capacity",before.housingCapacity,after.housingCapacity);
   change(pl?"Miejsca na groby":"Graves",before.graveCapacity,after.graveCapacity);
@@ -138,6 +142,7 @@ function effects(id: string, level: Level, stats: LevelStats) {
   const daily = (value: number, resource: string) => {
     if (value) result.push(`${value > 0 ? "+" : ""}${value} ${resource}/day`);
   };
+  if(id==="warehouse") result.push("Storage per resource · "+warehouseLimits[level]);
   daily(stats.goldPerDay, "gold");
   daily(stats.foodPerDay, "food");
   daily(stats.matsPerDay, "materials");
@@ -173,7 +178,7 @@ export function techTree({ buildings, city, mapSettings }: CitySnapshot): Branch
   const guildTier = tierOf(guild?.level);
   const branches: Branch[] = [];
   for (const id of new Set([...Object.keys(names), ...Object.keys(BUILDING_BLUEPRINTS), ...buildings.map(b => b.id)])) {
-    if (id === "settlers_camp" || id === "palisade" || id === PALISADE_PROJECT) continue;
+    if (id === "residential" || id === "settlers_camp" || id === "palisade" || id === PALISADE_PROJECT) continue;
     if (mapSettings.concealedBuildings.includes(id)) {
       branches.push({ id, name: "Unrevealed location", current: 0, steps: [], concealed: true });
       continue;
@@ -190,7 +195,6 @@ export function techTree({ buildings, city, mapSettings }: CitySnapshot): Branch
       if (!base && tier > current) break;
       if (!plans) break;
       const stats = { ...plans[level] };
-      if (id==="residential" && city.plotState) stats.housingCapacity=blockCapacity(level);
       if (b) {
         stats.foodPerWorker = b.foodPerWorker ?? stats.foodPerWorker;
         stats.matsPerWorker = b.matsPerWorker ?? stats.matsPerWorker;

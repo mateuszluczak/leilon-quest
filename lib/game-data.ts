@@ -116,6 +116,12 @@ function largeHouse(level:number): LevelStats {
 }
 
 export const BUILDING_BLUEPRINTS: Record<string, Record<Exclude<Level, "level_4">, LevelStats> & Record<string, LevelStats>> = {
+  warehouse: {
+    ruined: {...unstaffedWall, upgradeCost:{gold:80, materials:45}, upgradeDays:2},
+    level_1: {...unstaffedWall, upgradeCost:{gold:150, materials:80}, upgradeDays:4},
+    level_2: {...unstaffedWall, upgradeCost:{gold:250, materials:140}, upgradeDays:6},
+    level_3: {...unstaffedWall},
+  },
   fishery: {
     ruined:  { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0,  wagePerWorker: 1, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 100, materials: 45 }, upgradeDays: 3 },
     level_1: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 5,  wagePerWorker: 1, matsPerWorker: 0, foodPerWorker: 3, housingCapacity: 0, upgradeCost: { gold: 150, materials: 70 }, upgradeDays: 5 },

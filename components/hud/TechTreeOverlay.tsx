@@ -4,7 +4,8 @@ import { GoldIcon, MaterialsIcon, DaysIcon, CrewIcon } from "@/components/hud/Ci
 import { buildingCrew } from "@/lib/plots";
 import { useTranslation } from "@/lib/i18n";
 import { useEffect, useRef, useState } from "react";
-import { Check, Feather, Fence, Hammer, LockKeyhole, Swords, Sparkles } from "lucide-react";
+import { awaitsPlacement } from "@/lib/city-grid";
+import { Crosshair, Check, Feather, Hammer, LockKeyhole, Swords, Sparkles } from "lucide-react";
 import { formatHarptosDate } from "@/lib/harptos";
 import { GUILD_NAME, numerals } from "@/lib/guild";
 import { techTree, type Branch } from "@/lib/tech-tree";
@@ -23,7 +24,7 @@ const filters = {
 };
 type Filter = keyof typeof filters;
 
-export default function TechTreeOverlay({ snapshot, onClose }: { snapshot: CitySnapshot; onClose: () => void }) {
+export default function TechTreeOverlay({ snapshot, onClose, onLocate }: { onLocate?: (id: string) => void; snapshot: CitySnapshot; onClose: () => void }) {
   const tr = useTranslation();
   const [filter, setFilter] = useState<Filter>("All");
   const [search, setSearch] = useState("");
@@ -55,10 +56,10 @@ export default function TechTreeOverlay({ snapshot, onClose }: { snapshot: CityS
   const visible = matches.filter(filters[filter]);
 
   return <CivicModal navigation title={tr(GUILD_NAME)} onClose={onClose}
-    subtitle={tr("Leilon’s Buildings & Upgrades")}>
+    subtitle={tr("Strategic Buildings & Upgrades")}>
     <CivicFilters<Filter> subject={tr("buildings")} active={filter} onSelect={setFilter}
       options={(Object.keys(filters) as Filter[]).map(key => ({ key, label: key, count: matches.filter(filters[key]).length }))}
-      search={search} onSearch={setSearch} placeholder={tr("Search buildings, unlocks or resources…")} />
+      search={search} onSearch={setSearch} placeholder={tr("Search strategic buildings, unlocks or resources…")} />
     <div ref={tree} className={styles.tree} onScroll={() => setHint(null)}>
       {!visible.length && <p className={styles.empty}>{tr("No buildings match these filters.")}</p>}
       {visible.map(b => {
@@ -66,6 +67,9 @@ export default function TechTreeOverlay({ snapshot, onClose }: { snapshot: CityS
         const building = b.finish && step?.tier === b.current + 1;
         const status = b.concealed ? "Unknown" : b.finish ? "Under construction" : b.blueprint ? "Blueprint" :
           b.current ? "Level " + numerals[b.current] : "Ruined";
+        const site = snapshot.buildings.find(site => site.id === b.id);
+        const canLocate = !b.concealed && !snapshot.mapSettings.hiddenBuildings.includes(b.id)
+          && (b.id === "palisade" || (site && site.spriteSize > 0 && !awaitsPlacement(site)));
         const cost = step?.cost;
         const blocker = b.quest && snapshot.buildings.find(site=>site.id===b.id)?.upgradeQuest;
         const questLink = b.quest && (blocker && !blocker.draft
@@ -75,8 +79,13 @@ export default function TechTreeOverlay({ snapshot, onClose }: { snapshot: CityS
         return <article className={styles.branch} key={b.id}>
           <div className={styles.row}>
             <div className={styles.site}>
-              {b.concealed ? <LockKeyhole /> : b.id === "palisade" ? <Fence /> :
-                <span aria-hidden className={styles.sprite} style={{backgroundImage: `url(/sprites/buildings/${b.id}-${b.id === "barge_yard" ? "ruined" : "level_1"}.png)`}} />}
+              <div className={styles.thumbnail}>
+                {b.concealed ? <LockKeyhole /> :
+                  <span aria-hidden className={styles.sprite} style={{backgroundImage: b.id === "palisade" ? "url(/sprites/palisade-thumbnail.png)" : `url(/sprites/buildings/${b.id}-${b.id === "barge_yard" ? "ruined" : "level_1"}.png)`}} />}
+                {onLocate && canLocate && <button type="button" className={styles.locate}
+                  title={tr("Show on map")} aria-label={tr("Show on map") + " · " + tr(b.name)}
+                  onClick={() => onLocate(b.id)}><Crosshair size={14}/></button>}
+              </div>
               <div><h3>{tr(b.name)}</h3><span>{tr(status)}</span>
                 {b.quest && b.steps.length > b.current && <small>{questLink}</small>}
               </div>

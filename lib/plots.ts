@@ -1,4 +1,4 @@
-import {originalHouseArea,vacantHomes,type District,cityGrid,unbuiltYard,plotsOnLand,mapRatio} from "./city-grid";
+import {siteSize,originalHouseArea,vacantHomes,type District,cityGrid,awaitsPlacement,plotsOnLand,mapRatio} from "./city-grid";
 export {mapRatio} from "./city-grid";
 import { BUILDING_BLUEPRINTS, homeStep, homes } from "./game-data";
 import { tierOf } from "./guild";
@@ -58,7 +58,25 @@ export const plots=[
 export function placed(land:Land){
   return [...Object.keys(land.levels),...plotProjects(land).map(p=>p.id)];
 }
+export const rebuildNames={
+  fishery:["Przystań rybacka","Fishery"],market:["Rynek","Market"],tavern:["Tawerna","Tavern"],
+  temple:["Świątynia Lathandera","Temple of Lathander"],tower_of_talivar:["Wieża Talivara","Tower of Talivar"],
+  smithy:["Kuźnia","Smithy"],barracks:["Koszary","Barracks"],graveyard:["Cmentarz","Graveyard"],
+  lumberyard:["Tartak","Lumberyard"],pinchwit_farm:["Farma Pinchwita","Pinchwit Farm"],
+  builders_guild:["Gildia Budowniczych","Builders’ Guild"],residential:["Duży dom","Large house"],
+  aubreys_shoppe:["Sklep Aubrey","Aubrey’s Shoppe"],warehouse:["Magazyn","Warehouse"],
+} satisfies Record<string,[string,string]>;
+type Rebuild=keyof typeof rebuildNames;
+function rebuildSpec(id:Rebuild){
+  const step=BUILDING_BLUEPRINTS[id].ruined;
+  return {size:siteSize(id),beds:step.housingCapacity,food:0,...step.upgradeCost!,days:step.upgradeDays};
+}
+const rebuilds=Object.fromEntries((Object.keys(rebuildNames) as Rebuild[]).map(id=>[id,rebuildSpec(id)])) as Record<Rebuild,ReturnType<typeof rebuildSpec>>;
+export function strategicId(key:string){
+  return key==="yard"?"barge_yard":Object.hasOwn(rebuildNames,key)?key:null;
+}
 export const designs={
+  ...rebuilds,
   house:homeStep("house",1),
   houseM:homeStep("houseM",1),
   houseL:homeStep("houseL",1),
@@ -76,7 +94,7 @@ export function designAt(land:Land,id:string):Design{
 export function lotGrid(buildings:Parameters<typeof cityGrid>[0],land:Land,design:Design){
   const ids=placed(land);
   const cleared=ids.filter(id=>land.levels[id]===0 && !plotProjects(land).some(p=>p.id===id));
-  return cityGrid(buildings,ids,designs[design].size,Object.fromEntries(ids.map(id=>[id,designs[designAt(land,id)].size])),cleared,design==="yard"?"waterfront":designs[design].food>0?"outside":false);
+  return cityGrid(buildings,ids,designs[design].size,Object.fromEntries(ids.map(id=>[id,designs[designAt(land,id)].size])),cleared,(design==="yard"||design==="fishery")?"waterfront":designs[design].food>0?"outside":false);
 }
 export const farmSizes = {farm:"level_1",farmM:"level_2",farmL:"level_3"} as const;
 export interface Land {
@@ -100,9 +118,10 @@ export function setProjects(land: Land, jobs: PlotProject[]) {
   else delete land.otherProjects;
 }
 
-export function plotCrew(design: Design, target = 1) {
+export function plotCrew(design: Design, target = 1):number {
   if (!target) return 2;
-  return {house:3, houseM:5, houseL:7, farm:4, farmM:6, farmL:8, yard:6}[design];
+  if(design in rebuildNames)return buildingCrew(design,1);
+  return {house:3, houseM:5, houseL:7, farm:4, farmM:6, farmL:8, yard:6}[design as Exclude<Design,Rebuild>];
 }
 
 export function buildingCrew(id: string, target: number) {
@@ -112,13 +131,13 @@ export function buildingCrew(id: string, target: number) {
   return [0,6,9,12][target];
 }
 
-export function constructionCapacity(town: Pick<City,"hiddenBuildings">, sites: Pick<Site,"id"|"level"|"workers"|"effectiveWorkers"|"upgradeEndDate">[], land: Land) {
+export function constructionCapacity(town: Pick<City,"hiddenBuildings">, sites: (Pick<Site,"id"|"level"|"workers"|"effectiveWorkers"|"upgradeEndDate">&{upgradePrevLevel?:string|null})[], land: Land) {
   const guild = sites.find(b=>b.id==="builders_guild");
   const tier = JSON.parse(town.hiddenBuildings).includes("builders_guild") ? 0 : tierOf(guild?.level);
   const strength = tier && guild ? guild.effectiveWorkers ?? guild.workers : 0;
   const active = sites.filter(b=>b.upgradeEndDate);
   const jobs = plotProjects(land);
-  const used = active.reduce((n,b)=>n+buildingCrew(b.id,tierOf(b.level)+1),0)
+  const used = active.reduce((n,b)=>n+(b.upgradePrevLevel==="demolition"?2:buildingCrew(b.id,tierOf(b.level)+1)),0)
     + jobs.reduce((n,p)=>n+plotCrew(designAt(land,p.id),p.target),0);
   return {
     strength, used, free: Math.max(0, strength-used),
@@ -128,15 +147,28 @@ export function constructionCapacity(town: Pick<City,"hiddenBuildings">, sites: 
 }
 
 export type Capacity = ReturnType<typeof constructionCapacity>;
-export function checkConstruction(cap: Capacity, required: number, strategic: boolean) {
+export function constructionLimit(cap: Capacity, strategic: boolean) {
   if (cap.running>=cap.limit) return "busy";
   if (strategic && cap.strategic>=cap.strategicLimit) return "strategic";
+  return null;
+}
+export function checkConstruction(cap: Capacity, required: number, strategic: boolean) {
+  const limit = constructionLimit(cap, strategic);
+  if (limit) return limit;
   if (cap.free+1e-8<required) return "crew";
   return null;
 }
 
+export function limitMessage(reason:"busy"|"strategic", cap:Capacity, pl:boolean) {
+  const title = reason==="busy"
+    ? (pl?"Osiągnięto limit równoległych budów.":"Concurrent construction limit reached.")
+    : (pl?"Osiągnięto limit równoległych budów strategicznych.":"Concurrent strategic construction limit reached.");
+  if(cap.limit>=3) return title+" "+(pl?"Poczekaj na zakończenie trwających prac.":"Wait for ongoing work to finish.");
+  return title+" "+(pl?"Rozbuduj Gildię Budowniczych, aby zwiększyć limit.":"Upgrade the Builders' Guild to increase the limit.");
+}
+
 export function constructionSummary(c: Capacity, pl: boolean) {
-  const fmt = (n:number)=>Number(n.toFixed(2)).toLocaleString(pl?"pl-PL":"en-US");
+  const fmt = (n:number)=>n.toLocaleString(pl?"pl-PL":"en-US",{maximumFractionDigits:1});
   return (pl?"Dostępna siła robocza":"Available workforce")+" "+fmt(c.free)+"/"+fmt(c.strength)
     +" · "+(pl?"Budowy":"Projects")+" "+c.running+"/"+c.limit
     +" · "+(pl?"Strategiczne":"Strategic")+" "+c.strategic+"/"+c.strategicLimit;
@@ -169,19 +201,19 @@ export function plotBeds(land: Land) {
   return total;
 }
 
-// A parcel has exactly one legal next step. Target zero clears rubble only.
-const demolition = {gold:5, materials:0, days:1};
+export const demolition = {gold:5, materials:0, days:1};
 
 type Site = Pick<WorkforceBuilding, "mapX" | "mapY" | "spriteSize" | "spriteHeight" | "id" | "level" | "upgradeEndDate" | "workers"> & {effectiveWorkers?: number};
 
-export function planPlot(p: Plot, land: Land, town: City, buildings: Site[], design:Design="house") {
-  const target = plotLevel(p, land) + 1;
+export function planPlot(p: Plot, land: Land, town: City, buildings: Site[], design:Design="house", clear=false) {
+  if(clear && (plotLevel(p,land)<=0 || design!=="house"))return null;
+  const target = clear?0:plotLevel(p, land) + 1;
   if(target>3 || (p.original!=="empty" && target===1))return null;
-  const yard=design==="yard";
+  const yard=strategicId(design);
   if(design!=="house" && (p.original!=="empty" || target!==1))return null;
-  if(designs[designAt(land,p.id)].food)return null;
-  if(yard && (p.original!=="empty" || target!==1 || !buildings.some(unbuiltYard) ||
-    JSON.parse(town.concealedBuildings).includes("barge_yard")))return null;
+  if(!clear&&designs[designAt(land,p.id)].food)return null;
+  if(yard && (p.original!=="empty" || target!==1 || !buildings.some(b=>b.id===yard&&awaitsPlacement(b)) ||
+    JSON.parse(town.concealedBuildings).includes(yard)))return null;
   const existing=designAt(land,p.id);
   const project = target===0 ? demolition : target===1 ? designs[design]
     : existing in homes ? homeStep(existing as keyof typeof homes,target) : null;
@@ -192,11 +224,11 @@ export function planPlot(p: Plot, land: Land, town: City, buildings: Site[], des
   const required = plotCrew(target===1 ? design : designAt(land,p.id),target);
   const {gold,materials,days} = project;
   const cost = {gold,materials};
-  const reason = checkConstruction(constructionCapacity(town,buildings,land),required,yard);
+  const reason = checkConstruction(constructionCapacity(town,buildings,land),required,!!yard&&yard!=="residential");
   const unavailable = p.original==="empty" && target===1 && !lotGrid(buildings,land,design).free.some(s=>s.id===p.id);
   const blocked = town.locked ? "locked"
     : unavailable ? "changed"
-    : guildTier < Math.max(1, target) ? "guild"
+    : yard!=="builders_guild" && guildTier < Math.max(1, target) ? "guild"
     : reason ? reason
     : town.gold < cost.gold || town.materials < cost.materials ? "cost"
     : null;

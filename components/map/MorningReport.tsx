@@ -92,6 +92,12 @@ export default function MorningReport({onNight,scene}: {scene:AudioScene;onNight
   });
   const labels = pl ? ["Złoto","Materiały","Żywność"] : ["Gold","Materials","Food"];
   const icons = [Coins, Hammer, Wheat];
+  function losses(lost?: {materials:number;food:number}) {
+    if (!lost) return null;
+    return <p className="build-warning">{pl?"Straty z powodu braku miejsca w magazynie":"Warehouse overflow"} · {
+      [lost.materials,lost.food].map((n,i)=>n>0 ? labels[i+1]+" −"+fmt(n) : "").filter(Boolean).join(" · ")
+    }</p>;
+  }
   return <aside data-parchment aria-live="polite" className={styles.report} data-period={journal?.length ? "" : undefined}>
     <CivicHeader title={output ? (pl?"Raport poranny":"Morning report") : (pl?"Wydarzenie":"City event")}
       subtitle={journal ? formatHarptosDate(journal[0].date)+" → "+formatHarptosDate(date) : formatHarptosDate(date)} closeLabel="Close" onClose={()=>setNotice(undefined)} />
@@ -127,6 +133,7 @@ export default function MorningReport({onNight,scene}: {scene:AudioScene;onNight
             </tr>;
           })}</tbody>
         </table>
+        {losses(output.lost)}
         {output.shortage>0 && <p>{pl?"Zabrakło żywności":"Food shortage"} · {fmt(output.shortage)}</p>}
         {output.debt>0 && <p>{pl?"Dług miasta":"City debt"} · {fmt(output.debt)}</p>}
       </>}
@@ -140,6 +147,7 @@ export default function MorningReport({onNight,scene}: {scene:AudioScene;onNight
               {calendar.newSeason && <div>{pl?"Początek nowej pory roku":"New season"} · {calendar.newSeason[language]}</div>}
               {calendar.festival && <div>{calendar.festival[language]}</div>}
               {day.event ? <div>{day.event[language]}</div> : <em>{pl?"Dzień upłynął spokojnie.":"The day passed quietly."}</em>}
+              {losses(day.output.lost)}
               <footer>{day.output.net.map((amount,i)=>{
                 const Icon=icons[i];
                 return <span key={i} title={labels[i]} data-sign={Math.sign(amount)}><Icon size={15}/>{fmt(amount,true)}</span>;

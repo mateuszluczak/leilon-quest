@@ -1,5 +1,6 @@
 "use client";
 
+import { yardDepth } from "./lot-art";
 import SettlersCamp from "./SettlersCamp";
 import { quayMask } from "./quay";
 import { useTranslation } from "@/lib/i18n";
@@ -130,7 +131,6 @@ interface BuildingSpotProps {
   settlers?:number;
   building: BuildingWithNpcs;
   onClick: (building: BuildingWithNpcs, rect: DOMRect) => void;
-  isSelected: boolean;
   nightMode: boolean;
   detailed?: boolean;
   animated?: boolean;
@@ -151,7 +151,6 @@ export default function BuildingSpot({
   brina,
   building,
   onClick,
-  isSelected,
   nightMode,
   detailed = true,
   animated = true,
@@ -188,7 +187,7 @@ export default function BuildingSpot({
   const spriteH = building.spriteHeight || building.spriteSize;
   // The quay passes the left edge of the fishery halfway down the sprite.
   // Sort just above that crossing so walkers stay in front along the entire pier.
-  const depth = building.id === "fishery" ? 0.41 : 0.88;
+  const depth = building.id === "warehouse" ? spriteH*172/221 : building.id === "barge_yard" ? yardDepth(spriteH) : spriteH * (building.id === "fishery" ? 0.41 : 0.88);
 
   return (
     <button
@@ -198,13 +197,12 @@ export default function BuildingSpot({
       style={{
         left:   `${(building.mapX / MAP_W) * 100}%`,
         top:    `${(building.mapY / MAP_H) * 100}%`,
-        zIndex: Math.round(building.mapY + spriteH * depth),
+        zIndex: Math.round(building.mapY + depth),
         clipPath: quayMask(building.id,building.mapX,building.mapY),
         width:  building.spriteSize,
         height: spriteH,
       }}
       aria-label={concealed ? "???" : tr(building.id==="residential"?"Large house":building.name)}
-      title={onHighlight ? undefined : concealed ? "???" : tr(building.id==="residential"?"Large house":building.name)}
       onMouseEnter={() => onHighlight?.(building.id)}
       onMouseLeave={() => onHighlight?.(null)}
       onFocus={e => { if (e.currentTarget.matches(":focus-visible")) onHighlight?.(building.id); }}
@@ -214,7 +212,6 @@ export default function BuildingSpot({
       <div
         className={`
           relative w-full h-full flex items-center justify-center transition-transform duration-150
-          ${onHighlight ? "" : isSelected ? "scale-110" : "group-hover:scale-105"}
         `}
       >
         {tint && <svg width="0" height="0" className="absolute" aria-hidden>
@@ -317,13 +314,6 @@ export default function BuildingSpot({
 
         {animated && building.upgradeEndDate && !concealed && <ConstructionDust id={building.id} night={!!nightMode} />}
 
-        {/* Selection glow */}
-        {isSelected && !onHighlight && (
-          <div
-            className="absolute inset-0 rounded-full pointer-events-none"
-            style={{ boxShadow: "0 0 0 2px #d4b460, 0 0 14px rgba(212,180,96,0.55)" }}
-          />
-        )}
       </div>
     </button>
   );

@@ -22,9 +22,8 @@ function readGraphics(): "High" | "Medium" | "Low" {
 }
 export function useMapSettings() {
   const graphics = useSyncExternalStore(subscribe, readGraphics, () => "High" as const);
-  const immersive = useSyncExternalStore(subscribe, () => localStorage.getItem("leilon_map_mode") !== "classic", () => true);
   const scroll = useSyncExternalStore(subscribe, () => localStorage.getItem("leilon_header") === "scroll", () => false);
-  return {graphics, immersive, scroll};
+  return {graphics, scroll};
 }
 function save(key:string, value:string) {
   localStorage.setItem(key, value);
@@ -37,7 +36,7 @@ export default function PlayerSettings({onClose, onLevels}: {
 }) {
   const tr = useTranslation();
   const isMobile = useIsMobile();
-  const {immersive, graphics, scroll} = useMapSettings();
+  const {graphics, scroll} = useMapSettings();
   const [current, setLevels] = useState(preferences);
   function setting(channel: Channel, label: string) {
     const { muted, volume } = current[channel];
@@ -73,20 +72,6 @@ export default function PlayerSettings({onClose, onLevels}: {
       <div className="settings-sections">
         <LanguagePicker />
         {onLevels && <GazettePush />}
-        {!isMobile && <fieldset>
-          <legend>{tr("Map mode")}</legend>
-          <div className="flex rounded border border-[#c8a84b]/40 p-0.5">
-            {["Classic", "Immersive"].map(mode => (
-              <button type="button" key={mode} aria-pressed={immersive === (mode === "Immersive")}
-                onClick={() => {
-                  save("leilon_map_mode", mode.toLowerCase());
-                }}
-                className="flex-1 rounded-sm py-1 text-sm hover:bg-white/10 aria-pressed:bg-[#ead299] aria-pressed:text-[#24180e]">
-                {tr(mode)}
-              </button>
-            ))}
-          </div>
-        </fieldset>}
         {!isMobile && <fieldset>
           <legend>{tr("Header style")}</legend>
           <div className="flex rounded border border-[#c8a84b]/40 p-0.5">

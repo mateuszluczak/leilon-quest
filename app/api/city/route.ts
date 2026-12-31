@@ -109,7 +109,7 @@ export async function GET() {
   };
 
   return NextResponse.json({
-    city: { ...cityRow, population: totalPop },
+    city: { ...cityRow, population: totalPop, ...(!isDm && !cityRow.rebuildingVisible ? {rebuildingGoals:null,achievements:"{}"} : {}) },
     buildings: buildingsWithNotables.filter(b => b.id !== "palisade" && !b.id.startsWith("farm-")),
     farms: buildingsWithNotables.filter(b=>b.id.startsWith("farm-")),
     gates: buildingsWithNotables.find(b => b.id === "palisade"),

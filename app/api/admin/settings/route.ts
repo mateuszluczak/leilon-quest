@@ -18,6 +18,7 @@ export async function GET() {
     stormActive:        city.stormActive,
     stormMessage:       city.stormMessage,
     musicTrack:         city.musicTrack,
+    rebuildingVisible: city.rebuildingVisible,
     rebuildingGoals: city.rebuildingGoals,
     showWalkers: city.showWalkers,
     nightMode:          city.nightMode,
@@ -33,6 +34,7 @@ export async function GET() {
     stormActive:        (row?.stormActive ?? 0) === 1,
     stormMessage:       row?.stormMessage ?? "",
     musicTrack:         row?.musicTrack ?? null,
+    rebuildingVisible: row?.rebuildingVisible === 1,
     rebuildingGoals: readGoals(row?.rebuildingGoals),
     showWalkers: row?.showWalkers === 1,
     nightMode:          (row?.nightMode ?? 0) === 1,
@@ -53,6 +55,7 @@ export async function PATCH(req: NextRequest) {
     stormActive?:        boolean;
     stormMessage?:       string;
     musicTrack?:         string | null;
+    rebuildingVisible?: unknown;
     rebuildingGoals?: unknown;
     showWalkers?: boolean;
     nightMode?:          boolean;
@@ -61,6 +64,10 @@ export async function PATCH(req: NextRequest) {
   };
 
   const update: Record<string, unknown> = {};
+  if (body.rebuildingVisible !== undefined) {
+    if (typeof body.rebuildingVisible !== "boolean") return NextResponse.json({error:"Invalid visibility"}, {status:400});
+    update.rebuildingVisible = Number(body.rebuildingVisible);
+  }
   if (body.rebuildingGoals !== undefined) {
     if (!validGoals(body.rebuildingGoals)) return NextResponse.json({error:"Invalid rebuilding goals"}, {status:400});
     update.rebuildingGoals = JSON.stringify(body.rebuildingGoals);

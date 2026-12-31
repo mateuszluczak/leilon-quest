@@ -1,5 +1,8 @@
 "use client";
 
+import tradeStyles from "./MarketTrading.module.css";
+
+import { storageLimit, warehouseLimits } from "@/lib/storage";
 import { ResourceIcon, GoldIcon, MaterialsIcon, DaysIcon } from "@/components/hud/CityIcons";
 import { upgradeBenefits } from "@/lib/tech-tree";
 import { blockCapacity } from "@/lib/plots";
@@ -76,6 +79,7 @@ interface BuildingModalProps {
   upgradeAction?:React.ReactNode;
   buildingMode?:boolean; sandboxUpgrade?:()=>void;
   guildTier: number;
+  availableFood?: number;
   availableMaterials: number;
   settlers?:number;
   present: number;
@@ -100,7 +104,7 @@ interface BuildingModalProps {
 export default function BuildingModal({
   buildingMode, sandboxUpgrade, upgradeAction,
   guildTier,
-  availableMaterials,
+  availableFood=0, availableMaterials,
   settlers=0, present,
   lastPatrol,
   gateGuards = 0,
@@ -145,6 +149,13 @@ export default function BuildingModal({
             <MarketPanel building={building} buildersCount={buildersCount} freeWorkers={freeWorkers} cityDate={cityDate} locked={locked} />
           ) : (
             <div style={{ flex: 1, overflowY: "auto", padding: "14px" }}>
+              {building.id==="warehouse" && (["food","materials"] as const).map(key=>{
+                const value=key==="food"?availableFood:availableMaterials;
+                const limit=warehouseLimits[building.level];
+                return <p key={key} className="flex items-center gap-2 mb-2" style={{color:value>=limit?"#942c21":P.ink}}>
+                  <ResourceIcon resource={key}/>{tr.resource(key)} <strong>{value.toLocaleString(tr.language,{maximumFractionDigits:1})} / {limit}</strong>
+                </p>
+              })}
               <DefaultContent settlers={settlers}
                 building={building}
                 buildersCount={isBuildersGuild ? 0 : buildersCount}
@@ -155,6 +166,7 @@ export default function BuildingModal({
               />
             </div>
           )}
+          {!buildingMode && !concealed && building.id!=="settlers_camp" && upgradeAction}
         </BuildingContext.Provider>
   </BuildingPopup>;
 }
@@ -295,7 +307,7 @@ function DefaultContent({ construction=false,sandboxUpgrade,settlers=0, building
           <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "4px" }}>
             <Wrench size={12} color="#8b6a20" />
             <span style={{ fontSize: "10px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.1em", color: "#8b6a20", fontFamily: "var(--font-cinzel), serif" }}>
-              {tr("Under Construction")}
+              {building.upgradePrevLevel==="demolition"?(tr.language==="pl"?"Rozbiórka":"Demolition"):tr("Under Construction")}
             </span>
           </div>
           <p style={{ fontSize: "12px", color: P.inkFaded, margin: 0, fontStyle: "italic" }}>
@@ -372,8 +384,8 @@ function DefaultContent({ construction=false,sandboxUpgrade,settlers=0, building
               </div>
             ))}
           </Section>}
-          {sandboxUpgrade?<button className="plot-start" onClick={sandboxUpgrade}>{tr.language==="pl"?"Rozbuduj natychmiast":"Upgrade instantly"}</button>:<Section title={tr("Upgrade Cost")}>
-            {requirement && <p style={{ marginBottom: "6px", color: P.ink }}>{tr(requirement)}</p>}
+          {sandboxUpgrade?<button className="plot-start" onClick={sandboxUpgrade}>{tr.language==="pl"?"Rozbuduj natychmiast":"Upgrade instantly"}</button>:<Section className="mt-5" title={tr("Upgrade Cost")}>
+            {requirement && <p className="build-warning" style={{ marginBottom: "6px" }}>{tr(requirement)}</p>}
             <UpgradePrice cost={finalCost} days={finalDays}/>
             {/* Quest requirement block */}
             {questBlocked && (
@@ -384,9 +396,9 @@ function DefaultContent({ construction=false,sandboxUpgrade,settlers=0, building
                 background: "rgba(80,50,10,0.07)",
                 padding: "10px 12px",
               }}>
-                <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "5px" }}>
-                  <Lock size={12} color="#8b6a20" />
-                  <span style={{ fontSize: "10px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.1em", color: "#8b6a20", fontFamily: "var(--font-cinzel), serif" }}>
+                <div className="build-warning" style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "5px" }}>
+                  <Lock size={12} />
+                  <span style={{ fontSize: "10px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.1em", fontFamily: "var(--font-cinzel), serif" }}>
                     {tr("Quest Required")}
                   </span>
                 </div>
@@ -803,7 +815,7 @@ type TradeResource = "materials" | "food";
 
 function MarketTrading({ building, locked = false }: { building: BuildingWithNpcs; locked?: boolean }) {
   const tr = useTranslation();
-  const [resources, setResources] = useState<{ gold: number; materials: number; food: number } | null>(null);
+  const [resources, setResources] = useState<{ gold: number; materials: number; food: number; capacity:number } | null>(null);
   const isMobile = useIsMobile();
   const [action, setAction]       = useState<TradeAction>("buy");
   const [resource, setResource]   = useState<TradeResource>("materials");
@@ -817,7 +829,7 @@ function MarketTrading({ building, locked = false }: { building: BuildingWithNpc
   const fetchResources = useCallback(() => {
     fetch("/api/city")
       .then((r) => r.json())
-      .then((d) => setResources({ gold: d.city.gold, materials: d.city.materials, food: d.city.food }));
+      .then((d) => setResources({ gold: d.city.gold, materials: d.city.materials, food: d.city.food, capacity:storageLimit(d.buildings) }));
   }, []);
 
   useEffect(() => { fetchResources(); }, [fetchResources]);
@@ -836,6 +848,7 @@ function MarketTrading({ building, locked = false }: { building: BuildingWithNpc
   const goldCost  = action === "buy"  ? Math.ceil(amount * rate)   : null;
   const goldYield = action === "sell" ? Math.floor(amount / rate)  : null;
 
+  const noRoom=action==="buy" && !!resources && resources[resource]+amount>resources.capacity;
   const canAfford = action === "buy"
     ? (resources?.gold ?? 0) >= (goldCost ?? 0)
     : (goldYield ?? 0) > 0 && (resource === "materials" ? (resources?.materials ?? 0) : (resources?.food ?? 0)) >= amount;
@@ -863,20 +876,8 @@ function MarketTrading({ building, locked = false }: { building: BuildingWithNpc
     }
   }
 
-  const btnBase: React.CSSProperties = {
-    border: `1px solid ${P.border}`, borderRadius: "3px",
-    background: "rgba(139,106,48,0.06)", color: P.ink,
-    padding: "4px 9px", fontSize: "12px", cursor: "pointer",
-  };
-
-  const toggleBase: React.CSSProperties = {
-    flex: 1, padding: "6px 10px", fontSize: "11px", fontWeight: 700,
-    letterSpacing: "0.06em", fontFamily: "var(--font-cinzel), serif",
-    border: `1px solid ${P.border}`, cursor: "pointer",
-  };
-
   return (
-    <div style={{ color: P.ink }}>
+    <div className={tradeStyles.form}>
       {/* Current resources */}
       {isMobile && resources && (
         <div style={{ marginBottom: "14px" }}>
@@ -894,13 +895,13 @@ function MarketTrading({ building, locked = false }: { building: BuildingWithNpc
       <div style={{ marginBottom: "14px" }}>
         <Section title={tr("Current Rates")}>
           <div style={{ borderRadius: "3px", border: `1px solid ${P.border}`, background: P.inset, padding: "8px 12px" }}>
-            <p style={{ fontSize: "12px", color: P.ink, margin: 0, lineHeight: 1.6 }}>
+            <p style={{ fontSize: "14px", color: P.ink, margin: 0, lineHeight: 1.6 }}>
               <strong>{tr("Buy:")}</strong> {rate} {tr("gold per unit of materials or food")}
             </p>
-            <p style={{ fontSize: "12px", color: P.ink, margin: "2px 0 0", lineHeight: 1.6 }}>
+            <p style={{ fontSize: "14px", color: P.ink, margin: "2px 0 0", lineHeight: 1.6 }}>
               <strong>{tr("Sell:")}</strong> {rate} {tr.language === "pl" && rate === 2 ? "jednostki za sztukę złota" : tr("units per gold received")}
             </p>
-            <p style={{ fontSize: "10px", color: P.inkFaded, margin: "6px 0 0", fontStyle: "italic" }}>
+            <p style={{ fontSize: "13px", color: P.inkFaded, margin: "6px 0 0", fontStyle: "italic" }}>
               {level === "level_1" && tr("A modest trading post. Merchants drive a hard bargain.")}
               {level === "level_2" && tr("A thriving market. Fair deals for established traders.")}
               {level === "level_3" && tr("A prosperous marketplace. Competitive prices and fair exchange.")}
@@ -911,75 +912,31 @@ function MarketTrading({ building, locked = false }: { building: BuildingWithNpc
 
       {/* Trade form */}
       <Section title={tr("Trade")}>
-        {/* Buy / Sell toggle */}
-        <div style={{ display: "flex", gap: "4px", marginBottom: "10px" }}>
-          <button
-            onClick={() => { setAction("buy"); setStatus("idle"); setMsg(""); }}
-            style={{
-              ...toggleBase,
-              borderRadius: "3px 0 0 3px",
-              background: action === "buy" ? "linear-gradient(180deg, #3d2010 0%, #2a1508 100%)" : "rgba(200,168,75,0.06)",
-              color: action === "buy" ? "#d4b460" : P.inkFaded,
-              borderColor: action === "buy" ? P.goldDark : `${P.border}`,
-            }}
-          >
-            {tr("Buy")}
-          </button>
-          <button
-            onClick={() => { setAction("sell"); setStatus("idle"); setMsg(""); }}
-            style={{
-              ...toggleBase,
-              borderRadius: "0 3px 3px 0",
-              background: action === "sell" ? "linear-gradient(180deg, #3d2010 0%, #2a1508 100%)" : "rgba(200,168,75,0.06)",
-              color: action === "sell" ? "#d4b460" : P.inkFaded,
-              borderColor: action === "sell" ? P.goldDark : `${P.border}`,
-            }}
-          >
-            {tr("Sell")}
-          </button>
+        <div className={tradeStyles.options}>
+          {(["buy", "sell"] as const).map(mode => (
+            <button key={mode} aria-pressed={action === mode}
+              onClick={() => { setAction(mode); setStatus("idle"); setMsg(""); }}>
+              {tr(mode === "buy" ? "Buy" : "Sell")}
+            </button>
+          ))}
         </div>
-
-        {/* Resource toggle */}
-        <div style={{ display: "flex", gap: "4px", marginBottom: "10px" }}>
-          {(["materials", "food"] as TradeResource[]).map((r) => (
-            <button
-              key={r}
-              onClick={() => { setResource(r); setStatus("idle"); setMsg(""); }}
-              style={{
-                ...toggleBase,
-                borderRadius: "3px",
-                background: resource === r ? "rgba(200,168,75,0.12)" : "rgba(200,168,75,0.04)",
-                color: resource === r ? P.ink : P.inkFaded,
-                borderColor: resource === r ? P.goldDark : `${P.border}`,
-                textTransform: "capitalize",
-              }}
-            >
+        <div className={tradeStyles.options}>
+          {(["materials", "food"] as const).map(r => (
+            <button key={r} aria-pressed={resource === r}
+              onClick={() => { setResource(r); setStatus("idle"); setMsg(""); }}>
               <ResourceIcon resource={r}/> {tr.resource(r)}
             </button>
           ))}
         </div>
-
-        {/* Amount */}
-        <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "12px" }}>
-          <span style={{ fontSize: "10px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.1em", color: P.goldDark, fontFamily: "var(--font-cinzel), serif", minWidth: "52px" }}>
-            {tr("Amount")}
-          </span>
-          <button onClick={() => adjustAmount(-10)} style={btnBase}>−10</button>
-          <button onClick={() => adjustAmount(-1)} style={btnBase}>−1</button>
-          <input
-            type="number"
-            min={1}
-            value={amount}
+        <div className={tradeStyles.amount}>
+          <span>{tr("Amount")}</span>
+          <button onClick={() => adjustAmount(-10)}>−10</button>
+          <button onClick={() => adjustAmount(-1)}>−1</button>
+          <input type="number" aria-label={tr("Amount")} min={1} value={amount}
             onChange={(e) => { const v = parseInt(e.target.value); if (!isNaN(v) && v > 0) setAmount(v); }}
-            style={{
-              width: "56px", minWidth: 0, flex: 1, textAlign: "center",
-              borderRadius: "3px", border: `1px solid ${P.goldDark}90`,
-              background: "var(--civic-surface)", color: P.ink,
-              padding: "4px 6px", fontSize: "13px", outline: "none",
-            }}
           />
-          <button onClick={() => adjustAmount(1)}  style={btnBase}>+1</button>
-          <button onClick={() => adjustAmount(10)} style={btnBase}>+10</button>
+          <button onClick={() => adjustAmount(1)}>+1</button>
+          <button onClick={() => adjustAmount(10)}>+10</button>
         </div>
 
         {/* Preview */}
@@ -991,16 +948,17 @@ function MarketTrading({ building, locked = false }: { building: BuildingWithNpc
           {action === "buy" ? (
             <p style={{ fontSize: "13px", color: canAfford ? P.ink : "#8b3020", margin: 0 }}>
               {tr("Buy")} <strong>{amount}</strong> {tr(resource)} {tr("for")}{" "}
-              <strong style={{ color: "#8b6a20", display: "inline-flex", alignItems: "center", gap: 4 }}><ResourceIcon resource="gold"/> {goldCost} {tr("gold")}</strong>
-              {!canAfford && <span style={{ fontSize: "11px", fontStyle: "italic" }}> {tr("— not enough gold")}</span>}
+              <strong style={{ color: "var(--civic-ink)", display: "inline-flex", alignItems: "center", gap: 4 }}><ResourceIcon resource="gold"/> {goldCost} {tr("gold")}</strong>
+              {noRoom && <span className="build-warning"> {tr("Not enough warehouse space.")}</span>}
+              {!canAfford && <span style={{ fontSize: "13px", fontStyle: "italic" }}> {tr("— not enough gold")}</span>}
             </p>
           ) : (
             <p style={{ fontSize: "13px", color: canAfford ? P.ink : "#8b3020", margin: 0 }}>
               {tr("Sell")} <strong>{amount}</strong> {tr(resource)} {tr("for")}{" "}
-              <strong style={{ color: "#8b6a20", display: "inline-flex", alignItems: "center", gap: 4 }}><ResourceIcon resource="gold"/> {goldYield} {tr("gold")}</strong>
-              {!canAfford && <span style={{ fontSize: "11px", fontStyle: "italic" }}> {tr("— not enough")} {tr(resource)}</span>}
+              <strong style={{ color: "var(--civic-ink)", display: "inline-flex", alignItems: "center", gap: 4 }}><ResourceIcon resource="gold"/> {goldYield} {tr("gold")}</strong>
+              {!canAfford && <span style={{ fontSize: "13px", fontStyle: "italic" }}> {tr("— not enough")} {tr(resource)}</span>}
               {canAfford && (goldYield ?? 0) === 0 && (
-                <span style={{ fontSize: "11px", fontStyle: "italic", color: P.inkFaded }}> {tr("— increase amount to yield gold")}</span>
+                <span style={{ fontSize: "13px", fontStyle: "italic", color: P.inkFaded }}> {tr("— increase amount to yield gold")}</span>
               )}
             </p>
           )}
@@ -1008,23 +966,16 @@ function MarketTrading({ building, locked = false }: { building: BuildingWithNpc
 
         {locked && (
           <div style={{ borderRadius: "3px", border: "1px solid #8b302060", background: "rgba(139,48,32,0.10)", padding: "8px 10px", marginBottom: "10px" }}>
-            <p style={{ fontSize: "12px", color: "#8b3020", margin: 0 }}>🔒 {tr(CITY_LOCK_REASON)}</p>
+            <p style={{ fontSize: "14px", color: "#8b3020", margin: 0 }}>🔒 {tr(CITY_LOCK_REASON)}</p>
           </div>
         )}
 
         {/* Execute */}
         <button
           onClick={handleTrade}
-          disabled={!canAfford || status === "busy" || (action === "sell" && (goldYield ?? 0) <= 0) || locked}
+          disabled={noRoom || !canAfford || status === "busy" || (action === "sell" && (goldYield ?? 0) <= 0) || locked}
           title={locked ? tr(CITY_LOCK_REASON) : undefined}
-          style={{
-            width: "100%",
-            background: "linear-gradient(180deg, #3d2010 0%, #2a1508 100%)",
-            color: "#d4b460", border: `1px solid ${P.goldDark}`,
-            fontFamily: "var(--font-cinzel), serif", fontSize: "12px", fontWeight: 600,
-            padding: "7px 14px", borderRadius: "3px", cursor: locked ? "not-allowed" : "pointer",
-            opacity: (!canAfford || status === "busy" || (action === "sell" && (goldYield ?? 0) <= 0) || locked) ? 0.4 : 1,
-          }}
+          className={tradeStyles.execute}
         >
           {status === "busy"
             ? tr("Trading…")
@@ -1160,7 +1111,7 @@ function TownSafety({ building, gateGuards, palisadeLevel, lastPatrol, present }
         </div>
 
         <p style={{ fontSize: "12px", marginBottom: "6px" }}>
-          {lastPatrol == null ? tr("Projected patrol") : tr("Last watch")} {patrol}{tr("% · Palisade +")}{palisade} {tr("points")}{patrol + palisade > total && tr(" · Capped at 99%")}
+          {lastPatrol == null ? tr("Projected patrol") : tr("Last watch")} {patrol}{tr("% · City Walls +")}{palisade} {tr("points")}{patrol + palisade > total && tr(" · Capped at 99%")}
         </p>
         {lastPatrol != null && <p style={{ fontSize: "12px", marginBottom: "6px" }}>
           {tr("Next watch with current crew ·")} {Math.min(99, nextPatrol + palisade)}{tr("% including palisade")}
@@ -1452,10 +1403,10 @@ function NpcCard({ npc }: { npc: { id: number; name: string; npcRole: string | n
 }
 
 /* ─── Shared primitives ──────────────────────────────────────── */
-export function Section({ title, children }: { title: string; children: React.ReactNode }) {
+export function Section({ title, children, className }: { className?: string; title: string; children: React.ReactNode }) {
   const tr = useTranslation();
   return (
-    <div>
+    <div className={className}>
       <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px" }}>
         <span style={{ flexShrink: 0, fontSize: "10px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.14em", fontFamily: "var(--font-cinzel), serif", color: P.goldDark }}>
           {tr(title)}

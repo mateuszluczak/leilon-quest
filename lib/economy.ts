@@ -1,4 +1,5 @@
-import { readLand } from "@/lib/plots";
+import { storageLimit, storeBalance } from "./storage";
+import { readLand, plots, plotLevel } from "@/lib/plots";
 import { workplaces } from "./gates";
 import { foodBudget, isWorker, TRAITS } from "./traits";
 import type { Building, Citizen, City } from "./schema";
@@ -45,7 +46,7 @@ export type EconomyBuilding = {
 };
 export type EconomySnapshot = {
   achievements: Record<string, string>;
-  rebuilding: ReturnType<typeof rebuilding>;
+  rebuilding: ReturnType<typeof rebuilding> | null;
   population: ReturnType<typeof populationSummary>;
   date: string;
   history?: import("./resource-history").ResourceHistory;
@@ -131,7 +132,7 @@ export function buildEconomySnapshot(input: {
   const injured = population.length ? population.filter((c) => c.status === "injured").length : input.fallbackPopulation?.injured ?? 0;
   const deceased = citizens.filter((c) => c.status === "dead" && !c.draft).length;
   const present = total - population.filter((c) => c.away === 1).length;
-  const { effectiveMorale: morale, housing } = cityConditions(city, active, present, deceased, injured);
+  const { effectiveMorale: morale } = cityConditions(city, active, present, deceased, injured);
   const food = foodBudget(citizens, active);
   const notables = population.filter(c => c.role === "notable" && hasWorkingHealth(c.status)).length;
   const forecastDay = (materials: number) => calculateDailyRates(
@@ -140,12 +141,13 @@ export function buildEconomySnapshot(input: {
   const rates = forecastDay(city.materials);
   // Keep the existing fixed-crew forecast, but never sell work for which there are no supplies.
   const projected = { gold: city.gold, materials: city.materials, food: city.food };
+  const limit = storageLimit(input.buildings);
   const outlook = { 10: zero(), 30: zero() };
   for (let day = 1; day <= 30; day++) {
     const daily = day === 1 ? rates : forecastDay(projected.materials);
     projected.gold = round(projected.gold + daily.gold);
-    projected.materials = Math.max(0, round(projected.materials + daily.materials));
-    projected.food = round(projected.food + daily.food);
+    projected.materials = storeBalance(projected.materials, Math.max(0, round(projected.materials + daily.materials)), limit);
+    projected.food = storeBalance(projected.food, round(projected.food + daily.food), limit);
     if (day === 10 || day === 30) outlook[day] = { ...projected };
   }
   rates.working = population.filter((c) => c.buildingId !== null && canWork(c)).length;
@@ -153,11 +155,12 @@ export function buildEconomySnapshot(input: {
   const census = populationSummary(population, active, total, present, concealed);
   const visible = active.filter((b) => !concealed.includes(b.id));
   const guards = active.find(b => b.id === "barracks");
-  const watch = townSafety((guards?.level ?? "ruined") as Level, guards?.workers ?? 0,
-    city.palisadeLevel, present, guards?.effectiveWorkers, gateGuards);
-  const levels = visible.filter(b => b.id !== "palisade" && !b.id.startsWith("farm-") && workplaceBlueprint(b.id))
-    .map(b => ["ruined","level_1","level_2","level_3","level_4"].indexOf(b.level));
-  if (!hidden.includes("palisade") && !concealed.includes("palisade")) levels.push(city.palisadeLevel);
+  const land = readLand(city.plotState);
+  const sites = visible.filter(b => b.id !== "palisade" && !b.id.startsWith("farm-") &&
+    workplaceBlueprint(b.id) && !(b.id==="barge_yard" && b.level==="ruined"));
+  const wallVisible = !hidden.includes("palisade") && !concealed.includes("palisade");
+  const remainingRuins = plots.filter(p=>p.original==="ruin" && plotLevel(p,land)<0).length;
+
   const hasConstruction = !!readLand(city.plotState).project || input.buildings.some((b) => b.upgradeEndDate !== null);
   const rows: EconomyBuilding[] = visible.flatMap((building): EconomyBuilding[] => {
     const blueprint = workplaceBlueprint(building.id);
@@ -247,12 +250,14 @@ export function buildEconomySnapshot(input: {
     rounding[resource] = round(rates[resource] - sum);
   }
   return {
-    achievements: JSON.parse(city.achievements || "{}"),
-    rebuilding: rebuilding(readGoals(city.rebuildingGoals), levels, {
+    achievements: city.rebuildingVisible ? JSON.parse(city.achievements || "{}") : {},
+    rebuilding: city.rebuildingVisible ? rebuilding(readGoals(city.rebuildingGoals), {
+      buildings: sites.filter(b=>b.id!=="residential" && (b.level==="level_3" || b.level==="level_4")).length
+        + Number(wallVisible && city.palisadeLevel>=3),
+      ruins: sites.filter(b=>b.level==="ruined").length + remainingRuins + Number(wallVisible && city.palisadeLevel===0),
       population: total, gold: city.gold, morale,
-      safety: Math.min(99, (city.lastPatrol ?? watch.patrol) + watch.palisade),
-      housing: present ? Math.min(100, 100 * housing.capacity / present) : 0,
-    }),
+      guards: (guards?.workers ?? 0) + gateGuards,
+    }) : null,
     population: census, outlook, foodGroups: food.groups, date: city.currentDate, stock: { gold: city.gold, materials: city.materials, food: city.food }, rates,
     professionsEnabled: enabled, morale, freeWorkers: rates.freePopulation,
     buildings: rows, otherActivity, rounding,

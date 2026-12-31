@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { completedUpgrade, nextBuildingLevel, type Level } from "@/lib/game-data";
-import { unbuiltYard, yardPosition } from "@/lib/city-grid";
-import { blockCapacity, lotGrid, plotBeds, plotById, plotLevel, readLand, type Design } from "@/lib/plots";
+import { awaitsPlacement, sitePosition } from "@/lib/city-grid";
+import { strategicId,blockCapacity, lotGrid, plotBeds, plotById, plotLevel, readLand, type Design } from "@/lib/plots";
 import type { CitySnapshot } from "@/lib/types";
 
 // Only the map receives these immutable snapshots. No save endpoint or server-side bypass.
@@ -14,7 +14,7 @@ export function previewChange(source:CitySnapshot,id:string,design:Design="house
     delete land.levels[id];
     if(land.variants)delete land.variants[id];
     if(land.designs)delete land.designs[id];
-  } else if (plot && design!=="yard") {
+  } else if (plot && !strategicId(design)) {
     const next=plotLevel(plot,land)+1;
     if(next>3)return source;
     if(next===1 && plot.original==="empty"){
@@ -24,13 +24,13 @@ export function previewChange(source:CitySnapshot,id:string,design:Design="house
     }
     land.levels[id]=next;
   } else {
-    const site=design==="yard"?buildings.find(unbuiltYard):buildings.find(b=>b.id===id);
+    const site=strategicId(design)?buildings.find(b=>b.id===strategicId(design)&&awaitsPlacement(b)):buildings.find(b=>b.id===id);
     if(!site)return source;
     const next=nextBuildingLevel(site.id,site.level as Level);
     if(!next)return source;
-    const spot=design==="yard"?lotGrid(buildings,land,design).free.find(s=>s.id===id):null;
-    if(design==="yard"&&!spot)return source;
-    buildings=buildings.map(b=>b===site?{...b,...completedUpgrade(b.id,next),...(spot?yardPosition(b,spot.cell):{})}:b);
+    const spot=strategicId(design)?lotGrid(buildings,land,design).free.find(s=>s.id===id):null;
+    if(strategicId(design)&&!spot)return source;
+    buildings=buildings.map(b=>b===site?{...b,...completedUpgrade(b.id,next),...(spot?sitePosition(b,spot.cell):{})}:b);
     hidden=hidden.filter(key=>key!==site.id);
   }
   const main=buildings.find(b=>b.id==="residential"&&!hidden.includes(b.id));

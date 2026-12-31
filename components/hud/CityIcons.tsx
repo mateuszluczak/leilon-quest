@@ -29,6 +29,12 @@ const symbols = {
   population: ["Citizens", "#203820", "#bfdf95", <>
     <circle cx="12" cy="8" r="3.7"/><path d="M5 17q1-5 7-5t7 5q-7 6-14 0"/>
   </>],
+  buildings: ["Buildings", "#493421", "#efd3a1",
+    <path d="M5 8h3V5h2v3h4V5h2v3h3v3l-2 2v6h-3v-3a2 2 0 0 0-4 0v3H7v-6l-2-2z"/>],
+  ruins: ["Ruins", "#502d21", "#ffba8d",
+    <path d="M5 17V8h3V5h4l-2 6 2 1-3 5zm7 0 3-6h4v6zm-5 1h10v2H7z"/>],
+  guards: ["Guards", "#183342", "#9fd8ee",
+    <path fillRule="evenodd" d="M12 4q3 2 7 2v5q0 6-7 10-7-4-7-10V6q4 0 7-2zm0 3v11q5-3 5-7V8q-3 0-5-1z"/>],
   housing: ["Housing", "#493421", "#efd3a1",
     <path d="m3 12 9-8 9 8h-3v7h-5v-5h-2v5H6v-7z"/>],
   morale: ["Morale", "#541f24", "#ffaaa4",
@@ -57,6 +63,9 @@ export const FoodIcon=medallion("food");
 export const DaysIcon=medallion("days");
 export const CrewIcon=medallion("crew");
 export const PopulationIcon=medallion("population");
+export const BuildingsIcon=medallion("buildings");
+export const RuinsIcon=medallion("ruins");
+export const GuardsIcon=medallion("guards");
 export const HousingIcon=medallion("housing");
 export const MoraleIcon=medallion("morale");
 

@@ -29,9 +29,10 @@ export default function EconomyOverlay({ onClose }: { onClose: () => void }) {
   const tr = useTranslation();
   const { number, signed } = resourceDisplay(tr.language);
   const isMobile = useIsMobile();
-  const [section, setSection] = useState<typeof SECTIONS[number]>("Rebuilding");
+  const [selected, setSection] = useState<typeof SECTIONS[number]>("Rebuilding");
   const request = useRef<AbortController | null>(null);
   const [data, setData] = useState<EconomySnapshot | null>(null);
+  const section = selected==="Rebuilding" && !data?.rebuilding ? "Balance" : selected;
   const [profiles, setProfiles] = useState<Profiles | null>(null);
   const [error, setError] = useState(false);
   const [filter, setFilter] = useState<Filter>("All");
@@ -64,7 +65,7 @@ export default function EconomyOverlay({ onClose }: { onClose: () => void }) {
     <CivicModal navigation className="civic-ledger economy-dialog" title={tr("Economy")} subtitle={tr("Leilon’s Resources & Workforce")} onClose={onClose}>
       <div className={styles.toolbar}>
         <div className={styles.filters} data-grouped role="group" aria-label={tr("Economy sections")}>
-          {SECTIONS.map(name => <CivicFilter key={name} active={section === name} onClick={() => setSection(name)}>{name === "Rebuilding" ? (tr.language === "pl" ? "Odbudowa" : "Rebuilding")
+          {SECTIONS.filter(name=>name!=="Rebuilding" || data?.rebuilding).map(name => <CivicFilter key={name} active={section === name} onClick={() => setSection(name)}>{name === "Rebuilding" ? (tr.language === "pl" ? "Odbudowa" : "Rebuilding")
             : name === "Balance" ? (tr.language === "pl" ? "Bilans" : "Balance") : tr(name)}</CivicFilter>)}
         </div>
       </div>
@@ -109,7 +110,7 @@ export default function EconomyOverlay({ onClose }: { onClose: () => void }) {
               <LedgerLine label={tr("Net daily balance")} values={data.rates} total />
             </section>
           </>}
-          {section === "Rebuilding" && <RebuildingLedger data={data.rebuilding} achievements={data.achievements} />}
+          {section === "Rebuilding" && data.rebuilding && <RebuildingLedger data={data.rebuilding} achievements={data.achievements} />}
           {section === "Population" && <PopulationLedger population={data.population} />}
           {section === "Workplaces" && <>
             <div className="economy-section-heading"><h3>{tr("Buildings & workplaces")}</h3><span>{data.buildings.length} {tr("in the ledger")}</span></div>

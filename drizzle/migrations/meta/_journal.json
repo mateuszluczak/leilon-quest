@@ -372,6 +372,27 @@
       "when": 2270000000000,
       "tag": "0052_city_plots",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "6",
+      "when": 2271000000000,
+      "tag": "0053_neverember",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "6",
+      "when": 2272000000000,
+      "tag": "0054_garrison_supplies",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "6",
+      "when": 2273000000000,
+      "tag": "0055_warehouse",
+      "breakpoints": true
     }
   ]
 }

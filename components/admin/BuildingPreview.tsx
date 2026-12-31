@@ -80,7 +80,7 @@ export default function BuildingPreview({buildings,sprites,close,city}:{
             {sites.map(b=>{
               const s=stage(b);
               return <BuildingSpot key={b.id} building={{...b,level:s==="building"?"ruined":s,upgradeEndDate:s==="building"?"preview":null}}
-                scene={scene} assets={assets} isSelected={false} onHighlight={()=>{}} onClick={()=>pick(b.id)}
+                scene={scene} assets={assets} onHighlight={()=>{}} onClick={()=>pick(b.id)}
                 nightMode={night} snow={snow} animated={false} detailed={false}/>;
             })}
           </div>

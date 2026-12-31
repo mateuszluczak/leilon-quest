@@ -20,23 +20,30 @@ export function syncPopulation(conn: Pick<typeof db, "select" | "insert" | "upda
 type NewCitizen = {
   firstName: string; lastName: string; age: number; race: string; gender: string;
   role: "citizen" | "homemaker" | "notable"; draft: number;
+  traits?: import("./traits").CitizenTrait[];
   npcRole?: string; description?: string;
 };
 
 export function createCitizen(input: NewCitizen) {
+  return createCitizens([input])[0];
+}
+
+export function createCitizens(inputs: NewCitizen[]) {
   const inserted = db.transaction(tx => {
-    const citizen = tx.insert(citizens).values(input).returning().get();
-    if (!input.draft) {
+    const rows = inputs.map(input => tx.insert(citizens).values(input).returning().get());
+    const arrivals = inputs.filter(input => !input.draft);
+    if (arrivals.length) {
       syncPopulation(tx);
-      const { firstName, lastName, race, gender, age, role } = input;
-      tx.insert(townRecords).values({
-        gameDate: tx.select().from(city).where(eq(city.id, 1)).get()!.currentDate,
-        realTs: new Date().toISOString(),
-        type: "population",
-        description: `${firstName} ${lastName} (${race}, ${gender}, age ${age}, ${role}) arrived in Leilon.`,
-      }).run();
+      const gameDate = tx.select().from(city).where(eq(city.id, 1)).get()!.currentDate;
+      const realTs = new Date().toISOString();
+      for (const { firstName, lastName, race, gender, age, role } of arrivals) {
+        tx.insert(townRecords).values({
+          gameDate, realTs, type: "population",
+          description: `${firstName} ${lastName} (${race}, ${gender}, age ${age}, ${role}) arrived in Leilon.`,
+        }).run();
+      }
     }
-    return citizen;
+    return rows;
   });
   emitCityUpdate();
   return inserted;

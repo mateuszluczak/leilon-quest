@@ -1,3 +1,4 @@
+import {cancelProject} from "@/lib/cancel-project";
 import { readLand, plotProjects, setProjects, buildingCrew, constructionCapacity, checkConstruction } from "@/lib/plots";
 import { gatePost, PALISADE_PROJECT } from "@/lib/gates";
 import { guildDowngradeBlocked, guildRequirement, levels, tierOf } from "@/lib/guild";
@@ -47,26 +48,7 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({error:"The camp adjusts automatically to the number of settlers."},{status:409});
   }
 
-  if (action === "cancel_upgrade" && buildingId?.startsWith("plot-")) {
-    const cancelled = db.transaction(tx => {
-      const row = tx.select().from(city).where(eq(city.id, 1)).get()!;
-      const land = readLand(row.plotState);
-      const jobs = plotProjects(land);
-      const project = jobs.find(p=>buildingId==="plot-"+p.id && body.expectedDue===p.due);
-      if (!project) return false;
-      const {id} = project;
-      setProjects(land,jobs.filter(p=>p!==project));
-      tx.update(city).set({plotState: JSON.stringify(land)}).where(eq(city.id, 1)).run();
-      tx.insert(townRecords).values({
-        type: "upgrade", gameDate: row.currentDate, realTs: new Date().toISOString(),
-        description: `Plot ${id} construction cancelled. Resources lost.`,
-      }).run();
-      return true;
-    }, {behavior:"immediate"});
-    if (!cancelled) return NextResponse.json({error:"Project changed."}, {status:409});
-    emitCityUpdate();
-    return NextResponse.json({ok:true});
-  }
+  if(action==="cancel_upgrade")return cancelProject(buildingId,true,body.expectedDue);
   if(action==="downgrade" && buildingId==="builders_guild") {
     const row=db.select().from(city).where(eq(city.id,1)).get()!;
     const land=readLand(row.plotState);
@@ -90,6 +72,8 @@ export async function PATCH(req: NextRequest) {
       const next = nextBuildingLevel(buildingId, level);
       if (!next) return NextResponse.json({ error: "Already at maximum level." }, { status: 400 });
 
+      if(building?.upgradePrevLevel==="removed")return NextResponse.json({error:"Choose a new site in the building catalogue first."},{status:409});
+      if(building?.upgradePrevLevel==="demolition")return NextResponse.json({error:"Demolition in progress."},{status:409});
       const started = wall
         ? tx.select().from(buildings).where(eq(buildings.id, PALISADE_PROJECT)).get()?.upgradeEndDate
         : building?.upgradeEndDate;
@@ -251,7 +235,7 @@ export async function PATCH(req: NextRequest) {
   }
 
   if (buildingId === "palisade") {
-    if (action !== "upgrade" && action !== "downgrade" && action !== "cancel_upgrade") return NextResponse.json({ error: "Unknown action" }, { status: 400 });
+    if (action !== "upgrade" && action !== "downgrade") return NextResponse.json({ error: "Unknown action" }, { status: 400 });
     return db.transaction(() => handlePalisade(action));
   }
 
@@ -272,32 +256,8 @@ export async function PATCH(req: NextRequest) {
   const cityRow = db.select().from(city).where(eq(city.id, 1)).get()!;
   const currentLevel = building.level as Level;
 
-  if (action === "cancel_upgrade") {
-    if (!building.upgradeEndDate) {
-      return NextResponse.json({ error: "No active construction to cancel." }, { status: 400 });
-    }
-    // Level/production didn't advance at start, so cancel just clears the markers.
-    db.update(buildings)
-      .set({
-        upgradeEndDate: null,
-        upgradePrevLevel: null,
-        upgradeBuildersCount: null,
-      })
-      .where(eq(buildings.id, buildingId))
-      .run();
-    db.insert(townRecords)
-      .values({
-        gameDate: cityRow.currentDate,
-        realTs: new Date().toISOString(),
-        type: "upgrade",
-        description: `${building.name} construction cancelled. Resources lost.`,
-      })
-      .run();
-    emitCityUpdate();
-    return NextResponse.json({ ok: true });
-  }
-
   if (action === "upgrade") {
+    if(building.upgradePrevLevel==="removed")return NextResponse.json({error:"Choose a new site in the building catalogue first."},{status:409});
     const nextLevel = nextBuildingLevel(buildingId, currentLevel);
     if (!nextLevel) {
       return NextResponse.json(
@@ -434,7 +394,7 @@ function constructionError(row: typeof city.$inferSelect, required: number, stra
   if (reason==="crew") return "Not enough available builders.";
 }
 
-function handlePalisade(action: "upgrade" | "downgrade" | "cancel_upgrade") {
+function handlePalisade(action: "upgrade" | "downgrade") {
   const cityRow = db.select().from(city).where(eq(city.id, 1)).get()!;
   const active = db.select().from(buildings).where(eq(buildings.id,PALISADE_PROJECT)).get();
   const reject = (error: string, status = 400) => NextResponse.json({ error }, { status });
@@ -442,11 +402,7 @@ function handlePalisade(action: "upgrade" | "downgrade" | "cancel_upgrade") {
     gameDate: cityRow.currentDate, realTs: new Date().toISOString(), type: "upgrade", description,
   }).run();
 
-  if (action === "cancel_upgrade") {
-    if (active?.id !== PALISADE_PROJECT) return reject("No Palisade construction to cancel.");
-    db.delete(buildings).where(eq(buildings.id, PALISADE_PROJECT)).run();
-    record("Palisade construction cancelled. Resources lost.");
-  } else if (action === "upgrade") {
+  if (action === "upgrade") {
     const guild = db.select().from(buildings).where(eq(buildings.id, "builders_guild")).get();
     if (cityRow.palisadeLevel >= 3) return reject("Palisade is already at maximum level");
     const requirement = guildRequirement("palisade", cityRow.palisadeLevel + 1, tierOf(guild?.level));

@@ -1,6 +1,6 @@
 import { voiceGain } from "@/lib/voice-level";
 import { takeAudioContext } from "@/lib/audio-start";
-import { AUTOMATIC, audioZoom, bayMix, canopyMix, drawLine, musicUrl, spatialMix, type AudioScene, type Source } from "@/lib/city-audio";
+import { AUTOMATIC, audioZoom, ambienceGain, bayMix, canopyMix, drawLine, musicUrl, spatialMix, type AudioScene, type Source } from "@/lib/city-audio";
 
 type Channel = {
   gain: GainNode;
@@ -180,7 +180,6 @@ export function createMixer(scene: AudioScene) {
     economy: ["coins", .19, 0, .38],
     settings: ["leather", .18, .16, .15],
     city: ["leather", .13, 0, .12],
-    filter: ["wood", .095, 0, .09],
   };
   // A filtered rush of air and accelerating clock ticks, landing on dawn.
   let rush: AudioBuffer | undefined;
@@ -261,7 +260,32 @@ export function createMixer(scene: AudioScene) {
     source.start(now);
   };
   scene.interfaceSound = action => cue(ui[action]);
+  let rubble: AudioBuffer | undefined;
   scene.openBuilding = id => {
+    if (id === "ruins") {
+      if (!ambience || document.hidden || context.state !== "running") return;
+      if (!rubble) {
+        const rate = context.sampleRate;
+        rubble = context.createBuffer(1, Math.ceil(rate * .46), rate);
+        const data = rubble.getChannelData(0);
+        // Small stones settling in successively lighter impacts.
+        for (const [start, pitch, strength] of [[0, 560, 1], [.054, 820, .6], [.13, 690, .42], [.18, 1040, .28], [.29, 930, .17]]) {
+          let grit = 0;
+          for (let i = Math.floor(start * rate); i < data.length; i++) {
+            const t = i / rate - start;
+            grit = .75 * grit + .25 * (Math.random() * 2 - 1);
+            data[i] += strength * Math.exp(-50 * t) * (grit + .18 * Math.sin(2 * Math.PI * pitch * t));
+          }
+        }
+      }
+      const source = context.createBufferSource();
+      const gain = context.createGain();
+      source.buffer = rubble;
+      gain.gain.value = .09 * BUILDING_LEVEL;
+      source.connect(gain).connect(city);
+      source.start();
+      return;
+    }
     const [name, volume, offset, duration] = entrances[id] ?? ["leather", .5];
     cue([name, volume * BUILDING_LEVEL, offset, duration]);
   };
@@ -445,31 +469,33 @@ export function createMixer(scene: AudioScene) {
     if (track === AUTOMATIC && context.currentTime >= nextSong) void rotateMusic();
     const camera = scene.camera;
     if (ambience && camera) {
+      const zoom = audioZoom(camera);
+      const background = ambienceGain(zoom);
       const position = (source: Source, key?: string) => {
         const {gain, pan} = spatialMix(camera, source, source.sound === "cart" ? 1.27 : 1);
-        place(source.sound, gain, pan, source.rate, key);
+        const continuous = source.sound === "boats" || source.sound === "fountain";
+        place(source.sound, continuous ? gain * background : gain, pan, source.rate, key);
       };
       for (const source of scene.sources) position(source);
       if (scene.cart) position(scene.cart);
       if (scene.conversation) position(scene.conversation);
       for (const [id, boat] of scene.boats) position(boat, "boat-" + id);
-      const zoom = audioZoom(camera);
       const cityBed = (nighttime ? .19 : .25) + .105 * zoom;
-      if (nighttime && scene.weather !== "snow") place("crickets", .16 + .10 * zoom, 0);
+      if (nighttime && scene.weather !== "snow") place("crickets", (.16 + .10 * zoom) * background, 0);
       const wind = storming ? .49 + .105 * Math.sin(context.currentTime * 2.6) : scene.weather === "clear" ? .105 : .18;
-      place("wind", wind, 0);
+      place("wind", wind * background, 0);
       if (lastCamera !== camera) canopy = canopyMix(camera);
       birds();
       // A distant rustle remains across town, with stronger gusts near foliage.
-      place("leaves", (.082 + canopy.gain) * (.8 + wind * 1.9), canopy.pan * .7);
-      place(nighttime ? "night" : "day", cityBed, 0);
+      place("leaves", (.082 + canopy.gain) * (.8 + wind * 1.9) * background, canopy.pan * .7);
+      place(nighttime ? "night" : "day", cityBed * background, 0);
       // The shore is always audible near water, including after the fleet goes home.
       if (lastCamera !== camera || lastWater !== scene.water) {
         water = bayMix(camera, scene.water);
         lastCamera = camera;
         lastWater = scene.water;
       }
-      place("bay", water.gain, water.pan);
+      place("bay", water.gain * background, water.pan);
       if (nighttime || water.gain < .1 || zoom < .45) nextGull = 0;
       else if (!nextGull) nextGull = context.currentTime + 3 + Math.random() * 7;
       else if (context.currentTime >= nextGull) {

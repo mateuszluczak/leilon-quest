@@ -1,4 +1,4 @@
-import { unbuiltYard } from "./city-grid";
+import { awaitsPlacement } from "./city-grid";
 import { BUILDING_BLUEPRINTS, LEVEL_LABEL, nextBuildingLevel, palisadeUpgrade, type Level } from "./game-data";
 import { PALISADE_PROJECT } from "./gates";
 import { guildRequirement, levels, tierOf } from "./guild";
@@ -12,7 +12,7 @@ export function playerUpgrade(city:City, sites:WorkforceBuilding[], id:string, q
   if(hidden.includes(id)||JSON.parse(city.concealedBuildings).includes(id)||id===PALISADE_PROJECT)return null;
   const wall=id==="palisade";
   const site=sites.find(b=>b.id===id);
-  if(wall ? sites.some(b=>b.id===PALISADE_PROJECT) : !site||site.upgradeEndDate||unbuiltYard(site))return null;
+  if(wall ? sites.some(b=>b.id===PALISADE_PROJECT) : !site||site.upgradeEndDate||awaitsPlacement(site))return null;
   const level=wall?levels[city.palisadeLevel]:site!.level as Level;
   const next=nextBuildingLevel(id,level);
   if(!next)return null;

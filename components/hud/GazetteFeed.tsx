@@ -82,7 +82,7 @@ export default function GazetteFeed({ cityDate, onOpen }: { cityDate: string; on
       const entry = localizedRecord(record, tr);
       return <div className={styles.row} key={record.id}>
         <Icon size={15} aria-hidden />
-        <p title={entry.text}><QuestText {...entry} onQuest={id => setQuest(quests.find(q => q.id === id) ?? null)} /></p>
+        <p><span><QuestText {...entry} onQuest={id => setQuest(quests.find(q => q.id === id) ?? null)} /></span></p>
       </div>;
     })}
     </div>

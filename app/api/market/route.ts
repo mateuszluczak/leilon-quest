@@ -1,3 +1,4 @@
+import { storageLimit } from "@/lib/storage";
 import { NextRequest, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
@@ -43,6 +44,8 @@ export async function POST(req: NextRequest) {
   const cityRow = db.select().from(city).where(eq(city.id, 1)).get()!;
 
   if (action === "buy") {
+    const limit = storageLimit(db.select().from(buildings).where(eq(buildings.id,"warehouse")).all());
+    if (cityRow[resource]+amount>limit) return NextResponse.json({error:"Not enough warehouse space."},{status:409});
     const goldCost = Math.ceil(amount * rate);
     if (cityRow.gold < goldCost) {
       return NextResponse.json(

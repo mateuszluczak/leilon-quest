@@ -68,7 +68,7 @@ export default function TimeManager({ busy, city, buildings, hiddenBuildings = [
   const [previewVersion, setPreviewVersion] = useState(0);
   useCityUpdate(() => setPreviewVersion((version) => version + 1));
   const [offer,setOffer]=useState<{planId:string;proposal:Proposal;date:string}>();
-  const [loadedPreview, setLoadedPreview] = useState<{ planId?:string;events?:{gameDate:string;pl:string;en:string}[]; current?:EventView["current"]; revision: string; firstDayProduction: number; newDate: string; days: number; gold: number; materials: number; food: number; rates: DailyRates; foodShortage: number; debtDays: number; completed: { id: string; name: string; date: string; level: string }[]; rested: string[]; accidents: { date: string; name: string }[]; source: string; version: number } | null>(null);
+  const [loadedPreview, setLoadedPreview] = useState<{ lost?:{materials:number;food:number}; planId?:string;events?:{gameDate:string;pl:string;en:string}[]; current?:EventView["current"]; revision: string; firstDayProduction: number; newDate: string; days: number; gold: number; materials: number; food: number; rates: DailyRates; foodShortage: number; debtDays: number; completed: { id: string; name: string; date: string; level: string }[]; rested: string[]; accidents: { date: string; name: string }[]; source: string; version: number } | null>(null);
   const [review,setReview] = useState<typeof loadedPreview>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const source = JSON.stringify([city, buildings]);
@@ -239,6 +239,7 @@ export default function TimeManager({ busy, city, buildings, hiddenBuildings = [
             <p className="text-xs font-bold uppercase tracking-widest text-amber-500/70">
               {tr("After")} {preview.days} {tr.noun(preview.days, "day")}
             </p>
+            {preview.lost && <p className="text-sm text-red-300">{tr("Warehouse overflow")} · {tr("Materials")} −{formatAmount(preview.lost.materials)} · {tr("Food")} −{formatAmount(preview.lost.food)}</p>}
             {preview.foodShortage > 0 && <p className="text-sm text-red-300">{tr("Food shortfall on the last day ·")} {formatAmount(preview.foodShortage)} {tr("food · −20 morale next day")}</p>}
             {preview.debtDays > 0 && <p className="text-sm text-red-300">{tr("Days in debt ·")} {preview.debtDays} · −{formatAmount(debtPenalty(city.gold + preview.gold, preview.debtDays))} {tr("morale")}</p>}
             {preview.completed.map(project => (

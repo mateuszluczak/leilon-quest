@@ -38,7 +38,18 @@
 .row p { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; pointer-events:auto; }
 .row button { pointer-events:auto; cursor:pointer; }
 .row button[aria-haspopup] { display:inline; white-space:inherit; color:#ffdc94; font:inherit; text-decoration:underline; text-underline-offset:3px; }
-.row p:has(button):is(:hover,:focus-within) { white-space:normal; overflow-wrap:anywhere; }
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  .row p { container-type:inline-size; }
+  .row p > span:has(button:active) { animation-play-state:paused !important; }
+  .row:hover p:not(:has(:focus-visible)) > span {
+    display:block;
+    width:max-content;
+    animation:readEntry 6s linear .5s forwards;
+  }
+}
+@keyframes readEntry {
+  to { transform:translateX(min(0px, 100cqw - 100%)); }
+}
 .row button:is(:hover,:focus-visible) { color:white; background:#fff2; }
 .mini {
   position:absolute;

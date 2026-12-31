@@ -1,7 +1,7 @@
-import { designAt, type Design, type Land } from "@/lib/plots";
+import { rebuildNames, designAt, type Design, type Land } from "@/lib/plots";
 
 const names:Record<Design,[string,string]>={
-  house:["Mały dom","Small house"],houseM:["Średni dom","Medium house"],houseL:["Duży dom","Large house"],
+  ...rebuildNames,house:["Mały dom","Small house"],houseM:["Średni dom","Medium house"],houseL:["Duży dom","Large house"],
   farm:["Mała farma","Small farm"],farmM:["Średnia farma","Medium farm"],farmL:["Duża farma","Large farm"],
   yard:["Stocznia","Barge yard"],
 };

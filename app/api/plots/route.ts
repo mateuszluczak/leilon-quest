@@ -1,18 +1,19 @@
-import { plotProjects, setProjects } from "@/lib/plots";
+import { strategicId,plotProjects, setProjects } from "@/lib/plots";
 import { variantsFor } from "@/components/map/lot-art";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { isPlayerAuthenticated } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { plotsOnLand, yardPosition } from "@/lib/city-grid";
+import { plotsOnLand, sitePosition } from "@/lib/city-grid";
 import { city, buildings, townRecords, quests } from "@/lib/schema";
 import { emitCityUpdate } from "@/lib/sse";
 import { roster } from "@/lib/roster";
 import { withWorkforce } from "@/lib/trades";
-import { designs, type Design, plots, planPlot, readLand } from "@/lib/plots";
+import { designs, type Design, plots, plotLevel, planPlot, readLand } from "@/lib/plots";
 import { formatHarptosDate } from "@/lib/harptos";
 
 const requestSchema=z.object({
+  clearLevel:z.number().int().positive().optional(),
   variant:z.string().optional(),
   design:z.enum(Object.keys(designs) as [Design,...Design[]]).default("house"), id:z.string(), target:z.number().int(), due:z.string(), gold:z.number(), materials:z.number()
 });
@@ -30,18 +31,19 @@ export async function POST(request:Request) {
     const row=tx.select().from(city).where(eq(city.id,1)).get()!;
     const sites=withWorkforce(tx.select().from(buildings).all(),roster(tx),row.professionsEnabled===1,row.currentDate);
     const land=readLand(row.plotState);
-    const plan=planPlot(plot,land,row,sites,body.data.design);
+    if(body.data.target===0 && body.data.clearLevel!==(plotLevel(plot,land)>0?plotLevel(plot,land):undefined))return "changed";
+    const plan=planPlot(plot,land,row,sites,body.data.design,body.data.target===0 && plotLevel(plot,land)>0);
     if(!plan)return "changed";
     if(plan.blocked)return plan.blocked;
     const {gold,materials,due,target}=plan;
     if(gold!==body.data.gold||materials!==body.data.materials||due!==body.data.due||target!==body.data.target)return "changed";
-    const yard=body.data.design==="yard"?sites.find(b=>b.id==="barge_yard"):null;
+    const yard=sites.find(b=>b.id===strategicId(body.data.design));
     if(yard){
       const site=plotsOnLand.find(s=>s.id===plot.id);
       if(!site)return "changed";
       if(yard.upgradeQuestId && tx.select().from(quests).where(eq(quests.id,yard.upgradeQuestId)).get()?.status!=="completed")return "quest";
-      tx.update(buildings).set({...yardPosition(yard,site.cell),upgradeEndDate:due,
-        upgradePrevLevel:yard.level,upgradeBuildersCount:plan.required})
+      tx.update(buildings).set({...sitePosition(yard,site.cell),upgradeEndDate:due,
+        upgradePrevLevel:"rebuild",upgradeBuildersCount:plan.required})
         .where(eq(buildings.id,yard.id)).run();
       const hidden=(JSON.parse(row.hiddenBuildings) as string[]).filter(id=>id!==yard.id);
       tx.update(city).set({hiddenBuildings:JSON.stringify(hidden)}).where(eq(city.id,1)).run();

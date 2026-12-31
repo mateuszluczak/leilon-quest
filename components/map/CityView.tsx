@@ -24,9 +24,9 @@ import QuestBoardOverlay from "@/components/hud/QuestBoardOverlay";
 import { ParchmentAudio } from "@/components/hud/Parchment";
 import MobileNavigation, { MobileNavigationProvider, type LocateCitizen, type MobileSection } from "@/components/hud/MobileNavigation";
 import MobileTopBar from "@/components/hud/MobileTopBar";
-import { PlotPanel, UpgradeAction } from "./Plots";
+import { BuildShortcut, PlotPanel, UpgradeAction } from "./Plots";
 import { useBuildSandbox } from "./useBuildSandbox";
-import { readLand, type Design } from "@/lib/plots";
+import { strategicId,constructionCapacity, constructionLimit, plotById, plotLevel, readLand, type Design } from "@/lib/plots";
 import { Eye, EyeOff, Maximize, Minimize, Settings } from "lucide-react";
 import { AudioScene } from "@/lib/city-audio";
 import { useMapSettings } from "../hud/PlayerSettings";
@@ -53,6 +53,7 @@ export default function CityView({ preview, initial, loadingLine, assets }: City
   const voices = useMemo(()=>citizenLines(assets),[assets]);
   const [sprites] = useState(()=>new Set(assets));
   const [scene] = useState(() => new AudioScene());
+  const siteLocator = useRef<((id: string) => DOMRect | null) | null>(null);
   const locator = useRef<LocateCitizen | null>(null);
   const cityRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -85,7 +86,7 @@ export default function CityView({ preview, initial, loadingLine, assets }: City
   const [settingsOpen, setSettingsOpen] = useState(false);
   const season = snapshot.city.seasonOverride ?? forecast(snapshot.city.currentDate).start;
   const weather = snapshot.city.weather;
-  const {graphics, immersive, scroll} = useMapSettings();
+  const {graphics, scroll} = useMapSettings();
   const [buildingMode, setBuildingMode]=useState(false);
   const [plot,choose]=useState("");
   const [{design,variant},selectDesign]=useState<{design:Design;variant?:string}>({design:"house"});
@@ -94,12 +95,18 @@ export default function CityView({ preview, initial, loadingLine, assets }: City
   const sandbox=useBuildSandbox(snapshot,preview);
   const map=sandbox.map;
   const land=useMemo(()=>readLand(map.city.plotState),[map.city.plotState]);
+  const placementBlocked = filter==="empty" && !sandbox.active &&
+    constructionLimit(constructionCapacity(map.city,map.buildings,land), !!strategicId(design)&&design!=="residential");
+  useEffect(() => {
+    if (placementBlocked) { choose(""); setFilter("all"); }
+  }, [placementBlocked]);
   const inspectLot=useCallback((id:string,rect?:DOMRect)=>{
     setAnchorRect(rect??null);
     setSelectedBuilding(null);setPoi(null);setPalisadeAnchor(null);setPalisadeOpen(false);
     setFilter("all");setDesign("house");choose(id);
-    scene.openBuilding?.("residential");
-  },[scene]);
+    const lot = plotById.get(id);
+    scene.openBuilding?.(lot && plotLevel(lot, land) < 0 ? "ruins" : "residential");
+  },[scene, land]);
   const parcels=useMemo(()=>({land,inspectLot,sandbox:sandbox.active,open:buildingMode,selected:plot,choose,filter,design,variant,setDesign}),[land,inspectLot,sandbox.active,buildingMode,plot,filter,design,variant,setDesign]);
   function closePlots(){setBuildingMode(false);setDesign("house");choose("");setFilter("all")}
   useEffect(()=>{
@@ -153,26 +160,31 @@ export default function CityView({ preview, initial, loadingLine, assets }: City
 
   useCityUpdate(refresh);
 
+  const playEntrance = useCallback((building: BuildingWithNpcs) => {
+    const hidden = snapshot.mapSettings.concealedBuildings.includes(building.id);
+    scene.openBuilding?.(hidden ? "unknown" : building.level === "ruined" ? "ruins" : building.id);
+  }, [scene, snapshot.mapSettings]);
+
   const handleBuildingClick = useCallback(
     (building: BuildingWithNpcs, rect: DOMRect) => {
       if (selectedBuilding?.id === building.id) {
         setSelectedBuilding(null);
         setAnchorRect(null);
       } else {
-        scene.openBuilding?.(snapshot.mapSettings.concealedBuildings.includes(building.id) ? "unknown" : building.id);
+        playEntrance(building);
         setSelectedBuilding(building);
         setAnchorRect(rect);
       }
     },
-    [selectedBuilding, scene, snapshot.mapSettings]
+    [selectedBuilding, playEntrance]
   );
 
   // Mobile: no anchor needed (modal is fullscreen)
   const handleMobileBuildingOpen = useCallback((building: BuildingWithNpcs) => {
-    scene.openBuilding?.(snapshot.mapSettings.concealedBuildings.includes(building.id) ? "unknown" : building.id);
+    playEntrance(building);
     setSelectedBuilding(building);
     setAnchorRect(null);
-  }, [scene, snapshot.mapSettings]);
+  }, [playEntrance]);
 
   const handleModalClose = useCallback(() => {
     setSelectedBuilding(null);
@@ -207,7 +219,8 @@ export default function CityView({ preview, initial, loadingLine, assets }: City
     return true;
   };
 
-  const plotPanel = (buildingMode||plot) && !selectedBuilding && !palisadeAnchor && !palisadeOpen && <PlotPanel buildingMode={buildingMode} anchorRect={anchorRect} mobile={isMobile} openBuilding={handleMobileBuildingOpen} openWall={()=>setPalisadeOpen(true)} key={plot} view={parcels} snapshot={map} sandbox={sandbox}
+  const enterBuildMode = () => setBuildingMode(true);
+  const plotPanel = (buildingMode||plot) && !selectedBuilding && !palisadeAnchor && !palisadeOpen && <PlotPanel assets={sprites} enter={enterBuildMode} buildingMode={buildingMode} anchorRect={anchorRect} mobile={isMobile} openBuilding={handleMobileBuildingOpen} openWall={()=>setPalisadeOpen(true)} key={isMobile&&filter==="empty"?"placement":plot} view={parcels} snapshot={map} sandbox={sandbox}
     refresh={refresh} close={plot && filter!=="empty"?()=>choose(""):closePlots} filterBy={v=>{setFilter(v);choose("")}}/>;
   const walkerLines = useMemo(()=>({...voices,...snapshot.mapSettings.walkerLines}),[voices,snapshot.mapSettings.walkerLines]);
   return (
@@ -216,7 +229,7 @@ export default function CityView({ preview, initial, loadingLine, assets }: City
     <MorningReport scene={scene} onNight={setOvernight} />
     <div data-clean={clean && !isMobile || undefined} data-scroll={scroll && !isMobile || undefined} ref={cityRef} className="city-view relative flex flex-col" onClickCapture={event => {
       if (event.target instanceof Element && event.target.closest("button.civic-filter[aria-pressed=false]")) {
-        scene.interfaceSound?.("filter");
+        scene.parchment?.();
       }
     }}>
       {isMobile ? (
@@ -256,8 +269,8 @@ export default function CityView({ preview, initial, loadingLine, assets }: City
           <div className="relative flex flex-col flex-1 overflow-hidden">
             {!ready && <CityLoader line={loadingLine} />}
             <div data-map-paused={covered || undefined} inert={!ready} className="isolate flex flex-1 flex-col">
-              <CityMap parcels={parcels} locator={locator} scene={scene} sprites={sprites}
-                immersive={immersive} graphics={graphics}
+              <CityMap parcels={parcels} siteLocator={siteLocator} locator={locator} scene={scene} sprites={sprites}
+                graphics={graphics}
                 buildings={map.buildings.filter(b => b.id !== PALISADE_PROJECT)}
                 palisadeBuilding={!!palisadeDue}
                 palisadeLevel={snapshot.city.palisadeLevel}
@@ -275,7 +288,7 @@ export default function CityView({ preview, initial, loadingLine, assets }: City
                 walkerProfiles={mapSettings.walkerProfiles}
                 walkerCandidates={mapSettings.walkerCandidates}
                 walkerLines={walkerLines}
-                settlers={map.housing.settlers} residential={mapSettings.residential}
+                unburied={map.housing.unburied} settlers={map.housing.settlers} residential={mapSettings.residential}
                 weather={weather} season={season}
                 stormActive={mapSettings.stormActive}
                 stormMessage={mapSettings.stormMessage}
@@ -303,7 +316,17 @@ export default function CityView({ preview, initial, loadingLine, assets }: City
         />
       )}
 
-      {activeSection === "tech" && <TechTreeOverlay snapshot={snapshot} onClose={() => navigate("city")} />}
+      {activeSection === "tech" && <TechTreeOverlay snapshot={map} onClose={() => navigate("city")}
+        onLocate={isMobile ? undefined : id => {
+          const rect = siteLocator.current?.(id);
+          if (!rect) return;
+          navigate("city");
+          if (id === "palisade") setPalisadeAnchor(rect);
+          else {
+            const site = map.buildings.find(b => b.id === id);
+            if (site) handleBuildingClick(site, rect);
+          }
+        }} />}
 
       {activeSection === "economy" && <EconomyOverlay onClose={() => navigate("city")} />}
 
@@ -318,7 +341,7 @@ export default function CityView({ preview, initial, loadingLine, assets }: City
 
       {(palisadeAnchor || palisadeOpen) && (
         <PalisadeModal buildingMode={buildingMode}
-          upgradeAction={buildingMode&&!sandbox.active&&<UpgradeAction snapshot={snapshot} id="palisade" refresh={refresh} close={()=>{setPalisadeAnchor(null);setPalisadeOpen(false)}}/>}
+          upgradeAction={!buildingMode ? <BuildShortcut enter={enterBuildMode} working={!!palisadeDue}/> : !sandbox.active&&<UpgradeAction snapshot={snapshot} id="palisade" refresh={refresh} close={()=>{setPalisadeAnchor(null);setPalisadeOpen(false)}}/>}
           guildTier={guildTier}
           builders={builders} due={palisadeDue} cityDate={snapshot.city.currentDate}
           gates={snapshot.gates}
@@ -350,11 +373,11 @@ export default function CityView({ preview, initial, loadingLine, assets }: City
 
       {selectedBuilding && (isMobile || anchorRect) && (
         <BuildingModal buildingMode={buildingMode}
-          upgradeAction={buildingMode&&!sandbox.active&&<UpgradeAction snapshot={snapshot} id={selectedBuilding.id} refresh={refresh} close={handleModalClose}/>}
+          upgradeAction={!buildingMode ? <BuildShortcut enter={enterBuildMode} working={!!selectedBuilding.upgradeEndDate}/> : !sandbox.active&&<UpgradeAction snapshot={snapshot} id={selectedBuilding.id} refresh={refresh} close={handleModalClose}/>}
           sandboxUpgrade={sandbox.active?()=>{sandbox.change(selectedBuilding.id);handleModalClose()}:undefined}
           guildTier={guildTier}
           building={selectedBuilding}
-          availableMaterials={snapshot.city.materials}
+          availableFood={snapshot.city.food} availableMaterials={snapshot.city.materials}
           settlers={map.housing.settlers} present={map.housing.present}
           lastPatrol={snapshot.city.lastPatrol}
           gateGuards={snapshot.gates?.workers}

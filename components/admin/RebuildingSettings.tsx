@@ -8,9 +8,8 @@ export default function RebuildingSettings({initial, busy, save}: {
 }) {
   const pl = useTranslation().language === "pl";
   const [values,setValues] = useState(initial);
-  const sum = keys.reduce((n,k) => n + (values[k].weight || 0), 0);
-  const dirty = keys.some(k => values[k].weight !== initial[k].weight || values[k].target !== initial[k].target);
-  const columns = "grid grid-cols-[1fr_25%_21%] items-center gap-2";
+  const dirty = keys.some(k => values[k].enabled !== initial[k].enabled || values[k].target !== initial[k].target);
+  const columns = "grid grid-cols-[1fr_25%_16%] items-center gap-2";
   return <details className="max-w-2xl rounded-lg border border-stone-700 bg-stone-900 p-4">
     <summary className="cursor-pointer font-semibold text-amber-200">{pl ? "Odbudowa Leilon" : "Rebuilding Leilon"}</summary>
     <form onSubmit={e => {
@@ -18,26 +17,26 @@ export default function RebuildingSettings({initial, busy, save}: {
       if (!busy && dirty && validGoals(values)) void save(values);
     }}>
       <fieldset disabled={busy} className="min-w-0 space-y-2 text-sm">
-        <p className="my-3 text-stone-300">{pl ? "Waga 0 wyłącza cel. Pozostałe wagi są przeliczane proporcjonalnie." : "A weight of 0 hides the goal. Other weights count proportionally."}</p>
-        <div className={columns + " text-xs text-stone-400"}>
-          <span>{pl ? "Wskaźnik" : "Metric"}</span><span>{pl ? "Cel" : "Target"}</span><span>{pl ? "Waga" : "Weight"}</span>
+        <div className={columns + " mt-3 text-xs text-stone-400"}>
+          <span>{pl ? "Wskaźnik" : "Metric"}</span><span>{pl ? "Cel" : "Target"}</span><span>{pl ? "Aktywny" : "Active"}</span>
         </div>
         {keys.map(k => {
           const label = goals[k][pl ? "pl" : "en"];
           return <div key={k} className={columns}>
-            <span className="break-words">{label}{["safety","housing"].includes(k) ? " (%)" : ""}</span>
-            {(["target","weight"] as const).map(f => <input key={f}
-              className="min-w-0 rounded border border-stone-600 bg-stone-800 p-2"
-              aria-label={label + " " + (pl ? f === "target" ? "cel" : "waga" : f)}
-              type="number" step={1} required min={f === "target" ? 1 : 0} max={f === "target" ? goals[k].max : 100}
-              value={Number.isNaN(values[k][f]) ? "" : values[k][f]}
-              onChange={e => setValues({...values,[k]:{...values[k],[f]:e.target.valueAsNumber}})}/>)}
+            <span className="break-words">{label}</span>
+            <input className="min-w-0 rounded border border-stone-600 bg-stone-800 p-2"
+              aria-label={label} type="number" step={1} required readOnly={k==="ruins"}
+              min={k==="ruins"?0:1} max={goals[k].max}
+              value={Number.isNaN(values[k].target) ? "" : values[k].target}
+              onChange={e => setValues({...values,[k]:{...values[k],target:e.target.valueAsNumber}})}/>
+            <input type="checkbox" className="justify-self-start" checked={values[k].enabled}
+              aria-label={(pl?"Aktywny cel – ":"Active goal – ")+label}
+              onChange={e => setValues({...values,[k]:{...values[k],enabled:e.target.checked}})}/>
           </div>;
         })}
-        <p role="status" className="text-xs text-stone-300">
-          {!sum ? (pl ? "Włącz przynajmniej jeden cel." : "Enable at least one goal.")
-            : (pl ? "Suma wag " : "Total weight ") + sum}
-        </p>
+        {!keys.some(k=>values[k].enabled) && <p role="status" className="text-xs text-stone-300">
+          {pl ? "Włącz przynajmniej jeden cel." : "Enable at least one goal."}
+        </p>}
         <div data-controls>
           <button type="submit" disabled={!dirty || !validGoals(values)}>{pl ? "Zapisz cele" : "Save goals"}</button>
           <button type="button" disabled={!dirty} onClick={() => setValues(initial)}>{pl ? "Cofnij" : "Undo"}</button>

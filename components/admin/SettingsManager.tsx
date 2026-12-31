@@ -9,6 +9,7 @@ import { AUTOMATIC, musicUrl } from "@/lib/city-audio";
 const field = "rounded border border-stone-700/60 bg-stone-800/60 px-3 py-2 text-sm text-stone-100 placeholder-stone-600 focus:border-amber-600/60 focus:outline-none";
 
 interface Settings {
+  rebuildingVisible: boolean;
   rebuildingGoals: Goals;
   playerPassword:     string | null;
   hiddenBuildings:    string[];
@@ -69,6 +70,11 @@ export default function SettingsManager() {
   return (
     <div className="space-y-6 max-w-2xl">
       <LanguagePicker />
+      {settings && <label className="flex items-center gap-3 text-sm text-amber-100">
+        <input type="checkbox" checked={settings.rebuildingVisible} disabled={saving!==null}
+          onChange={e=>void patch("visibilityGoals",{rebuildingVisible:e.target.checked})}/>
+        {tr.language==="pl"?"Pokaż graczom Odbudowę i cele Dagulta Neverembera":"Show players Rebuilding and Dagult Neverember’s goals"}
+      </label>}
       {settings && <RebuildingSettings initial={settings.rebuildingGoals} busy={saving !== null}
         save={rebuildingGoals => patch("rebuilding", {rebuildingGoals})} />}
       {message && (

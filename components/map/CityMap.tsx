@@ -10,7 +10,8 @@ import { useRef, useState, useCallback, useMemo, useEffect, useLayoutEffect } fr
 import { POINTS_OF_INTEREST, type PointOfInterest } from "@/lib/points-of-interest";
 import CivicModal from "@/components/hud/CivicModal";
 import type { BuildingWithNpcs, MapSettings } from "@/lib/types";
-import { unbuiltYard } from "@/lib/city-grid";
+import { Unburied } from "./Unburied";
+import { awaitsPlacement } from "@/lib/city-grid";
 import BuildingSpot, { BuildingNameplate } from "./BuildingSpot";
 import { builderRoute } from "./builderRoutes";
 import { isBuildingClosed } from "@/lib/game-data";
@@ -73,11 +74,11 @@ function clampOffset(
 
 interface CityMapProps {
   parcels:PlotView;
+  siteLocator?: React.RefObject<((id: string) => DOMRect | null) | null>;
   locator?: React.RefObject<LocateCitizen | null>;
   scene: AudioScene;
   sprites:ReadonlySet<string>;
   season:string;
-  immersive: boolean;
   buildings: BuildingWithNpcs[];
   palisadeBuilding?: boolean;
   palisadeLevel: number;
@@ -90,6 +91,7 @@ interface CityMapProps {
   onPalisadeClick?: (rect: DOMRect) => void;
   hiddenBuildings?: string[];
   concealedBuildings?: string[];
+  unburied?:number;
   settlers?:number;
   residential?: MapSettings["residential"];
   showWalkers: boolean;
@@ -106,11 +108,10 @@ interface CityMapProps {
 
 export default function CityMap({
   parcels={design:"house",setDesign:()=>{},land:{base:0,levels:{}},open:false,selected:"",filter:"all",choose:()=>{}},
-  locator,
+  locator, siteLocator,
   scene,
   sprites,
   season,
-  immersive,
   buildings,
   palisadeBuilding,
   palisadeLevel,
@@ -128,7 +129,7 @@ export default function CityMap({
   walkerProfiles,
   walkerCandidates,
   walkerLines,
-  settlers, residential,
+  settlers, unburied=0, residential,
   graphics = "High",
   weather: actualWeather = "clear",
   stormActive = false,
@@ -163,13 +164,13 @@ export default function CityMap({
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
   }, [located]);
-  const selected = immersive && selectedBuildingId
+  const selected = selectedBuildingId
     ? buildings.find(b => b.id === selectedBuildingId && !hiddenBuildings.includes(b.id))
     : undefined;
-  const selectedPoi = immersive && selectedPoiId ? POINTS_OF_INTEREST.find(p => p.id === selectedPoiId) : undefined;
+  const selectedPoi = selectedPoiId ? POINTS_OF_INTEREST.find(p => p.id === selectedPoiId) : undefined;
   const marker = located ?? (selectedPoi ? { x:selectedPoi.x, y:selectedPoi.y - selectedPoi.height/2 }
     : selected ? { x:selected.mapX + selected.spriteSize/2, y:selected.mapY }
-    : immersive && selectedBuildingId === "palisade" ? {x:palisadeMapX + 55, y:palisadeMapY}
+    : selectedBuildingId === "palisade" ? {x:palisadeMapX + 55, y:palisadeMapY}
     : null);
   const [scale, setScale] = useState(0.3);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
@@ -242,7 +243,7 @@ export default function CityMap({
   }, [scene, actualWeather, season]);
 
   useLayoutEffect(() => {
-    scene.setSources(citySources(buildings, [...hiddenBuildings, ...concealedBuildings, ...(settlers === 0 ? ["settlers_camp"] : [])], nightMode,
+    scene.setSources(citySources(buildings.filter(b=>!awaitsPlacement(b)), [...hiddenBuildings, ...concealedBuildings, ...(settlers === 0 ? ["settlers_camp"] : [])], nightMode,
       palisadeBuilding ? { x:palisadeMapX, y:palisadeMapY } : undefined));
   }, [scene, settlers, buildings, hiddenBuildings, concealedBuildings, nightMode, palisadeBuilding, palisadeMapX, palisadeMapY]);
 
@@ -341,6 +342,34 @@ export default function CityMap({
     }
   }, [brake, moveCamera, settle]);
 
+  const centerSite = useCallback((point: {x:number; y:number; height:number}) => {
+    tracker.current?.(null);
+    brake();
+    const {width,height} = size.current;
+    const zoom = Math.max(Math.min(1.35, (height-96)/point.height), width/MAP_W, height/MAP_H);
+    moveCamera(zoom,clampOffset(width/2-point.x*zoom,height/2-(point.y+point.height/2)*zoom,
+      width,height,MAP_W*zoom,MAP_H*zoom));
+    settle();
+  }, [brake, moveCamera, settle]);
+
+  useLayoutEffect(() => {
+    if (!siteLocator) return;
+    siteLocator.current = id => {
+      const viewport = containerRef.current?.getBoundingClientRect();
+      if (!viewport || hiddenBuildings.includes(id) || concealedBuildings.includes(id)) return null;
+      const b = buildings.find(site => site.id === id);
+      const point = id === "palisade" ? {x:palisadeMapX+55, y:palisadeMapY, height:100, width:110}
+        : b && !awaitsPlacement(b) && {x:b.mapX+b.spriteSize/2, y:b.mapY, height:b.spriteHeight || b.spriteSize, width:b.spriteSize};
+      if (!point) return null;
+      setLocated(null);
+      centerSite(point);
+      const zoom = scaleRef.current;
+      return new DOMRect(viewport.left + offsetRef.current.x + (point.x-point.width/2)*zoom,
+        viewport.top + offsetRef.current.y + point.y*zoom, point.width*zoom, point.height*zoom);
+    };
+    return () => { siteLocator.current = null; };
+  }, [siteLocator, buildings, hiddenBuildings, concealedBuildings, palisadeMapX, palisadeMapY, centerSite]);
+
   useLayoutEffect(() => {
     if (!locator) return;
     locator.current = (person, notable) => {
@@ -355,13 +384,7 @@ export default function CityMap({
         ? {x:palisadeMapX+55, y:palisadeMapY, height:100}
         : building && {x:building.mapX+building.spriteSize/2, y:building.mapY, height:building.spriteHeight || building.spriteSize};
       if (!point) return false;
-      tracker.current?.(null);
-      brake();
-      const {width,height} = size.current;
-      const zoom = Math.max(Math.min(1.35, (height-96)/point.height), width/MAP_W, height/MAP_H);
-      moveCamera(zoom,clampOffset(width/2-point.x*zoom,height/2-(point.y+point.height/2)*zoom,
-        width,height,MAP_W*zoom,MAP_H*zoom));
-      settle();
+      centerSite(point);
       setLocated({...point, person});
       const voice = notable
         ? Object.keys(walkerProfiles ?? {}).find(key => walkerProfiles?.[key].id === id)
@@ -372,7 +395,7 @@ export default function CityMap({
       return true;
     };
     return () => { locator.current = null; };
-  }, [locator, walkerProfiles, walkerLines, scene, buildings, hiddenBuildings, concealedBuildings, palisadeLevel, palisadeMapX, palisadeMapY, brake, moveCamera, settle]);
+  }, [locator, walkerProfiles, walkerLines, scene, buildings, hiddenBuildings, concealedBuildings, palisadeLevel, palisadeMapX, palisadeMapY, centerSite]);
 
   // ── Mouse pan ────────────────────────────────────────────────────────────
   const onMouseDown = useCallback((e: React.MouseEvent) => {
@@ -521,6 +544,7 @@ export default function CityMap({
 
   // Panning and tracking only move the world container. Preserve the subtree
   // (and its sprite timers) until the actual contents of the map change.
+  const targetScale = parcels.open ? scale : 1;
   const worldLayers = useMemo(() => {
     function workerPairs(id: string) {
       if ((nightMode && id !== "barracks") || hiddenBuildings.includes(id) || concealedBuildings.includes(id)) return 0;
@@ -537,6 +561,8 @@ export default function CityMap({
     });
     const runners=splitRunners(routes.map(r=>r.weight),workerPairs("builders_guild"));
     const boatCount = workerPairs("fishery");
+    const grave=unburied>0 && !hiddenBuildings.includes("graveyard") && !concealedBuildings.includes("graveyard")
+      && buildings.find(b=>b.id==="graveyard"&&!awaitsPlacement(b));
     return <>
         {!bgError ? (
           <img
@@ -572,7 +598,8 @@ export default function CityMap({
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 transition-opacity duration-1000"
           style={{ background: "rgba(7, 7, 10, .73)", opacity: nightMode ? 1 : 0 }} />
         <div className="absolute inset-0 isolate pointer-events-none">
-          <Town onHighlight={immersive?setHighlight:undefined} inspect={parcels.inspectLot} pl={tr.language==="pl"} selected={parcels.selected} land={parcels.land} winter={winter} night={nightMode} animated={animated}/>
+          {grave&&<Unburied site={grave} count={unburied} night={nightMode}/>}
+          <Town onHighlight={setHighlight} inspect={parcels.inspectLot} pl={tr.language==="pl"} selected={parcels.selected} land={parcels.land} winter={winter} night={nightMode} animated={animated}/>
           {!bgError && foregroundDetails.map(({left, top, width, height, outline}) => (
             <div key={left} aria-hidden="true" className="absolute pointer-events-none" style={{
               left, top, width, height, zIndex: top + height,
@@ -607,11 +634,11 @@ export default function CityMap({
             {!nightMode && walkers?.length ? <Walkers galioLoft={galioLoft} names={walkers.filter(name => name !== "brina" && name !== "torver" && name !== "ailon")} constructionPath={constructionPath} /> : null}
           </>}
           {buildings
-            .filter((b) => !hiddenBuildings.includes(b.id) && !unbuiltYard(b))
+            .filter((b) => !hiddenBuildings.includes(b.id) && !awaitsPlacement(b))
             .map((building) => (
               <BuildingSpot settlers={settlers} detailed={detailed} animated={animated} scene={scene} assets={sprites}
                 galioLoft={building.id === "tower_of_talivar" && showWalkers && !nightMode && walkers?.includes("galio") ? galioLoft : undefined}
-                onHighlight={immersive ? setHighlight : undefined}
+                onHighlight={setHighlight}
                 ailon={showWalkers && building.id === "tavern" && walkers?.includes("ailon")}
                 torver={showWalkers && building.id === "smithy" && walkers?.includes("torver")}
                 brina={showWalkers && building.id === "market" && walkers?.includes("brina")}
@@ -622,11 +649,11 @@ export default function CityMap({
                 cropStorm={weather === "storm"}
                 crops={!detailed ? undefined : spring ? "seedlings" : season === "Kythorn" ? "grain" : undefined}
                 onClick={onBuildingClick}
-                isSelected={selectedBuildingId === building.id}
                 concealed={concealedBuildings.includes(building.id)}
               />
             ))}
           </FootstepContext.Provider>
+          {parcels.open && <PlotTargets view={parcels} scale={targetScale} buildings={buildings} hidden={hiddenBuildings} concealed={concealedBuildings} inspect={onBuildingClick}/>}
         </div>
 
         {detailed && !nightMode && weather !== "storm" && (
@@ -640,9 +667,9 @@ export default function CityMap({
         )}
 
     </>;
-  }, [routes, parcels, animated, detailed, autumn, bgError, buildings, concealedBuildings, constructionPath, hiddenBuildings,
-    immersive, nightMode, onBuildingClick, palisadeBuilding, palisadeLevel, palisadeMapX, palisadeMapY,
-    settlers, residential, scene, season, selectedBuildingId, showWalkers, spring, sprites, tr,
+  }, [routes, parcels, targetScale, animated, detailed, autumn, bgError, buildings, concealedBuildings, constructionPath, hiddenBuildings,
+    nightMode, onBuildingClick, palisadeBuilding, palisadeLevel, palisadeMapX, palisadeMapY,
+    settlers, unburied, residential, scene, season, selectedBuildingId, showWalkers, spring, sprites, tr,
     trailSurface, walkerCandidates, walkers, weather, winter]);
 
   return (
@@ -671,7 +698,6 @@ export default function CityMap({
         }}
       >
         {worldLayers}
-        {parcels.open && <PlotTargets view={parcels} scale={scale} buildings={buildings} hidden={hiddenBuildings} concealed={concealedBuildings} inspect={onBuildingClick}/>}
         {stormActive && (
           <StormSprite showCloud={animated} mapScale={scale} onOpen={() => setStormModalOpen(true)} />
         )}
@@ -682,10 +708,10 @@ export default function CityMap({
         )}
 
         {/* Building name plates — above the veil so they stay readable at night */}
-        {!parcels.open && <TownNameplates land={parcels.land} scale={scale} pl={tr.language==="pl"} highlight={immersive?highlight:undefined}/>}
+        {!parcels.open && <TownNameplates land={parcels.land} scale={scale} pl={tr.language==="pl"} highlight={highlight}/>}
         {!parcels.open && buildings
-          .filter((b) => !hiddenBuildings.includes(b.id) && !unbuiltYard(b))
-          .filter(b => !immersive || b.id === highlight)
+          .filter((b) => !hiddenBuildings.includes(b.id) && !awaitsPlacement(b))
+          .filter(b => b.id === highlight)
           .map((building) => (
             <BuildingNameplate
               key={building.id}
@@ -710,10 +736,9 @@ export default function CityMap({
             style={{
               left: point.x - point.width / 2, top: point.y - point.height / 2,
               width: point.width, height: point.height,
-              boxShadow: !immersive && selectedPoiId === point.id ? "0 0 0 2px #d4b460, 0 0 14px rgba(212,180,96,0.55)" : undefined,
             }}
           >
-            <span data-counter-scale className={`${immersive ? "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" : ""} absolute left-1/2 top-[80%] whitespace-nowrap rounded-sm border border-[#c8a84b]/45 bg-[#0c0700]/85 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-[#d0bc88]`}
+            <span data-counter-scale className={`opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 absolute left-1/2 top-[80%] whitespace-nowrap rounded-sm border border-[#c8a84b]/45 bg-[#0c0700]/85 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-[#d0bc88]`}
               style={{ transform: `translateX(-50%) scale(var(--inverse-zoom, ${1 / scale}))`, transformOrigin: "top center", fontFamily: "var(--font-cinzel), Georgia, serif" }}>
               {tr(point.name)}
             </span>
@@ -722,7 +747,6 @@ export default function CityMap({
 
         {/* Palisade nameplate — same scaled-world layer as other building labels */}
         <PalisadeNameplate
-          immersive={immersive}
           underConstruction={palisadeBuilding}
           level={palisadeLevel}
           mapX={palisadeMapX}

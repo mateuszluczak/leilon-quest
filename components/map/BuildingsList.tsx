@@ -44,7 +44,7 @@ export default function BuildingsList({ snapshot, onBuild, onBuildingClick, onPo
   });
   const points = POINTS_OF_INTEREST.filter((point) =>
     filter === "All" && tr(point.name).toLowerCase().includes(query.trim().toLowerCase()));
-  const showPalisade = ((filter === "Under construction" && palisadeBuilding) || filter === "All" || (filter === "Ruined" && city.palisadeLevel === 0) || (filter === "Workplaces" && !!snapshot.gates)) && tr(snapshot.gates?.name ?? "Palisade").toLowerCase().includes(query.trim().toLowerCase());
+  const showPalisade = ((filter === "Under construction" && palisadeBuilding) || filter === "All" || (filter === "Ruined" && city.palisadeLevel === 0) || (filter === "Workplaces" && !!snapshot.gates)) && [tr("Palisade"),tr("Palisade Gates"),"Palisada","Palisade"].some(name=>name.toLowerCase().includes(query.trim().toLowerCase()));
   const lowReserves = (["gold", "food"] as const).filter((r) => dailyRates[r] < 0 && city[r] / -dailyRates[r] < 3);
   return <main className="mobile-city-body">
     <div className={header.resources}>

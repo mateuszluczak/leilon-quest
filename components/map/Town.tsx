@@ -1,3 +1,4 @@
+import { HouseLights } from "./HouseLights";
 import { houseName } from "./design-name";
 import { plotProjects } from "@/lib/plots";
 import { MapNameplate } from "./BuildingSpot";
@@ -8,6 +9,11 @@ import walls from "./walls.json";
 import { lotArt } from "./lot-art";
 import { designAt, mapRatio, plotLevel, placed, plotById, type Land } from "@/lib/plots";
 import ConstructionDust from "./ConstructionDust";
+
+function townDepth(key:string) {
+  const site=town[key as keyof typeof town];
+  return key==="13"?1570:key==="29"?1450:key==="14"?1820:site?.depth;
+}
 
 export function Walls({level,night=false}:{level:number;night?:boolean}) {
   const box=walls[String(level) as keyof typeof walls];
@@ -37,14 +43,17 @@ export function Town({land,winter,night,animated=false,inspect,selected,pl,onHig
       }}/>;
   }
   return <>
-    {Object.entries(town).map(([key,{x,y,w,h,id,depth}])=>{
+    {Object.entries(town).map(([key,{x,y,w,h,id}])=>{
       const site=plotById.get(key);
       if(land.levels[key]!==undefined || (site&&!plotLevel(site,land)) || plotProjects(land).some(job=>job.id===key && job.target>0))return null;
       const image="url(/sprites/town/"+id+".webp)";
       return <div key={key} data-town={key} className="absolute pointer-events-none"
-        style={{left:x,top:y,width:w,height:h,zIndex:key==="13"?1570:key==="29"?1450:key==="14"?1820:depth,clipPath:quayMask(key,x,y),backgroundSize:"100% 100%",
+        style={{left:x,top:y,width:w,height:h,zIndex:townDepth(key),clipPath:quayMask(key,x,y)}}>
+        <div className="absolute inset-0" style={{backgroundSize:"100% 100%",
           backgroundImage:winter?"url(/sprites/town/snow-"+key+".webp),"+image:image,
-          filter:night?"brightness(.3) saturate(.72)":undefined}}>{target(key)}</div>;
+          filter:night?"brightness(.3) saturate(.72)":undefined}}/>
+        {night && site?.original==="house" && <HouseLights asset={String(id)} flicker={animated}/>}
+        {target(key)}</div>;
     })}
     {placed(land).filter((key,i,keys)=>keys.indexOf(key)===i).map(key=>{
       const p=plotById.get(key);
@@ -56,8 +65,10 @@ export function Town({land,winter,night,animated=false,inspect,selected,pl,onHig
         const x=(p.x+p.w/2)*mapRatio,y=(p.y+p.h/2)*mapRatio;
         return lotArt(key,designAt(land,key),level,working,plotProjects(land).find(job=>job.id===key)?.variant??land.variants?.[key]).map(({left,top,width,height,sprite,depth},i)=>
           <div key={key+"-"+i} data-town={key} className="absolute pointer-events-none"
-            style={{left:x+left,top:y+top,width,height,zIndex:Math.round(y+depth),
-              backgroundImage:"url("+sprite+")",backgroundSize:"contain",backgroundRepeat:"no-repeat",filter:night?"brightness(.3)":undefined}}>
+            style={{left:x+left,top:y+top,width,height,zIndex:Math.round(y+depth)}}>
+            <div className="absolute inset-0" style={{backgroundImage:"url("+sprite+")",backgroundSize:"contain",backgroundRepeat:"no-repeat",filter:night?"brightness(.3)":undefined}}/>
+            {night && !working && level>0 && i===0 && designAt(land,key).startsWith("house") &&
+              <HouseLights asset={sprite.split("/").pop()!.split(".")[0]} flicker={animated}/>}
             {i===0&&target(key)}
             {working&&animated&&<ConstructionDust id="housing" night={night}/>}
           </div>);
@@ -69,17 +80,18 @@ export function Town({land,winter,night,animated=false,inspect,selected,pl,onHig
       const sprite=working?"/sprites/buildings/residential-building.png":"/sprites/houses/"+variant+"-"+level+".webp";
       const left=(p.x+p.w/2)*mapRatio-width/2, top=base-height;
       return <div key={p.id} data-town={key} className="plot-home pointer-events-none"
-        style={{width,height,left,top,clipPath:quayMask(p.id,left,top),zIndex:Math.round(base-(quayMask(p.id,left,top)?height*.38:0))}}>
+        style={{width,height,left,top,clipPath:quayMask(p.id,left,top),zIndex:townDepth(key) ?? Math.round(base)}}>
         {level>=0&&target(key)}
         {level>=0 && <div className="plot-sprite" style={{backgroundImage:"url("+sprite+")",filter:night?"brightness(.3)":undefined}}/>}
+        {night && !working && level>0 && <HouseLights asset={variant+"-"+level} flicker={animated}/>}
         {working&&animated&&<ConstructionDust id="housing" night={night}/>}
       </div>
     })}
   </>;
 }
 
-export function TownNameplates({land,scale,pl,highlight}:{land:Land;scale:number;pl:boolean;highlight?:string|null}){
-  const keys=highlight===undefined?new Set([...Object.keys(town),...placed(land)]):highlight?[highlight]:[];
+export function TownNameplates({land,scale,pl,highlight}:{land:Land;scale:number;pl:boolean;highlight:string|null}){
+  const keys=highlight?[highlight]:[];
   return Array.from(keys,key=>{
     const p=plotById.get(key);
     if(!p)return null;

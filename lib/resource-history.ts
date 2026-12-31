@@ -49,6 +49,8 @@ export function resourceChange(record: Pick<TownRecord, "type" | "description">)
     return { days: Number(match[1]), delta: { gold: Number(match[2]), materials: Number(match[3]), food: Number(match[4]) } };
   }
   if (type === "upgrade") {
+    const refund=text.match(/\. Refund: ([\d.]+) gold, ([\d.]+) materials\./);
+    if(refund)return {delta:{gold:Number(refund[1]),materials:Number(refund[2]),food:0}};
     const cost = text.match(new RegExp(`\\. Cost: ${numeric} gold, ${numeric} materials\\.`, "i"));
     if (cost) return { delta: { gold: -Number(cost[1]), materials: -Number(cost[2]), food: 0 } };
     if (/construction complete|construction cancelled|downgraded to/i.test(text)) return undefined;

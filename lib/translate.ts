@@ -89,6 +89,8 @@ function form(n: number) {
 
 function translator(language: Language) {
   function tr<T>(value: T): T {
+    if (language === "en" && value === "Palisade") return "City Walls" as T;
+    if (language === "en" && value === "Palisade Gates") return "City Gates" as T;
     if (language === "en" && value === "Temple") return "Temple of Lathander" as T;
     return language === "pl" && typeof value === "string" ? localizedMessage(value) as T : value;
   }

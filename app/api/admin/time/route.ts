@@ -169,7 +169,7 @@ function runSettlement(newDate:string, firstDayProduction:number, previewOnly:bo
       }
       for (const citizen of simulated.citizens) {
         const before = originalCitizens.find((c) => c.id === citizen.id)!;
-        if (citizen.offDuty === before.offDuty && citizen.status === before.status && citizen.traits === before.traits && citizen.practiceCredits === before.practiceCredits && !TRADES.some((trade) => citizen[trade.field] !== before[trade.field] || citizen[trade.idleField] !== before[trade.idleField])) continue;
+        if (citizen.buildingId === before.buildingId && citizen.offDuty === before.offDuty && citizen.status === before.status && citizen.traits === before.traits && citizen.practiceCredits === before.practiceCredits && !TRADES.some((trade) => citizen[trade.field] !== before[trade.field] || citizen[trade.idleField] !== before[trade.idleField])) continue;
         tx.update(citizens).set({ ...trainingStateOf(citizen), offDuty: citizen.offDuty, status: citizen.status, buildingId: citizen.buildingId, traits: citizen.traits, practiceCredits: citizen.practiceCredits }).where(eq(citizens.id, citizen.id)).run();
         for (const trade of TRADES) {
           const level = tradeLevel(citizen[trade.field]);
@@ -201,7 +201,7 @@ function runSettlement(newDate:string, firstDayProduction:number, previewOnly:bo
     const totals={gold:delta(simulated.city.gold-start.gold),materials:delta(simulated.city.materials-start.materials),
       food:delta(simulated.city.food-start.food),days:journal.length};
     if(previewOnly) throw new Rollback(NextResponse.json({
-      revision:fingerprint,newDate,firstDayProduction,...totals,rates,foodShortage:simulated.city.foodShortage,
+      revision:fingerprint,newDate,firstDayProduction,...totals,rates,lost:summarize(journal)?.lost,foodShortage:simulated.city.foodShortage,
       debtDays:simulated.city.debtDays,completed,rested,accidents,current:firstEvent,
       planId:review ? savePlan(true) : undefined,events:journal.flatMap(d=>d.event?[d.event]:[]),
     }));

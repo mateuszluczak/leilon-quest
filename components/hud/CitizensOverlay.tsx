@@ -404,8 +404,8 @@ export default function CitizensOverlay({ onClose }: CitizensOverlayProps) {
         <CivicFilters<FilterKey> subject={tr("citizens")}
           options={FILTERS.map((option) => ({ ...option, count: stats?.[option.key] }))}
           groups={[
-            {label: tr.language === "pl" ? "Wiek" : "Age", keys: ["children","elders"]},
-            {label: tr("Status"), keys: ["healthy","exhausted","injured","away","deceased"]},
+            {label: tr.language === "pl" ? "Wiek" : "Age", resetKey: "total", keys: ["children","elders"]},
+            {label: tr("Status"), resetKey: "total", keys: ["healthy","exhausted","injured","away","deceased"]},
           ]}
           active={filter} onSelect={setFilter}
           searchAction={isMobile && <label className="mobile-citizen-sort">

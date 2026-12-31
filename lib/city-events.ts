@@ -1,3 +1,4 @@
+import { storageLimit } from "./storage";
 import { readLand } from "@/lib/plots";
 import { eventPool, type EventPool } from "./event-details";
 import { randomInt, randomUUID } from "node:crypto";
@@ -46,7 +47,8 @@ export function eventDeck(tx: Connection) {
   // Weights are relative to other eligible events, not independent probabilities.
   const unrest = (100 - morale) / 100;
   const risk = (100 - security) / 100;
-  if (site("fishery")?.workers) add("catch","Wyjątkowo obfite połowy","Bumper catch",14 + morale*.06,{food:12});
+  const room=storageLimit(sites);
+  if (town.food+12<=room && site("fishery")?.workers) add("catch","Wyjątkowo obfite połowy","Bumper catch",14 + morale*.06,{food:12});
   if (site("pinchwit_farm") && town.gold >= 6) add("goats","Choroba kóz Pinchwita. Zakup lekarstw","Pinchwit’s goats fell ill. Medicine purchased",8,{gold:-6});
   if (site("market")) add("merchant","Bogaty kupiec opłacił miejsce na targu","A wealthy merchant paid for a market stall",5 + security*.15,{gold:10});
   if (morale < 0 && crew.length >= 2) add("strike","Strajk robotników","Workers on strike",8 + (-morale)*.35,{},crew);
@@ -54,7 +56,7 @@ export function eventDeck(tx: Connection) {
   if (readLand(town.plotState).project || sites.some(b=>b.upgradeEndDate)) add("find","Sprzedano srebrną broszę znalezioną na budowie","Silver brooch found during construction and sold",12,{gold:15});
   if (town.food >= 10 + foodBudget(residents,active).total) add("sale","Sprzedaż nadwyżek żywności","Sale of surplus food",8 + security*.09,{food:-10,gold:5});
   if (builders.length >= 2) add("brawl","Bójka budowniczych","Builders’ brawl",3 + risk*8 + unrest*8,{},builders);
-  add("driftwood","Fale wyrzuciły na brzeg drewno","Driftwood washed ashore",10 + morale*.07,{materials:3});
+  if(town.materials+3<=room) add("driftwood","Fale wyrzuciły na brzeg drewno","Driftwood washed ashore",10 + morale*.07,{materials:3});
   if (present && town.morale <= 97) add("feast","Sąsiedzka uczta na rynku","A neighbourhood feast",8 + morale*.06,{morale:3});
   const {weddings,births}=familyPairs(all,tx.select().from(citizenParents).all(),tx.select().from(citizenSiblings).all());
   const familyWeight=Math.max(1,Math.round(3+morale*.025+security*.015));

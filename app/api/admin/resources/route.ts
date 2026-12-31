@@ -1,7 +1,8 @@
+import { storageLimit } from "@/lib/storage";
 import { NextRequest, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { city, townRecords } from "@/lib/schema";
+import { buildings, city, townRecords } from "@/lib/schema";
 import { emitCityUpdate } from "@/lib/sse";
 
 export async function POST(req: NextRequest) {
@@ -38,6 +39,10 @@ export async function POST(req: NextRequest) {
   // An adjustment cannot create more debt or forgive an existing deficit.
   const appliedGold = Math.max(gold, -Math.max(0, cityRow.gold));
   const newGold = cityRow.gold + appliedGold;
+  const limit = storageLimit(db.select().from(buildings).where(eq(buildings.id,"warehouse")).all());
+  if ((materials>0 && cityRow.materials+materials>limit) || (food>0 && cityRow.food+food>limit)) {
+    return NextResponse.json({error:"Not enough warehouse space."},{status:409});
+  }
   const newMaterials = Math.max(0, cityRow.materials + materials);
   const newFood = Math.max(0, cityRow.food + food);
   const newMorale = isMoraleChange

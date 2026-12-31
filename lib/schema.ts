@@ -27,6 +27,7 @@ export const city = sqliteTable("city", {
   stormMessage: text("storm_message").notNull().default(""),             // DM-editable message shown to players
   musicTrack: text("music_track"),                                       // filename served at /api/music/<name>; null = no music
   achievements: text("achievements").notNull().default("{}"),
+  rebuildingVisible: integer("rebuilding_visible").notNull().default(0),
   rebuildingGoals: text("rebuilding_goals"),
   showWalkers: integer("show_walkers").notNull().default(1),
   nightMode: integer("night_mode").notNull().default(0),                 // 1 = dark veil over the map

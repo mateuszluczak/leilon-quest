@@ -33,7 +33,7 @@ export class AudioScene {
   season = "";
   speak?: (speaker: string, key: string, lines: string[]) => void;
   parchment?: () => void;
-  interfaceSound?: (action: "gazette" | "quests" | "economy" | "tech" | "citizens" | "city" | "settings" | "filter") => void;
+  interfaceSound?: (action: "gazette" | "quests" | "economy" | "tech" | "citizens" | "city" | "settings") => void;
   openBuilding?: (id: string) => void;
   timeLapse?: (dawnSeconds: number | null) => void;
   thunder?: (x: number) => void;
@@ -83,6 +83,12 @@ export function citySources(buildings:BuildingWithNpcs[], hidden:string[], night
 
 export function audioZoom({scale,fit}:Camera) {
   return Math.sqrt(Math.min(1,Math.max(0,Math.log(scale/fit)/Math.log(Math.max(1.01,4/fit)))));
+}
+
+// Keep continuous ambience below nearby work and speech even at full zoom.
+export function ambienceGain(zoom:number) {
+  const t = Math.min(1, Math.max(0, zoom));
+  return .4 + .25 * t * t * (3 - 2 * t);
 }
 
 export function spatialMix(camera:Camera, source:Position & {volume:number}, reach=1) {

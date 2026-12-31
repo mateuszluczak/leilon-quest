@@ -1,4 +1,5 @@
 "use client";
+import CitizenBatch from "./CitizenBatch";
 import Editor from "./Editor";
 import { useTranslation } from "@/lib/i18n";
 import { PALISADE_PROJECT } from "@/lib/gates";
@@ -289,6 +290,7 @@ export default function CitizensManager({ buildings, cityDate: _cityDate, onActi
   const [search, setSearch] = useState("");
   const [activeTab, setActiveTab] = useState<FilterTab>("all");
   const [locationFilter, setLocationFilter] = useState<string>("");
+  const [batchOpen, setBatchOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [selectedId, select] = useState<number>();
   const [section,setSection]=useState("overview");
@@ -355,6 +357,7 @@ export default function CitizensManager({ buildings, cityDate: _cityDate, onActi
     <div data-manager>
       <div data-toolbar>
           <button onClick={()=>setAddOpen(true)}>{tr("+ Add Citizen")}</button>
+          <button disabled={loading} onClick={() => setBatchOpen(true)}>{pl ? "+ Dodaj grupę" : "+ Add group"}</button>
           <button aria-pressed={activeTab==="drafts"} onClick={()=>{
             setActiveTab(activeTab==="drafts"?"all":"drafts");
             setSearch("");
@@ -389,6 +392,8 @@ export default function CitizensManager({ buildings, cityDate: _cityDate, onActi
           </select>
       </div>
       {stats && <p className="text-xs text-stone-400">{pl?"Wyniki":"Results"}: {filtered.length} · {tr("Living")} {stats.total} · {tr("Working")} {stats.working} · {tr("Free")} {stats.free} · {tr("Injured")} {stats.injured}</p>}
+      {batchOpen && <CitizenBatch citizens={citizens} close={() => setBatchOpen(false)}
+        saved={() => { setBatchOpen(false); void loadCitizens(false); }} />}
       {addOpen && <Editor title={tr("+ Add Citizen")} close={()=>setAddOpen(false)}>
         <AddCitizenForm citizens={citizens} onAdded={()=>{loadCitizens();setAddOpen(false);}}/>
       </Editor>}

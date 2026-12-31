@@ -3,7 +3,7 @@ import { ResourceIcon } from "@/components/hud/CityIcons";
 import dynamic from "next/dynamic";
 import Editor from "./Editor";
 import StaffEditor from "./StaffEditor";
-import { readLand, constructionCapacity, constructionSummary, checkConstruction, buildingCrew, plotProjects, type Capacity } from "@/lib/plots";
+import { readLand, limitMessage, constructionCapacity, constructionSummary, checkConstruction, buildingCrew, plotProjects, type Capacity } from "@/lib/plots";
 import { useTranslation } from "@/lib/i18n";
 import { missingSpriteWarning } from "@/lib/building-sprites";
 import { PALISADE_PROJECT } from "@/lib/gates";
@@ -100,7 +100,7 @@ export default function BuildingManager({
     if (status==="staffed") return b.workers>0 || (b.notableWorkers??0)>0;
     return true;
   });
-  const showWall = [tr("Palisade"),"Palisade"].some(n=>n.toLowerCase().includes(query)) &&
+  const showWall = [tr("Palisade"),"City Walls","Palisade","Palisada"].some(n=>n.toLowerCase().includes(query)) &&
     (status==="all" || (status==="construction" && buildings.some(b=>b.id===PALISADE_PROJECT && b.upgradeEndDate)) ||
       (status==="vacancies" && city.palisadeLevel>=2 && gateGuards<4) || (status==="staffed" && !!gateGuards) || (status==="ruined" && !city.palisadeLevel && !buildings.some(b=>b.id===PALISADE_PROJECT)));
   const guild = buildings.find(b => b.id === "builders_guild");
@@ -112,7 +112,7 @@ export default function BuildingManager({
         {housingProject.target===0 ? (pl?"Rozbiórka":"Demolition") : housingProject.design?.startsWith("farm")?(pl?"Budowa farmy":"Farm construction"):(pl?"Budowa domu":"House construction")}
         {" · "}{formatHarptosDate(housingProject.due)}
         <button className="ml-auto rounded border border-red-800 px-3 py-1 text-red-300" onClick={()=>{
-          if(window.confirm(pl?"Anulować prace bez zwrotu surowców?":"Cancel work without a refund?")) {
+          if(window.confirm(cancelWarning(cancellation(city,buildings,"plot-"+housingProject.id)!,pl))) {
             void onAction("/api/admin/buildings", {action:"cancel_upgrade",buildingId:"plot-"+housingProject.id,expectedDue:housingProject.due});
           }
         }}>{pl?"Anuluj prace":"Cancel work"}</button>
@@ -217,10 +217,10 @@ export default function BuildingManager({
   );
 }
 
-function CrewNotice({required,reason}:{required:number;reason:ReturnType<typeof checkConstruction>}) {
+function CrewNotice({required,reason,cap}:{cap:Capacity;required:number;reason:ReturnType<typeof checkConstruction>}) {
   const tr=useTranslation();
   return <p className="mb-2 text-sm text-amber-200">{tr("Required builders")} · {required}
-    {reason && " · "+tr({busy:"Construction limit reached.",strategic:"Strategic construction limit reached.",crew:"Not enough available builders."}[reason])}</p>;
+    {reason && " · "+(reason==="crew"?tr("Not enough available builders."):limitMessage(reason,cap,tr.language==="pl"))}</p>;
 }
 
 function PalisadeCard({
@@ -264,8 +264,8 @@ function PalisadeCard({
 
       {due && <p className="mb-2 text-sm text-amber-300">{tr(next?.name)} · {remaining} {tr("days remaining · Due")} {formatHarptosDate(due)}</p>}
       {!due && requirement && <p className="mb-2 text-xs text-amber-300">{tr(requirement)}</p>}
-      {!due && next && <CrewNotice required={required} reason={reason}/>}
-      <LevelActions key={level} id="palisade" name="Palisade" level={levels[level]} started={!!due}
+      {!due && next && <CrewNotice cap={cap} required={required} reason={reason}/>}
+      <LevelActions refund={cancellation(city,construction?[construction]:[],"palisade")} key={level} id="palisade" name="Palisade" level={levels[level]} started={!!due}
         canStart={!due && !reason && !requirement} cost={cost} days={next?.days} stepName={next?.name}
         cantAfford={cantAfford} onAction={onAction} />
     </div>
@@ -351,7 +351,8 @@ function BuildingCard({
   // Construction state
   const underConstruction = !!building.upgradeEndDate;
   const required = buildingCrew(building.id,tierOf(nextLevel??undefined));
-  const reason = nextLevel && checkConstruction(constructionCapacity(city,buildings,readLand(city.plotState)),required,building.id!=="residential");
+  const cap = constructionCapacity(city,buildings,readLand(city.plotState));
+  const reason = nextLevel && checkConstruction(cap,required,building.id!=="residential");
   const daysRemaining = underConstruction
     ? Math.max(0, Math.round((new Date(building.upgradeEndDate!).getTime() - new Date(city.currentDate).getTime()) / 86400000))
     : null;
@@ -467,12 +468,12 @@ function BuildingCard({
         </div>
       )}
 
-      {nextLevel && !underConstruction && <CrewNotice required={required} reason={reason}/>}
+      {nextLevel && !underConstruction && <CrewNotice cap={cap} required={required} reason={reason}/>}
       {cantAfford && !underConstruction && <p className="mb-2 text-sm text-amber-300">{tr.language==="pl"?"Brakuje złota lub materiałów.":"Insufficient gold or materials."}</p>}
       {/* Actions */}
       {requirement && <p className="mb-2 text-xs text-amber-300">{tr(requirement)}</p>}
       {downgradeBlocked && <p className="mb-2 text-xs text-stone-400">{tr("Downgrade blocked by other buildings.")}</p>}
-      <LevelActions key={currentLevel} id={building.id} name={building.name} level={currentLevel}
+      <LevelActions refund={cancellation(city,[building],building.id)} key={currentLevel} id={building.id} name={building.name} level={currentLevel}
         started={underConstruction} canStart={canUpgrade} cost={cost} days={daysIfStarted}
         cantAfford={cantAfford} downgradeBlocked={!!downgradeBlocked}
         upWarning={upWarning} downWarning={downWarning} onAction={onAction} />
@@ -779,13 +780,15 @@ function RealInput({
   );
 }
 
-function LevelActions({
+import {cancelWarning,cancellation} from "@/lib/project-actions";
+function LevelActions({ refund,
   id, name, level, started, canStart, cantAfford, cost, days, stepName,
   downgradeBlocked, upWarning, downWarning, onAction,
 }: {
   id: string;
   name: string;
   level: Level;
+  refund: ReturnType<typeof cancellation>;
   started: boolean;
   canStart: boolean;
   cantAfford: boolean;
@@ -822,13 +825,13 @@ function LevelActions({
         </button>
       )}
       <div className="flex gap-2">
-        {next && <button type="button" className={button + " border-amber-700/60 text-amber-300 hover:bg-amber-900/30"}
+        {next && !refund?.clearing && <button type="button" className={button + " border-amber-700/60 text-amber-300 hover:bg-amber-900/30"}
           onClick={() => dialog.current?.showModal()}>
           {started ? tr("Finish now") : tr("Instant upgrade")}
         </button>}
         {started ? (
           <button type="button" className={danger} onClick={() => {
-            if (confirm(tr.format("Cancel construction of {0}? Spent resources will be lost.", name))) act("cancel_upgrade");
+            if (refund && confirm(cancelWarning(refund,tr.language==="pl"))) act("cancel_upgrade",{expectedDue:refund.due});
           }}>{tr("Cancel construction")}</button>
         ) : prev && (
           <button type="button" className={danger} disabled={downgradeBlocked} onClick={() => {

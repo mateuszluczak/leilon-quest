@@ -58,7 +58,9 @@
 .plot-catalogue p{grid-column:1/-1}
 .plot-catalogue button{display:flex;flex-direction:column;align-items:center;justify-content:end;position:relative;max-width:215px;border-radius:3px;border:1px solid #b3894f;background:linear-gradient(115deg,#f9edcecc,#ecd4a7db),url('/painted-parchment.webp') center/cover,#e8cf99;color:#362415;padding:6px 6px 0;box-shadow:inset 0 0 22px #8b561e5e;transition:filter .15s,translate .15s}
 .plot-catalogue button::before{content:"";position:absolute;inset:4px;border:1px solid #80583077;pointer-events:none}
-.plot-catalogue button:is(:hover,:focus-visible){translate:0 -3px;filter:brightness(1.09);outline:1px solid #e8c67f}
+.plot-catalogue button:disabled{opacity:.62;cursor:not-allowed;filter:grayscale(.7)}
+.catalogue-limit{background:var(--civic-surface);color:#942c21;font-weight:600;padding:5px 10px;margin-top:6px;border-radius:3px}
+.plot-catalogue button:enabled:is(:hover,:focus-visible){translate:0 -3px;filter:brightness(1.09);outline:1px solid #e8c67f}
 .build-sketch{width:100%;max-height:clamp(72px,10vh,102px);color:#8f6334;filter:sepia(.26) saturate(.88);mix-blend-mode:multiply}
 .plot-catalogue strong{font:700 15px var(--font-cinzel),Georgia,serif;line-height:1.35}
 .plot-catalogue small{font-size:14px;color:#614324;margin:2px 0 6px}
@@ -111,3 +113,64 @@
 .plot-start + .plot-cancel{margin-left:6px}
 @media(pointer:coarse){.lot-details .plot-start,.lot-details .plot-cancel{min-height:40px}}
 .lot-details .plot-start:disabled,.plot-panel .plot-start:disabled{opacity:1;background:#736453;color:#fff4d8;cursor:not-allowed}
+.yard-card { position:relative; display:grid; scroll-snap-align:start }
+.yard-card > button.yard-info {
+  position:absolute; top:6px; right:6px; width:32px; height:32px;
+  padding:0; justify-content:center; border:none; background:none; box-shadow:none;
+  color:var(--civic-muted); cursor:help;
+}
+.yard-card > button.yard-info::before { display:none }
+.yard-hint {
+  position:fixed; inset:auto; margin:0; width:min(340px,calc(100vw - 16px)); max-height:calc(100dvh - 16px);
+  background:var(--civic-parchment); color:var(--civic-ink); padding:12px 15px;
+  border:1px solid var(--civic-border-strong); border-radius:4px;
+  font:14px/1.35 var(--font-im-fell),Georgia,serif; box-shadow:0 6px 24px #12090070;
+}
+.yard-hint b { font:600 12px var(--font-cinzel),serif; color:var(--civic-gold) }
+.yard-hint > div { display:grid; grid-template-columns:24px 1fr; border-top:1px solid var(--civic-border); padding-top:6px; margin-top:6px }
+.plot-panel > small { display:block; margin-top:5px; color:var(--civic-muted) }
+.plot-capacity { display:grid; grid-template-columns:1fr auto; gap:3px 8px; border-top:1px solid var(--civic-border); padding-top:8px; margin-top:8px; font-size:14px }
+.plot-capacity dd { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; font-weight:600 }
+.build-shortcut { display:inline-flex; align-items:center; align-self:flex-start; flex:none; gap:7px; padding:7px 12px; margin:0 14px 14px; background:var(--civic-gold); border-radius:3px; color:var(--civic-surface); font:600 12px var(--font-cinzel),serif; cursor:pointer }
+.build-shortcut:hover { background:#73551d }
+.lot-details .build-shortcut { margin:12px 0 0 }
+
+.lot-details .build-warning { margin-block: 12px; }
+.build-warning { color:#942c21; font-weight:600; }
+
+.mobile-sites .site-tools{display:flex;align-items:center;gap:8px;margin:9px 0}
+.mobile-sites .site-tools select{flex:1;min-width:0;margin:0;font-size:16px}
+.mobile-sites .site-tools button{display:grid;place-items:center;min-width:40px}
+.mobile-sites .site-tools>div{flex:1;text-align:center;line-height:1.2}
+.mobile-sites .site-tools small{display:block;color:#705337;margin-top:3px}
+.mobile-sites .site-scroll{height:clamp(190px,33dvh,330px);overflow:auto;overscroll-behavior:contain;border:1px solid #73532c;border-radius:4px;background:#43352a;scrollbar-width:thin}
+.mobile-sites .site-world{position:relative;width:4096px;height:2806px;transform-origin:top left;background:url(/sprites/map-background.webp) center / cover;isolation:isolate;user-select:none;-webkit-user-select:none}
+.mobile-sites .site-world>*{pointer-events:none}
+.mobile-sites .site-marker{position:absolute;transform-origin:center bottom;z-index:5001;color:#ffeab3;text-shadow:0 1px 3px black,0 0 3px black;font-size:24px;line-height:1.5}
+.mobile-sites .site-wall{margin:8px 0 0 8px;padding-inline:12px}
+.mobile-plot-backdrop .plot-panel:has(.mobile-sites){width:min(96vw,520px);max-height:94dvh;padding:12px}
+
+.build-book,.plot-panel,.yard-hint,.parcel-hint {
+  background:var(--civic-parchment);
+  color:var(--civic-ink);
+  font-family:var(--font-im-fell),Georgia,serif;
+  border-color:transparent;
+  box-shadow:var(--civic-shadow);
+  clip-path:var(--civic-sheet-edge);
+}
+.build-book header { border-color:var(--civic-border-strong) }
+.build-book label,.build-book header button { background:#fff9e64d; border-color:var(--civic-border-strong) }
+.build-book nav [aria-pressed=true] { background:var(--civic-gold);color:var(--civic-surface) }
+.build-book .build-crew { color:var(--civic-muted) }
+.build-book .build-crew strong { color:var(--civic-ink) }
+.build-book input::placeholder { color:var(--civic-muted) }
+.parcel-hint {
+  display:none;position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);
+  width:max-content;max-width:245px;padding:8px 14px;pointer-events:none;
+  font-size:14px;font-weight:400;line-height:1.3;
+}
+.plot-target:focus-visible,.plot-target:hover {z-index:2}
+.plot-target:focus-visible .parcel-hint {display:block}
+@media (hover:hover) {
+  .plot-target:hover .parcel-hint {display:block}
+}

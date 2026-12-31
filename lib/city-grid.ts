@@ -1,3 +1,4 @@
+import { campPieces, patches } from "./camp-layout";
 import type {Building} from "./schema";
 
 // Map survey at 1800px, independent of screen zoom. Only include continuous
@@ -6,7 +7,7 @@ export const mapRatio=4096/1800;
 export const halfWidth=26, halfHeight=14;
 type Point=[number,number];
 export type Cell={i:number;j:number;x:number;y:number};
-type Site=Partial<Pick<Building,"level"|"upgradeEndDate">> & Pick<Building,"id"|"mapX"|"mapY"|"spriteSize"|"spriteHeight">;
+type Site=Partial<Pick<Building,"level"|"upgradeEndDate"|"upgradePrevLevel">> & Pick<Building,"id"|"mapX"|"mapY"|"spriteSize"|"spriteHeight">;
 function polygon(s:string):Point[]{
   return s.split(" ").map(p=>p.split(",").map(Number) as Point);
 }
@@ -34,6 +35,8 @@ const survey=[
  ["east","1173,396 1321,458 1391,492 1372,509 1288,530 1238,568 1106,644 1034,629 1097,505"],
  ["east","1147,670 1323,550 1385,551 1500,653 1469,747 1295,718"],
  ["west","783,471 957,392 1023,425 1099,499 1033,624 935,589 846,524"],
+ // Continuous meadow between the tower and temple, joining east and west.
+ ["east","1065,435 1200,420 1150,531 1078,566 1015,520 1040,480"],
  ["harbour","967,779 1094,802 1227,821 1394,836 1251,925 1167,975 1068,1011 977,975 989,922 964,888"],
  ["south","137,326 219,239 274,226 344,271 401,308 244,421 151,422"],
  ["south","412,207 493,136 608,109 683,161 618,217 535,218 466,249"],
@@ -58,18 +61,37 @@ const foundations:Rect[]=[
 ];
 // Centre of the foundation relative to the sprite, width and depth in cells.
 const anchors:Record<string,Rect>={
- market:[.5,.59,13,13], settlers_camp:[.5,.44,15,15],
+ market:[.5,.59,13,13],
  pinchwit_farm:[.5,.54,6,8], lumberyard:[.5,.61,7,6],
  barracks:[.5,.62,6,5], builders_guild:[.5,.65,6,6],
- fishery:[.5,.5,6,5], barge_yard:[.5,.67,6,6],
+ warehouse:[.5,.63,3,7], fishery:[.5,.5,6,5], barge_yard:[.5,.67,6,6],
  temple:[.5,.71,6,5], tavern:[.5,.65,6,6],
- residential:[.5,.67,7,4], tower_of_talivar:[.5,.79,6,6],
+ residential:[.5,.67,7,4],
+ // Talivar's masonry is centred around y=400 in the 657px sprite. The tail is shadow.
+ tower_of_talivar:[.5,.61,6,6],
  smithy:[.5,.68,4,4], graveyard:[.5,.7,4,4],
 };
 function rectangle([i,j,w,h]:Rect){
   return Array.from({length:w*h},(_,k)=>cell(i+k%w,j+Math.floor(k/w)));
 }
+// Enclose the maximum camp in one isometric rectangle. The SVG uses
+// xMidYMid meet, so apply its uniform scale before projecting to grid cells.
+const campPoints=campPieces.flatMap(([kind,dx,dy])=>
+  polygon(patches[kind]).map(([x,y])=>[x+dx-220,y+dy-196] as Point));
+function campFoundation(b:Site){
+  const height=b.spriteHeight||b.spriteSize;
+  const scale=Math.min(b.spriteSize/440,height/392);
+  const corners=campPoints.map(([dx,dy])=>{
+    const x=(b.mapX+b.spriteSize/2+dx*scale)/halfWidth;
+    const y=(b.mapY+height/2+dy*scale)/halfHeight;
+    return [Math.round((y+x)/2),Math.round((y-x)/2)];
+  });
+  const cols=corners.map(([i])=>i),rows=corners.map(([,j])=>j);
+  const i=Math.min(...cols),j=Math.min(...rows);
+  return rectangle([i,j,Math.max(...cols)-i+1,Math.max(...rows)-j+1]);
+}
 function foundation(b:Site){
+  if(b.id==="settlers_camp")return campFoundation(b);
   const [u,v,w,h]=anchors[b.id]??[.5,.7,4,4];
   const x=(b.mapX+u*b.spriteSize)/halfWidth;
   const y=(b.mapY+v*(b.spriteHeight||b.spriteSize))/halfHeight;
@@ -111,7 +133,20 @@ export function originalHouseArea(id:string){
 }
 // Include rubble in the survey, but keep its cells reserved until demolition
 // finishes. A cleared foundation can bridge two neighbouring survey sectors.
-const rubble=originals.filter((_,i)=>i>=16 || vacantHomes.has(atlasId(i))).flat();
+// Foundations omitted from the original terrain survey are usable after demolition.
+const originalSites:Record<string,Rect>={
+  fishery:[95,21,6,5],market:[107,-14,13,13],tavern:[97,-22,6,6],temple:[94,2,6,5],
+  tower_of_talivar:[78,-19,6,6],smithy:[75,-9,4,4],barracks:[64,-1,6,5],
+  graveyard:[89,-50,4,4],lumberyard:[39,-23,7,6],pinchwit_farm:[38,11,6,8],
+  builders_guild:[97,-29,6,6],residential:[55,-8,7,4],aubreys_shoppe:[109,2,4,4],warehouse:[91,2,3,7],
+};
+const originalLots=Object.entries(originalSites).map(([id,rect])=>({id,cells:rectangle(rect)}));
+for(const {id,cells} of originalLots)for(const c of cells){
+  const key=cellKey(c);
+  if(!zones.has(key))zones.set(key,id==="fishery"?"quay":id==="graveyard"?"cemetery":
+    ["lumberyard","pinchwit_farm"].includes(id)?"south":"high");
+}
+const rubble=[...originals.flat(),...originalLots.flatMap(l=>l.cells)];
 const rubbleKeys=new Set(rubble.map(cellKey));
 const terrain=[...new Map([...surveyed,...rubble].map(c=>[cellKey(c),c])).values()];
 for(const c of rubble)if(!zones.has(cellKey(c)))zones.set(cellKey(c),c.j>=20?"harbour":"high");
@@ -132,12 +167,18 @@ export function buildingDistrict(id:string,cells:Cell[]):District{
   return fixedDistricts[id]??(sector?sectors[sector]:"Town Centre");
 }
 
-export function unbuiltYard(b:Site){
-  return b.id==="barge_yard" && b.level==="ruined" && !b.upgradeEndDate;
+export function awaitsPlacement(b:Site){
+  return (b.id==="barge_yard" || b.upgradePrevLevel==="removed") && b.level==="ruined" && !b.upgradeEndDate;
 }
-export function yardPosition(b:Site,c:Cell){
-  // The chosen cell is the north-west of the four central cells.
-  return {mapX:Math.round(c.x-b.spriteSize*.5),mapY:Math.round(c.y+halfHeight-(b.spriteHeight||b.spriteSize)*.67)};
+export function sitePosition(b:Site,c:Cell){
+  const [u,v,w,h]=anchors[b.id]??[.5,.7,4,4];
+  const di=w%2?0:.5,dj=h%2?0:.5;
+  return {mapX:Math.round(c.x+(di-dj)*halfWidth-b.spriteSize*u),
+    mapY:Math.round(c.y+(di+dj)*halfHeight-(b.spriteHeight||b.spriteSize)*v)};
+}
+export function siteSize(id:string):readonly [number,number]{
+  const [, ,w,h]=anchors[id]??[.5,.7,4,4];
+  return [w,h];
 }
 type Dimensions=readonly [number,number];
 export const lotCells=(c:Cell,[w,h]:Dimensions)=>{
@@ -149,33 +190,52 @@ function beyondWalls(c:Cell){
   return outerSectors.has(zones.get(cellKey(c))??"");
 }
 
+// Permanent exclusions apply to every occupied cell, including the outskirts
+// of larger lots. Keep the plot IDs available for previously placed buildings.
+const reservedTerrain = [
+  "932,582 1018,540 1045,574 966,620",
+  // Talivar Hill, including a strip of grass below the slope.
+  "959,390 1018,357 1100,357 1196,419 1145,467 1064,495 997,459",
+  // Market stalls, carts and paving beyond the selectable foundation.
+  "1180,651 1340,538 1400,551 1500,648 1458,745 1295,718",
+  // Lone tree outside the north gate.
+  "1689,740 1739,740 1739,807 1689,807",
+].flatMap(points => scan(polygon(points)).map(cellKey));
+
 export function cityGrid(buildings:Site[],placed:string[]=[],size:Dimensions=[3,3],sizes:Record<string,Dimensions>={},cleared:string[]=[],restriction:"outside"|"waterfront"|false=false){
   const allowed=(c:Cell)=>restriction==="waterfront"
     ? sectors[zones.get(cellKey(c))??""]==="Waterfront"
     : !restriction || beyondWalls(c);
   const sites=new Map<string,Cell[]>();
-  const used=new Set<string>();
+  const used=new Set(reservedTerrain);
   function reserve(id:string,cells:Cell[]){
     sites.set(id,cells);
     cells.forEach(c=>used.add(cellKey(c)));
   }
   const reclaimed:Cell[]=[];
+  for(const {id,cells} of originalLots){
+    const site=buildings.find(b=>b.id===id);
+    if(!site)continue;
+    if(awaitsPlacement(site)||site.mapX || site.mapY){
+      for(const c of cells)used.delete(cellKey(c));
+      reclaimed.push(...cells);
+    }
+  }
   originals.forEach((cells,i)=>{
     const id=atlasId(i);
-    if((vacantHomes.has(id) && !placed.includes(id)) || (i>=16 && cleared.includes(id)))reclaimed.push(...cells);
+    if((vacantHomes.has(id) && !placed.includes(id)) || (cleared.includes(id)))reclaimed.push(...cells);
     else reserve(id,cells);
   });
-  for(const s of plotsOnLand)if(placed.includes(s.id))reserve(s.id,lotCells(s.cell,sizes[s.id]??[3,3]));
-  for(const b of buildings)if(b.spriteSize>0 && (b.mapX || b.mapY) && !unbuiltYard(b))reserve(b.id,foundation(b));
-  for(const c of scan(polygon("932,582 1018,540 1045,574 966,620")))used.add(cellKey(c));
+  for(const s of plotsOnLand)if(placed.includes(s.id)&&!cleared.includes(s.id))reserve(s.id,lotCells(s.cell,sizes[s.id]??[3,3]));
+  for(const b of buildings)if(b.spriteSize>0 && (b.mapX || b.mapY) && !awaitsPlacement(b))reserve(b.id,foundation(b));
   // Keep the new house off the existing masonry. Tall silhouettes also
   // block placement behind them where a player could not see the new home.
-  const tall=buildings.filter(b=>["tower_of_talivar","graveyard","temple"].includes(b.id));
+  const tall=buildings.filter(b=>!awaitsPlacement(b)&&["tower_of_talivar","graveyard","temple"].includes(b.id));
   const footprint=(c:Cell)=>lotCells(c,size);
   const free=plotsOnLand.filter(p=>{
     if(!allowed(p.cell))return false;
     if(!rubbleKeys.has(cellKey(p.cell))&&tall.some(b=>Math.abs(p.cell.x-b.mapX-b.spriteSize/2)<b.spriteSize*.45+halfWidth &&
-      p.cell.y>b.mapY && p.cell.y<b.mapY+(b.spriteHeight||b.spriteSize)))return false;
+      p.cell.y>b.mapY && p.cell.y<b.mapY+(b.spriteHeight||b.spriteSize) * (b.id==="tower_of_talivar" ? anchors.tower_of_talivar[1] : 1)))return false;
     return footprint(p.cell).every(c=>!used.has(cellKey(c)) && contiguous(p.cell,c) && allowed(c));
   });
   // The perimeter of the last legal foundation is usable too. Clicking its

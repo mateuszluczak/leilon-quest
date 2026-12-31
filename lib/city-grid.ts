@@ -193,6 +193,8 @@ function beyondWalls(c:Cell){
 // Permanent exclusions apply to every occupied cell, including the outskirts
 // of larger lots. Keep the plot IDs available for previously placed buildings.
 const reservedTerrain = [
+  // Gate of Souls footpath between the wall and the cemetery.
+  "1510,257 1540,249 1578,256 1593,247 1605,262 1584,280 1510,276",
   "932,582 1018,540 1045,574 966,620",
   // Talivar Hill, including a strip of grass below the slope.
   "959,390 1018,357 1100,357 1196,419 1145,467 1064,495 997,459",

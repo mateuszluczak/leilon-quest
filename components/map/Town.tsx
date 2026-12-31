@@ -19,7 +19,12 @@ export function Walls({level,night=false}:{level:number;night?:boolean}) {
   const box=walls[String(level) as keyof typeof walls];
   if (!box) return null;
   return <div aria-hidden className="absolute pointer-events-none" data-wall-level={level}
-    style={{...box,backgroundImage:"url(/sprites/palisade-"+level+".webp)",filter:night?"brightness(.32)":undefined}}/>;
+    style={{...box,backgroundImage:"url(/sprites/palisade-"+level+".webp)",filter:night?"brightness(.32)":undefined}}>
+    {/* Wall sprites have different crop origins. Keep the wicket fixed in map coordinates. */}
+    <img alt="" draggable={false} src={level===3?"/sprites/souls-stone.webp":"/sprites/souls-wood.webp"}
+      className="absolute" width={400} height={240}
+      style={{left:3280-box.left,top:570-box.top}}/>
+  </div>;
 }
 
 const variants = ["01","03","07","10","11","13"];

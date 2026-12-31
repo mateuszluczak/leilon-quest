@@ -45,13 +45,14 @@
   .heading { font-size: 19px; }
 }
 
+.cityBody { padding: 0 16px 24px; }
 .resources {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   margin: 0 -10px 12px;
   padding: 10px 0;
   background: #c8a84b08;
-  border-block: 1px solid #c8a84b30;
+  border-bottom: 1px solid #c8a84b30;
   font-family: var(--font-im-fell), Georgia, serif;
 }
 .resources > * {

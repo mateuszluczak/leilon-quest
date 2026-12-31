@@ -426,7 +426,7 @@ body {
 .mobile-city-header>div { min-width:0; max-width:calc(100% - 112px); }
 .mobile-city-header>button { display:flex; align-items:center; justify-content:center; flex-direction:column; gap:3px; width:44px; height:44px; border:1px solid #c8a84b35; border-radius:4px; color:#e4d3b4; font:11px/1.1 var(--font-im-fell),Georgia,serif; }
 .mobile-city-header>.mobile-refresh-error { width:100%; color:#eea594; font-size:13px; }
-.mobile-city-body { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:16px 16px 24px; background:radial-gradient(ellipse at 0% 0%,#2b2116,#17120d 65%); color:#e0d4be; }
+.mobile-city-body { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; background:radial-gradient(ellipse at 0% 0%,#2b2116,#17120d 65%); color:#e0d4be; }
 .mobile-city-body .is-negative { color:#e89b88; }
 .mobile-city-body .is-positive { color:#a0bd8a; }
 .mobile-city-warning { display:flex; align-items:center; gap:10px; width:100%; text-align:left; padding:12px; border:1px solid #ce8b5755; background:#b7752920; border-radius:5px; color:#ecc79b; margin:4px 0 12px; }

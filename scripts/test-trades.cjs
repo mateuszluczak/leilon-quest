@@ -1679,6 +1679,22 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
     for(let i=0;i<4;i++)assert(shrouds(4).includes("bodies-"+i+".webp"));
     const projects=require("../app/api/buildings/project/route.ts");
     const {cancellation}=require("../lib/project-actions.ts");
+    const demolitionInfo=async id=>{
+      const response=await projects.GET(request("/api/buildings/project?id="+id));
+      await expectStatus(response.clone(),200);
+      return response.json();
+    };
+    const beforePreview=snapshot();
+    const houseInfo=await demolitionInfo("plot-01");
+    assert.equal(houseInfo.before.capacity-houseInfo.after.capacity,4);
+    const guardInfo=await demolitionInfo("barracks");
+    assert(guardInfo.before.security>guardInfo.after.security);
+    const fishingInfo=await demolitionInfo("fishery");
+    assert(fishingInfo.before.food>fishingInfo.after.food);
+    assert(fishingInfo.before.wages>fishingInfo.after.wages);
+    assert.equal(fishingInfo.assigned,6);
+    assert.deepEqual(snapshot(),beforePreview);
+    await expectStatus(await projects.GET(request("/api/buildings/project?id=builders_guild")),409);
     const projectAction=(id,action,expected)=>projects.POST(request("/api/buildings/project",{id,action,expected}));
     const cancelQuote=id=>JSON.stringify(cancellation(snapshot().city,snapshot().buildings,id));
     for(const id of ["builders_guild","tower_of_talivar","palisade"]){
@@ -1892,6 +1908,9 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
     assert.equal(simulateTime(state,tomorrow,0).rates.foodFromBuildings,0);
     await expectStatus(await assignFarmer(1,farms[0].id),200);
     const farmId=farms[0].id.slice(5);
+    const farmInfo=await demolitionInfo("plot-"+farmId);
+    assert.equal(farmInfo.assigned,1);
+    assert(farmInfo.before.food>farmInfo.after.food);
     for(const id of [farmId,"01"]){
       const current=snapshot();
       const plan=planPlot(find(id),land(),current.city,current.buildings,"house",true);

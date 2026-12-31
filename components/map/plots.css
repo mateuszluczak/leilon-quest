@@ -174,3 +174,10 @@
 @media (hover:hover) {
   .plot-target:hover .parcel-hint {display:block}
 }
+
+.demolition-summary {margin-top:6px;color:var(--civic-ink)}
+.demolition-summary>strong {font:600 14px var(--font-cinzel),serif}
+.demolition-summary dl {margin:8px 0;font-variant-numeric:tabular-nums}
+.demolition-summary dl>div {display:flex;justify-content:space-between;gap:8px;border-top:1px solid var(--civic-border);padding:4px 0}
+.demolition-summary dd {white-space:nowrap;font-weight:600}
+.demolition-summary small {color:var(--civic-muted);line-height:1.3;display:block}

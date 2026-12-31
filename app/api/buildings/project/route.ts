@@ -1,3 +1,4 @@
+import {demolitionPreview} from "@/lib/demolition-preview";
 import {eq} from "drizzle-orm";
 import {z} from "zod";
 import {isPlayerAuthenticated} from "@/lib/auth";
@@ -10,6 +11,18 @@ import {addDays} from "@/lib/harptos";
 import {roster} from "@/lib/roster";
 import {withWorkforce} from "@/lib/trades";
 import {emitCityUpdate} from "@/lib/sse";
+
+export async function GET(request:Request){
+  if(!await isPlayerAuthenticated())return Response.json({error:"auth"},{status:401});
+  const id=new URL(request.url).searchParams.get("id");
+  if(!id)return Response.json({error:"invalid"},{status:400});
+  const result=db.transaction(tx=>{
+    const row=tx.select().from(city).where(eq(city.id,1)).get()!;
+    return demolitionPreview(id,row,tx.select().from(buildings).all(),roster(tx));
+  });
+  return result?Response.json(result,{headers:{"Cache-Control":"no-store"}})
+    :Response.json({error:"changed"},{status:409});
+}
 
 const schema=z.object({id:z.string(),action:z.enum(["cancel","demolish"]),expected:z.string()});
 export async function POST(request:Request){

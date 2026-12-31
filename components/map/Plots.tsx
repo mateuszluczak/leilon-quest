@@ -5,6 +5,8 @@ import {canDemolish,cancellation,cancelWarning} from "@/lib/project-actions";
 import { playerUpgrade } from "@/lib/player-upgrade";
 import { rebuildNames,strategicId,checkConstruction,demolition,plotProjects, readLand, limitMessage, constructionCapacity } from "@/lib/plots";
 import { WorkerSection, BuildingPopup, HouseInfo, UpgradePrice, Section } from "./BuildingModal";
+import {DemolitionSummary} from "./DemolitionSummary";
+import type {DemolitionPreview} from "@/lib/demolition-preview";
 import { useState, useMemo } from "react";
 import { lotArt, variantsFor, yardDepth } from "./lot-art";
 import { designName, houseName } from "./design-name";
@@ -313,6 +315,7 @@ function ProjectActions({snapshot,id,refresh,close}:Parameters<typeof UpgradeAct
   const [error,setError]=useState("");
   const {city,buildings}=snapshot;
   const land=readLand(city.plotState);
+  const [preview,setPreview]=useState<{data:DemolitionPreview;snapshot:CitySnapshot}|null>(null);
   const refund=cancellation(city,buildings,id);
   const site=buildings.find(b=>b.id===id);
   const plot=id.startsWith("plot-")?plotById.get(id.slice(5)):undefined;
@@ -327,7 +330,18 @@ function ProjectActions({snapshot,id,refresh,close}:Parameters<typeof UpgradeAct
   const label=refund?(refund.clearing?(pl?"Przerwij rozbiórkę":"Stop demolition"):(pl?"Przerwij budowę":"Stop construction")):(pl?"Wyburz":"Demolish");
   async function submit(){
     if(busy||blocked)return;
-    if(confirm!==quote){setError("");setConfirm(quote);return}
+    if(confirm!==quote||(!refund&&preview?.snapshot!==snapshot)){
+      setError("");
+      if(refund){setConfirm(quote);return}
+      setBusy(true);
+      try{
+        const res=await fetch("/api/buildings/project?id="+encodeURIComponent(id));
+        if(!res.ok){setError((await res.json()).error);return}
+        setPreview({data:await res.json(),snapshot});
+        setConfirm(quote);
+      }catch{setError("refresh")}finally{setBusy(false)}
+      return;
+    }
     setBusy(true);
     try{
       const response=await fetch(clear&&!refund?"/api/plots":"/api/buildings/project",{method:"POST",headers:{"Content-Type":"application/json"},body:quote});
@@ -337,17 +351,17 @@ function ProjectActions({snapshot,id,refresh,close}:Parameters<typeof UpgradeAct
     }catch{setError("failed")}finally{setBusy(false);setConfirm("")}
   }
   const reason=error||blocked;
+  const ready=confirm===quote&&(!!refund||preview?.snapshot===snapshot);
   return <div className="lot-details mt-4 border-t border-[#a68a5c70] pt-2">
-    {confirm===quote&&id==="warehouse"&&!refund&&<p className="build-warning">{pl?"Po rozbiórce zostanie miejsce na 100 jednostek każdego zasobu. Obecne zapasy zachowasz.":"Emergency storage holds 100 of each resource. Existing supplies are preserved."}</p>}
-    {confirm===quote&&<p className="build-warning">{refund?cancelWarning(refund,pl):<>
-      {pl?"Rozbiórka zajmie dzień, kosztuje 5 złota i wymaga 2 budowniczych. Budynek straci wszystkie poziomy i obsadę. ":"Demolition takes one day, 5 gold and 2 builders. All levels and assignments will be lost. "}
-      {pl?"Działka zostanie zwolniona.":"The plot will be cleared."}
-      {!plot&&(pl?" Budynek wróci do katalogu i będzie można postawić go w innym miejscu.":" The building will return to the catalogue for placement elsewhere.")}
-    </>}</p>}
+    {confirm===quote&&refund&&<p className="build-warning">{cancelWarning(refund,pl)}</p>}
+    {confirm===quote&&!refund&&preview?.snapshot===snapshot&&<>
+      <DemolitionSummary preview={preview.data} snapshot={snapshot}/>
+      {!plot&&<p>{pl?"Budynek wróci do katalogu. Możesz odbudować go w innym miejscu.":"The building will return to the catalogue for placement elsewhere."}</p>}
+    </>}
     {reason&&<p className="build-warning">{reason==="busy"||reason==="strategic"?limitMessage(reason,cap,pl):(notices[reason]??notices.failed)[pl?0:1]}</p>}
     <button className="plot-cancel text-[#942c21]" disabled={busy||!!blocked} onClick={submit}>
-      {confirm===quote?(pl?"Potwierdź":"Confirm"):label}
+      {busy?"…":ready?(pl?"Potwierdź":"Confirm"):label}
     </button>
-    {confirm===quote&&<button className="plot-cancel" disabled={busy} onClick={()=>setConfirm("")}>{pl?"Anuluj":"Cancel"}</button>}
+    {ready&&<button className="plot-cancel" disabled={busy} onClick={()=>setConfirm("")}>{pl?"Anuluj":"Cancel"}</button>}
   </div>;
 }

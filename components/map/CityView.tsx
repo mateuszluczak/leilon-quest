@@ -83,6 +83,9 @@ export default function CityView({ preview, initial, loadingLine, assets }: City
   const [palisadeAnchor, setPalisadeAnchor] = useState<DOMRect | null>(null);
   const [palisadeOpen, setPalisadeOpen] = useState(false);
   const isMobile = useIsMobile();
+  // Wait for the first media query result before allocating desktop map layers.
+  const [layoutReady, setLayoutReady] = useState(false);
+  useEffect(() => { setLayoutReady(true); }, []);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const season = snapshot.city.seasonOverride ?? forecast(snapshot.city.currentDate).start;
   const weather = snapshot.city.weather;
@@ -270,7 +273,7 @@ export default function CityView({ preview, initial, loadingLine, assets }: City
           <div className="relative flex flex-col flex-1 overflow-hidden">
             {!ready && <CityLoader line={loadingLine} />}
             <div data-map-paused={covered || undefined} inert={!ready} className="isolate flex flex-1 flex-col">
-              <CityMap parcels={parcels} siteLocator={siteLocator} locator={locator} scene={scene} sprites={sprites}
+              {layoutReady && <CityMap parcels={parcels} siteLocator={siteLocator} locator={locator} scene={scene} sprites={sprites}
                 graphics={graphics}
                 buildings={map.buildings.filter(b => b.id !== PALISADE_PROJECT)}
                 palisadeBuilding={!!palisadeDue}
@@ -294,7 +297,7 @@ export default function CityView({ preview, initial, loadingLine, assets }: City
                 stormActive={mapSettings.stormActive}
                 stormMessage={mapSettings.stormMessage}
                 nightMode={nightMode}
-              />
+              />}
               {ready && plotPanel}
               {sandbox.active&&!clean&&<div className="sandbox-return">
                 <strong>Sandbox</strong>

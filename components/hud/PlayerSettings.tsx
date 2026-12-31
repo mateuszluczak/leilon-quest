@@ -3,7 +3,7 @@
 import { useState, useSyncExternalStore } from "react";
 import { LanguagePicker, useTranslation } from "@/lib/i18n";
 import { preferences, keys, type Channel } from "@/lib/audio-start";
-import { useIsMobile } from "@/lib/useMediaQuery";
+import { isTouchPhone, useIsMobile } from "@/lib/useMediaQuery";
 import GazettePush from "./GazettePush";
 import CivicModal from "./CivicModal";
 import "./settings.css";
@@ -18,7 +18,8 @@ function subscribe(update: () => void) {
 }
 function readGraphics(): "High" | "Medium" | "Low" {
   const saved = localStorage.getItem("leilon_graphics");
-  return saved === "Medium" || saved === "Low" ? saved : "High";
+  if (saved === "Medium" || saved === "Low" || saved === "High") return saved;
+  return isTouchPhone() ? "Low" : "High";
 }
 export function useMapSettings() {
   const graphics = useSyncExternalStore(subscribe, readGraphics, () => "High" as const);

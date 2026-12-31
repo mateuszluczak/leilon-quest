@@ -24,3 +24,8 @@ export function useMediaQuery(query: string): boolean {
 export function useIsMobile(): boolean {
   return useMediaQuery("(max-width: 767px)");
 }
+
+// Use the short side so the phone keeps its memory budget after rotation.
+export function isTouchPhone() {
+  return window.matchMedia("(pointer: coarse) and (max-width: 767px), (pointer: coarse) and (max-height: 540px)").matches;
+}

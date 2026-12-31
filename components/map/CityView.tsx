@@ -91,6 +91,7 @@ export default function CityView({ preview, initial, loadingLine, assets }: City
   const [plot,choose]=useState("");
   const [{design,variant},selectDesign]=useState<{design:Design;variant?:string}>({design:"house"});
   const setDesign=useCallback((design:Design,variant?:string)=>selectDesign({design,variant}),[]);
+  const directory=useRef({query:"",top:0});
   const [filter,setFilter]=useState("all");
   const sandbox=useBuildSandbox(snapshot,preview);
   const map=sandbox.map;
@@ -107,8 +108,8 @@ export default function CityView({ preview, initial, loadingLine, assets }: City
     const lot = plotById.get(id);
     scene.openBuilding?.(lot && plotLevel(lot, land) < 0 ? "ruins" : "residential");
   },[scene, land]);
-  const parcels=useMemo(()=>({land,inspectLot,sandbox:sandbox.active,open:buildingMode,selected:plot,choose,filter,design,variant,setDesign}),[land,inspectLot,sandbox.active,buildingMode,plot,filter,design,variant,setDesign]);
-  function closePlots(){setBuildingMode(false);setDesign("house");choose("");setFilter("all")}
+  const parcels=useMemo(()=>({directory,land,inspectLot,sandbox:sandbox.active,open:buildingMode,selected:plot,choose,filter,design,variant,setDesign}),[land,inspectLot,sandbox.active,buildingMode,plot,filter,design,variant,setDesign]);
+  function closePlots(){directory.current={query:"",top:0};setBuildingMode(false);setDesign("house");choose("");setFilter("all")}
   useEffect(()=>{
     if(!buildingMode||plot||selectedBuilding||palisadeAnchor)return;
     const escape=(e:KeyboardEvent)=>{if(e.key==="Escape")closePlots()};

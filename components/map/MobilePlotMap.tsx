@@ -1,6 +1,6 @@
 "use client";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Minus, Plus } from "lucide-react";
+import { ChevronLeft, ChevronRight, MapPin, List, Minus, Plus } from "lucide-react";
 import { useTranslation } from "@/lib/i18n";
 import { buildingDistrict, districts, halfHeight, halfWidth, lotCells, awaitsPlacement, sitePosition, type Cell, type District } from "@/lib/city-grid";
 import { spriteFallbacks } from "@/lib/building-sprites";
@@ -31,6 +31,12 @@ export default function MobilePlotMap({view,snapshot,assets,select,openBuilding,
 }){
   const tr=useTranslation(),pl=tr.language==="pl";
   const {land,design,selected,filter,variant}=view;
+  const [list,setList]=useState(true);
+  const [query,setQuery]=useState(view.directory?.current.query??"");
+  const results=useRef<HTMLDivElement>(null);
+  useLayoutEffect(()=>{
+    if(results.current)results.current.scrollTop=view.directory?.current.top??0;
+  },[list,view.directory]);
   const placing=filter==="empty";
   const {buildings,mapSettings,city}=snapshot;
   const grid=useMemo(()=>lotGrid(buildings,land,design),[buildings,land,design]);
@@ -75,7 +81,7 @@ export default function MobilePlotMap({view,snapshot,assets,select,openBuilding,
     const point=pending.current??current??middle;
     if(point)pan(point);
     pending.current=null;
-  },[zone,scale,design,placing]);
+  },[zone,scale,design,placing,list]);
   function changeZoom(next:number){
     const el=scroll.current;
     if(el)pending.current=current??{x:(el.scrollLeft+el.clientWidth/2)/scale,y:(el.scrollTop+el.clientHeight/2)/scale};
@@ -95,8 +101,40 @@ export default function MobilePlotMap({view,snapshot,assets,select,openBuilding,
   const targets=useMemo(()=>placing?grid.targets.map(t=>({...t.cell,id:t.id})):[],[placing,grid]);
   const path=useMemo(()=>targets.map(diamond).join(" "),[targets]);
   if(!choices.length&&placing)return <p role="status">{pl?"Brak miejsca na ten budynek. Wybierz inny rozmiar lub usuń ruiny.":"No room for this building. Try another size or clear ruins."}</p>;
+  if(!placing&&list){
+    const matches=(name:string)=>name.toLowerCase().includes(query.trim().toLowerCase());
+    const wall=pl?"Mury miejskie":"City walls";
+    const rows=existing.filter(c=>matches(c.label+" "+zoneName(c.zone))).sort((a,b)=>
+      Number(!!b.building)-Number(!!a.building)||a.label.localeCompare(b.label,pl?"pl":"en"));
+    return <div className="site-directory">
+      <div className="site-tools">
+        <input type="search" value={query} onChange={e=>{
+          setQuery(e.target.value);
+          if(results.current)results.current.scrollTop=0;
+          if(view.directory)view.directory.current={query:e.target.value,top:0};
+        }}
+          aria-label={pl?"Szukaj budynku":"Find a building"} placeholder={pl?"Budynek lub dzielnica…":"Building or district…"}/>
+        <button onClick={()=>setList(false)}><MapPin size={16}/>{pl?"Mapa":"Map"}</button>
+      </div>
+      <div className="site-rows" ref={results} onScroll={e=>{if(view.directory)view.directory.current.top=e.currentTarget.scrollTop}}>
+        {matches(wall)&&<button onClick={openWall}>{wall} · {numerals[city.palisadeLevel]||(pl?"Ruiny":"Ruined")}<ChevronRight size={17}/></button>}
+        {rows.map(c=>{
+          const near=!c.building&&nearest(landmarks,c);
+          return <div key={c.id}>
+            <button onClick={()=>c.building?openBuilding(c.building):select(c.id)}>
+              <span>{c.label}<small>{zoneName(c.zone)}{near&&" · "+(pl?"obok: ":"near ")+near.name}</small></span>
+              <ChevronRight size={17}/>
+            </button>
+            <button aria-label={(pl?"Pokaż na mapie: ":"Locate: ")+c.label} onClick={()=>{pick(c);setList(false)}}><MapPin size={17}/></button>
+          </div>;
+        })}
+        {!rows.length&&!matches(wall)&&<p>{pl?"Brak pasujących budynków.":"No matching buildings."}</p>}
+      </div>
+    </div>;
+  }
   return <div className="mobile-sites">
     <div className="site-tools">
+      {!placing&&<button aria-label={pl?"Lista":"List"} onClick={()=>setList(true)}><List size={18}/></button>}
       <select aria-label={pl?"Dzielnica":"District"} value={zone} onChange={e=>{
         const site = existing.find(c=>c.id===e.target.value);
         if(site){pick(site,true);return}
@@ -155,10 +193,7 @@ export default function MobilePlotMap({view,snapshot,assets,select,openBuilding,
         {landmark&&<small>{pl?"W pobliżu":"Nearby"} · {landmark.name}</small>}</>:
         placing?(pl?"Dotknij białego pola na mapie":"Tap a white cell on the map"):(pl?"Wybierz budynek na mapie":"Select a building on the map")}</div>
     </div>
-    {!placing&&<>
-      {active&&<button className="plot-start" onClick={()=>active.building?openBuilding(active.building):select(active.id)}>{pl?"Pokaż szczegóły":"View details"}</button>}
-      <button className="site-wall" onClick={openWall}>{tr("Palisade")}</button>
-    </>}
+    {!placing&&active&&<button className="plot-start" onClick={()=>active.building?openBuilding(active.building):select(active.id)}>{pl?"Pokaż szczegóły":"View details"}</button>}
   </div>;
 }
 

@@ -246,6 +246,7 @@ export function BuildingPopup({anchorRect,onClose,isMarket=false,title,subtitle,
 
 /* ─── Default content ────────────────────────────────────────── */
 function DefaultContent({ construction=false,sandboxUpgrade,settlers=0, building, buildersCount = 0, freeWorkers = 0, cityDate = "", workerLockReason = null, workerDecreaseLockReason = null }: { construction?:boolean;sandboxUpgrade?:()=>void;settlers?:number; building: BuildingWithNpcs; buildersCount?: number; freeWorkers?: number; cityDate?: string; workerLockReason?: string | null; workerDecreaseLockReason?: string | null }) {
+  const mobileUpgrade = useIsMobile() && construction;
   const tr = useTranslation();
   const bp = BUILDING_BLUEPRINTS[building.id];
   const stats = bp?.[building.level as Level];
@@ -377,7 +378,7 @@ function DefaultContent({ construction=false,sandboxUpgrade,settlers=0, building
           {benefits && <Section title={(tr.language==="pl"?"Po rozbudowie":"After upgrade")+" · "+tr(LEVEL_LABEL[nextLevel])}>
             {benefits.feature && <strong>{tr("Unlocks:")} {tr(benefits.feature)}</strong>}
             {benefits.details.map(({label,from,to,resource}) => (
-              <div key={label} style={{display:"flex",alignItems:"center",gap:6,paddingBlock:3}}>
+              <div key={label} style={{display:"flex",alignItems:"center",gap:6,paddingBlock:mobileUpgrade?7:3,fontSize:mobileUpgrade?16:undefined}}>
                 {resource && <ResourceIcon resource={resource}/>}
                 <span style={{flex:1}}>{label}</span>
                 <span style={{whiteSpace:"nowrap",fontVariantNumeric:"tabular-nums"}}>{from} → <strong>{to}</strong></span>
@@ -402,12 +403,17 @@ function DefaultContent({ construction=false,sandboxUpgrade,settlers=0, building
                     {tr("Quest Required")}
                   </span>
                 </div>
+                {mobileUpgrade?<details>
+                  <summary style={{fontWeight:600,fontSize:16,paddingBlock:6}}>{tr.quest(quest.title)}</summary>
+                  <div style={{fontSize:15,lineHeight:1.5,color:P.inkFaded}}><QuestDescription quest={quest}/></div>
+                </details>:<>
                 <p style={{ fontSize: "12px", color: P.ink, margin: "0 0 4px", fontWeight: 600 }}>
                   {tr.quest(quest.title)}
                 </p>
                 <p style={{ fontSize: "11px", color: P.inkFaded, margin: 0, fontStyle: "italic", lineHeight: 1.5 }}>
                   <QuestDescription quest={quest} />
                 </p>
+                </>}
               </div>
             )}
           </Section>}

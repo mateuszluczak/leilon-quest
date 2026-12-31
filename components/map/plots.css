@@ -181,3 +181,38 @@
 .demolition-summary dl>div {display:flex;justify-content:space-between;gap:8px;border-top:1px solid var(--civic-border);padding:4px 0}
 .demolition-summary dd {white-space:nowrap;font-weight:600}
 .demolition-summary small {color:var(--civic-muted);line-height:1.3;display:block}
+
+.mobile-plot-backdrop :is(.plot-panel,.build-book){
+  width:min(96vw,520px);max-height:94dvh;padding:12px;overflow:auto;overscroll-behavior:contain
+}
+.mobile-plot-backdrop :is(.build-book,.plot-panel:has(.site-directory)){height:min(88dvh,780px);display:flex;flex-direction:column}
+.mobile-plot-backdrop .build-tabs{display:grid;grid-template-columns:1fr 1fr 42px;gap:6px;width:100%;margin-bottom:4px}
+.mobile-plot-backdrop .build-tabs button{display:grid;place-items:center;min-height:42px;border:1px solid #98744366;border-radius:4px;font:600 15px Georgia,serif}
+.mobile-plot-backdrop .build-tabs [aria-pressed=true]{background:#785421;color:#fff4d8}
+.mobile-plot-backdrop .build-book header{gap:6px}
+.mobile-plot-backdrop .build-book nav{gap:3px}
+.mobile-plot-backdrop .build-book nav button{flex:1;justify-content:center;min-height:36px;padding:4px;font-size:clamp(11px,3.3vw,14px)}
+.mobile-plot-backdrop .plot-catalogue{grid-template-columns:repeat(2,minmax(0,1fr));align-content:start}
+.mobile-plot-backdrop .plot-catalogue button:not(.yard-info){max-width:none;width:100%}
+.mobile-plot-backdrop .build-sketch{max-height:clamp(60px,9dvh,85px)}
+.crew-line,.site-directory .site-tools,.site-rows>div,.site-directory button{display:flex;align-items:center;gap:6px}
+.crew-line{font-size:14px;color:#684e2d;margin-top:6px}
+.crew-line span{margin-left:auto}
+.site-directory{display:flex;flex-direction:column;min-height:0;flex:1}
+.site-directory .site-tools{margin:10px 0}
+.site-directory input{flex:1;min-width:0;background:#fff9e666;border:1px solid #98744366;padding:9px;border-radius:4px;font-size:16px}
+.site-directory .site-tools button{padding-inline:10px}
+.site-rows{overflow:auto;overscroll-behavior:contain}
+.site-rows>div,.site-rows>button{border-top:1px solid #98744355}
+.site-rows button:first-child{flex:1;width:100%;text-align:left;border:none;justify-content:space-between;min-height:52px;padding:9px 5px}
+.site-rows button:active{background:#a3742722}
+.site-rows button+button{width:42px;justify-content:center;color:#775224}
+.site-rows small{display:block;color:#715535;font-size:13px;margin-top:3px}
+.site-rows svg{flex-shrink:0}
+.mobile-plot-backdrop .plot-panel section{margin-top:7px;padding-top:5px}
+.mobile-plot-backdrop .plot-panel section p{margin-top:4px;font-size:14px}
+.mobile-plot-backdrop .plot-panel .plot-start{width:100%;min-height:44px;font-size:16px}
+.mobile-plot-backdrop .build-book input{width:100%;font-size:16px}
+@media(max-width:767px){
+  .lot-details .plot-start,.lot-details .plot-cancel,.mobile-plot-backdrop .plot-panel .plot-cancel{width:100%;min-height:44px;font-size:16px;margin-left:0}
+}

@@ -36,6 +36,14 @@ function Illustration({design,variant}:{design:Design;variant?:string}){
   </svg>;
 }
 
+export function BuildTabs({pl,managing=false,switchTab,close}:{pl:boolean;managing?:boolean;switchTab:()=>void;close:()=>void}){
+  return <div className="build-tabs">
+    <button aria-pressed={!managing} onClick={managing?switchTab:undefined}>{pl?"Budowa":"Build"}</button>
+    <button aria-pressed={managing} onClick={managing?undefined:switchTab}>{pl?"Rozbudowa":"Upgrades"}</button>
+    <button aria-label={pl?"Zamknij":"Close"} onClick={close}><X size={18}/></button>
+  </div>;
+}
+
 export function BuildCatalogue({snapshot,capacity,pl,yard,pick,close,free,manage}:{
   snapshot:CitySnapshot;capacity:Capacity;manage?:()=>void;pl:boolean;yard:boolean;pick:(key:Design,variant?:string)=>void;close:()=>void;free:boolean;
 }){
@@ -60,7 +68,7 @@ export function BuildCatalogue({snapshot,capacity,pl,yard,pick,close,free,manage
   const cards=detail?variantsFor(detail).map(variant=>({key:detail,variant})):items.map(key=>({key,variant:undefined}));
   return <aside className="build-book" data-parchment aria-label={title}>
     <header>
-      <h2>{title}</h2>
+      {manage?<BuildTabs pl={pl} switchTab={manage} close={close}/>:<h2>{title}</h2>}
       {!free&&<span className="build-crew" title={constructionSummary(capacity,pl)+" · "+(pl?"Wydajność ekipy po uwzględnieniu doświadczenia, cech, wyczerpania i trwających prac.":"Crew capacity after experience, traits, exhaustion and ongoing work.")}>
         <CrewIcon label={pl?"Dostępna siła robocza":"Available workforce"}/>
         <span>{pl?"Dostępna siła robocza":"Available workforce"}</span>
@@ -68,14 +76,14 @@ export function BuildCatalogue({snapshot,capacity,pl,yard,pick,close,free,manage
       </span>}
       {free&&<small>{pl?"Sandbox · bez kosztów":"Sandbox · free"}</small>}
       {detail?<button onClick={()=>show(undefined)}><ArrowLeft size={16}/>{designName(detail,pl)} · {pl?"Wybierz wariant":"Choose appearance"}</button>:<>
-      {manage&&<button onClick={manage}>{pl?"Zabudowa":"Buildings"}</button>}
+
       <nav>
         <button aria-pressed={group==="all"} onClick={()=>filter("all")}>{pl?"Wszystkie":"All"}</button>
         {available.map(s=><button key={s.id} aria-pressed={group===s.id} onClick={()=>filter(s.id)}>{pl?s.pl:s.en}</button>)}
       </nav>
-      <label><Search size={16}/><input aria-label={placeholder} placeholder={placeholder} value={query} onChange={e=>search(e.target.value)}/></label>
+      {(!manage||available.reduce((sum,s)=>sum+s.items.length,0)>9)&&<label><Search size={16}/><input aria-label={placeholder} placeholder={placeholder} value={query} onChange={e=>search(e.target.value)}/></label>}
       </>}
-      <button style={{marginLeft:detail?"auto":undefined}} aria-label={pl?"Zamknij katalog":"Close catalogue"} onClick={close}><X size={18}/></button>
+      {!manage&&<button style={{marginLeft:detail?"auto":undefined}} aria-label={pl?"Zamknij katalog":"Close catalogue"} onClick={close}><X size={18}/></button>}
     </header>
     {limit && <p role="status" className="catalogue-limit">{limitMessage(limit,capacity,pl)}</p>}
     <div className="plot-catalogue" key={detail??"catalogue"}>

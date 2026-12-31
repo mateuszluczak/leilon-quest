@@ -10,7 +10,7 @@ import type {DemolitionPreview} from "@/lib/demolition-preview";
 import { useState, useMemo } from "react";
 import { lotArt, variantsFor, yardDepth } from "./lot-art";
 import { designName, houseName } from "./design-name";
-import { BuildCatalogue } from "./BuildCatalogue";
+import { BuildCatalogue, BuildTabs } from "./BuildCatalogue";
 import { buildingDistrict, districts, awaitsPlacement, sitePosition, halfWidth, halfHeight, lotCells, type Cell } from "@/lib/city-grid";
 import type { BuildSandbox } from "./useBuildSandbox";
 import MobilePlotMap from "./MobilePlotMap";
@@ -23,7 +23,7 @@ import { beds, farmSizes, designs, designAt, lotGrid, type Design, mapRatio as r
 import type { BuildingWithNpcs, CitySnapshot } from "@/lib/types";
 
 
-export type PlotView={ sandbox?:boolean; inspectLot?:(id:string,rect:DOMRect)=>void; design:Design;variant?:string;setDesign:(d:Design,variant?:string)=>void; land:Land; open:boolean; selected:string; filter:string; choose:(id:string)=>void };
+export type PlotView={ directory?:{current:{query:string;top:number}}; sandbox?:boolean; inspectLot?:(id:string,rect:DOMRect)=>void; design:Design;variant?:string;setDesign:(d:Design,variant?:string)=>void; land:Land; open:boolean; selected:string; filter:string; choose:(id:string)=>void };
 
 function category(b:BuildingWithNpcs,concealed:string[]){
   if(concealed.includes(b.id))return "unique";
@@ -226,15 +226,17 @@ export function PlotPanel({assets,enter,openBuilding,openWall,buildingMode,ancho
     manage={mobile?()=>filterBy("manage"):undefined}
     free={sandbox.active}/>;
   return <aside data-parchment className="plot-panel" aria-label={pl?"Tryb budowy":"Build mode"}>
-    <header>
+    {mobile&&filter==="manage"?<BuildTabs pl={pl} managing switchTab={()=>filterBy("all")} close={close}/>:<header>
       <strong>{filter==="empty"?designName(design,pl):pl?"Zabudowa":"Buildings"}</strong>
       <button onClick={()=>filterBy("all")}>{filter==="empty"?(pl?"Zmień":"Change"):(pl?"Katalog":"Catalogue")}</button>
       <button onClick={close} aria-label={pl?"Zamknij":"Close"}><X size={16}/></button>
-    </header>
+    </header>}
     {filter==="empty"&&<small>{spec.size.join(" × ")}{(design==="yard"||design==="fishery") && (pl?" · Tylko na Nabrzeżu":" · Waterfront only")}
       {view.variant&&<> · {pl?"Wariant":"Variant"} {variants.indexOf(view.variant)+1} / {variants.length}</>}
     </small>}
-    {!sandbox.active&&<dl className="plot-capacity">
+    {mobile&&!sandbox.active&&<div className="crew-line"><CrewIcon size={16}/>{pl?"Siła robocza":"Workforce"} <b>{cap.free.toLocaleString(pl?"pl":"en",{maximumFractionDigits:1})} / {cap.strength.toLocaleString(pl?"pl":"en",{maximumFractionDigits:1})}</b>
+      <span>{pl?"Budowy":"Projects"} <b>{cap.running} / {cap.limit}</b></span></div>}
+    {!mobile&&!sandbox.active&&<dl className="plot-capacity">
       <dt>{pl?"Dostępna siła robocza":"Available workforce"}</dt>
       <dd>{[cap.free,cap.strength].map(n=>n.toLocaleString(pl?"pl":"en",{maximumFractionDigits:1})).join(" / ")}</dd>
       <dt>{pl?"Budowy":"Projects"}</dt><dd>{cap.running} / {cap.limit}</dd>
@@ -243,12 +245,11 @@ export function PlotPanel({assets,enter,openBuilding,openWall,buildingMode,ancho
     {mobile&&<MobilePlotMap assets={assets} view={view} snapshot={snapshot} select={id=>{
       if(!busy){setConfirm("");setError("");choose(id)}
     }} openBuilding={openBuilding} openWall={openWall}/>}
-    {jobs.map(project=>{
+    {!mobile&&jobs.map(project=>{
       const site=plotById.get(project.id);
       if(!site)return null;
-      const title=project.target===0?(pl?"Rozbiórka":"Demolition"):designName(designAt(land,site.id),pl);
       return <button key={project.id} className="plot-status" onClick={()=>{filterBy("manage");choose(project.id)}}>
-        <Clock3 size={15}/>{mobile?title+" · "+(pl?districts[site.zone]:site.zone):(pl?"Działka ":"Plot ")+project.id} · {formatHarptosDate(project.due)}
+        <Clock3 size={15}/>{(pl?"Działka ":"Plot ")+project.id} · {formatHarptosDate(project.due)}
       </button>;
     })}
     {!p?(filter==="empty"&&spec.food>0?<p>{pl?"Farmy można budować tylko poza murami miasta.":"Farms can only be built outside the city walls."}</p>:!mobile&&<p>{pl?"Wskaż białe pole na mapie.":"Select a white cell on the map."}</p>):

@@ -728,11 +728,11 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
       showWalkers: true, palisadeLevel: 0, palisadeMapX: 0, palisadeMapY: 0,
     }));
     const high = render(), medium = render('Medium'), low = render('Low');
-    for (const token of ['tree-crown', 'work-dust', 'cloud-shadows', 'storm-bank', 'puddle-ring', 'viewBox="-220 -220 440 440"']) {
+    for (const token of ['tree-crown', 'work-dust', 'cloud-shadows', 'puddle-ring', 'viewBox="-220 -220 440 440"']) {
       assert(high.includes(token), token);
       assert(!medium.includes(token) && !low.includes(token), token);
     }
-    for (const token of ['chimney-smoke', 'quay-cat', 'bay-gull', 'road-puddles', 'data-weather="rain"']) {
+    for (const token of ['storm-bank', 'chimney-smoke', 'quay-cat', 'bay-gull', 'road-puddles', 'data-weather="rain"']) {
       assert(high.includes(token) && medium.includes(token) && !low.includes(token), token);
     }
     for (const html of [high, medium, low]) {

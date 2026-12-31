@@ -699,7 +699,7 @@ export default function CityMap({
       >
         {worldLayers}
         {stormActive && (
-          <StormSprite showCloud={animated} mapScale={scale} onOpen={() => setStormModalOpen(true)} />
+          <StormSprite showCloud={detailed} mapScale={scale} onOpen={() => setStormModalOpen(true)} />
         )}
 
         {weather !== "clear" && (

@@ -116,21 +116,31 @@ export default function WalkerTooltip({trackerRef, profiles, candidates, lines, 
     }
     // Give each pedestrian an identity before hover. Use the same assignment
     // for the tooltip and pace, including residents rotating into new slots.
-    function bindPace(actor: Element) {
+    function bindPace(actor: HTMLElement) {
       const sprite = actor.matches(".torver-smith") ? actor as HTMLElement : actor.querySelector<HTMLElement>("[data-walker],[data-resident]");
       if (!sprite) return;
       const people = peopleFor(sprite);
+      if (sprite.dataset.resident === "adult" && people[0]) {
+        const {id,gender}=people[0];
+        if(actor.dataset.residentId!==String(id)||actor.dataset.residentGender!==gender){
+          const sheet=(gender==="female"?3:5)+(Math.random()<.5?0:1);
+          actor.dataset.residentId=String(id);
+          actor.dataset.residentGender=gender;
+          actor.dataset.residentSheet=String(sheet);
+          actor.style.setProperty("--adult-sheet",`url(/sprites/buildings-workers/residential-${sheet}.png)`);
+        }
+      }
       actor.toggleAttribute("data-exhausted", people.some(p => p.status === "exhausted"));
       actor.toggleAttribute("data-halfling", people.length === 1 && people[0].race === "halfling");
       actor.toggleAttribute("data-female-worker", people[0]?.gender === "female");
     }
     const world = map.querySelector("[data-map-world]");
-    world?.querySelectorAll("[data-pedestrian],.torver-smith").forEach(bindPace);
+    world?.querySelectorAll<HTMLElement>("[data-pedestrian],.torver-smith").forEach(bindPace);
     const arrivals = new MutationObserver(records => {
       for (const record of records) for (const node of record.addedNodes) {
-        if (!(node instanceof Element)) continue;
+        if (!(node instanceof HTMLElement)) continue;
         if (node.matches("[data-pedestrian],.torver-smith")) bindPace(node);
-        else node.querySelectorAll("[data-pedestrian],.torver-smith").forEach(bindPace);
+        else node.querySelectorAll<HTMLElement>("[data-pedestrian],.torver-smith").forEach(bindPace);
       }
     });
     const stopMeetings = world && encounters(world, map, peopleFor, nextMeeting, scene);

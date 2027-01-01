@@ -9,12 +9,15 @@ export function citizenLines(assets: string[]) {
 }
 
 export function citizenVoice(resident: string | undefined, gender: string, lines: Record<string,string[]>) {
-  if (resident === "barracks") {
+  if (resident === "barracks" || resident === "palisade") {
     const guard = "citizen:guard-"+gender;
     return lines[guard]?.length ? guard : "citizen:guard-male";
   }
   if (resident === "elder") return "citizen:elder";
-  if (resident === "adult") return "citizen:female";
+  if (resident === "adult") {
+    const voice="citizen:"+gender;
+    return lines[voice]?.length ? voice : "citizen:worker-"+gender;
+  }
   if (resident && ["builders_guild","lumberyard","fishery","market"].includes(resident)) {
     return "citizen:worker-"+gender;
   }

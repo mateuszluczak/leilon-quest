@@ -30,10 +30,11 @@ export default function CitizenProfileViewer({ citizenId, onClose }: { citizenId
   useEffect(() => { void load(); return () => request.current?.abort(); }, [load]);
   useCityUpdate(load);
   const citizen = data?.citizens.find((c) => c.id === selectedId);
+  if (!data && !error) return null;
   if (!citizen || !data || error) return <CivicModal title={tr("Citizen profile")} subtitle={tr("Details & connections")} className="civic-notice-modal" closeLabel={tr("Close citizen profile")} onClose={onClose}>
     <div className="civic-notice-body">
       {error ? <><p role="alert">{tr("Could not refresh this profile.")}</p><button type="button" className="civic-filter" onClick={() => void load()}>{tr("Try again")}</button></>
-        : data ? <p role="status">{tr("This citizen’s profile is no longer available.")}</p> : <p role="status">{tr("Loading citizen profile…")}</p>}
+        : <p role="status">{tr("This citizen’s profile is no longer available.")}</p>}
     </div>
   </CivicModal>;
   return <CitizenProfile key={citizen.id} citizen={citizen} professionsEnabled={data.professionsEnabled} isDm={data.isDm}

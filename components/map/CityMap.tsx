@@ -19,7 +19,8 @@ import type { LocateCitizen } from "@/components/hud/MobileNavigation";
 import { citizenVoice } from "@/lib/citizen-voices";
 import type { WalkerProfile } from "@/lib/walkers";
 import WalkerTooltip, { ResidentCard, type TrackResident } from "./WalkerTooltip";
-import Walkers, { FootstepContext, Builders, Patrols, TavernGuests, Neighbors } from "./Walkers";
+import { GateButtons, GateFronts, Portcullises } from "./CityGates";
+import Walkers, { GateStaff, GateWatch, FootstepContext, Builders, Patrols, TavernGuests, Neighbors } from "./Walkers";
 import BayDepth from "./BayDepth";
 import BayWaves from "./BayWaves";
 import SelectionArrow from "./SelectionArrow";
@@ -81,6 +82,7 @@ interface CityMapProps {
   season:string;
   buildings: BuildingWithNpcs[];
   palisadeBuilding?: boolean;
+  gateGuards?: number;
   palisadeLevel: number;
   palisadeMapX: number;
   palisadeMapY: number;
@@ -114,6 +116,7 @@ export default function CityMap({
   season,
   buildings,
   palisadeBuilding,
+  gateGuards = 0,
   palisadeLevel,
   palisadeMapX,
   palisadeMapY,
@@ -168,9 +171,11 @@ export default function CityMap({
     ? buildings.find(b => b.id === selectedBuildingId && !hiddenBuildings.includes(b.id))
     : undefined;
   const selectedPoi = selectedPoiId ? POINTS_OF_INTEREST.find(p => p.id === selectedPoiId) : undefined;
+  const [gateMarker,setGateMarker] = useState<{x:number;y:number}|null>(null);
+  useEffect(()=>{ if(selectedBuildingId!=="palisade") setGateMarker(null); },[selectedBuildingId]);
   const marker = located ?? (selectedPoi ? { x:selectedPoi.x, y:selectedPoi.y - selectedPoi.height/2 }
     : selected ? { x:selected.mapX + selected.spriteSize/2, y:selected.mapY }
-    : selectedBuildingId === "palisade" ? {x:palisadeMapX + 55, y:palisadeMapY}
+    : selectedBuildingId === "palisade" ? gateMarker ?? {x:palisadeMapX + 55, y:palisadeMapY}
     : null);
   const [scale, setScale] = useState(0.3);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
@@ -561,8 +566,8 @@ export default function CityMap({
     });
     const runners=splitRunners(routes.map(r=>r.weight),workerPairs("builders_guild"));
     const boatCount = workerPairs("fishery");
-    const grave=unburied>0 && !hiddenBuildings.includes("graveyard") && !concealedBuildings.includes("graveyard")
-      && buildings.find(b=>b.id==="graveyard"&&!awaitsPlacement(b));
+    const grave=buildings.find(b=>b.id==="graveyard"&&!awaitsPlacement(b)
+      && !hiddenBuildings.includes(b.id)&&!concealedBuildings.includes(b.id));
     return <>
         {!bgError ? (
           <img
@@ -583,6 +588,7 @@ export default function CityMap({
         {detailed && !bgError && <BayDepth terrain={terrainRef}
           sunlight={nightMode ? 0 : weather === "storm" ? .2 : weather === "clear" ? 1 : .55} />}
         <Walls level={palisadeLevel}/>
+        <Portcullises scene={scene} level={palisadeLevel}/>
         {winter && !bgError && (
           <img
             src="/sprites/terrain-snow.webp"
@@ -598,7 +604,8 @@ export default function CityMap({
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 transition-opacity duration-1000"
           style={{ background: "rgba(7, 7, 10, .73)", opacity: nightMode ? 1 : 0 }} />
         <div className="absolute inset-0 isolate pointer-events-none">
-          {grave&&<Unburied site={grave} count={unburied} night={nightMode}/>}
+          <GateFronts winter={winter} level={palisadeLevel} night={nightMode}/>
+          {unburied>0&&<Unburied site={grave} count={unburied} night={nightMode}/>}
           <Town onHighlight={setHighlight} inspect={parcels.inspectLot} pl={tr.language==="pl"} selected={parcels.selected} land={parcels.land} winter={winter} night={nightMode} animated={animated}/>
           {!bgError && foregroundDetails.map(({left, top, width, height, outline}) => (
             <div key={left} aria-hidden="true" className="absolute pointer-events-none" style={{
@@ -623,7 +630,8 @@ export default function CityMap({
               <i /><i />
             </div>}
           <FootstepContext.Provider value={scene}>
-          {showWalkers && <>
+          {showWalkers && <GateStaff.Provider value={palisadeLevel>=2 ? gateGuards : 0}>
+            <GateWatch night={nightMode}/>
             {routes.map((route,i)=><Builders key={route.id} path={route.path} count={runners[i]} />)}
             {!nightMode && residential && <Neighbors {...residential} adultCandidates={walkerCandidates?.adult?.length ?? 0} homes={visitable("residential")} camp={visitable("settlers_camp")} />}
             {!nightMode && visitable("market") && <MarketCart dust={animated} scene={scene} />}
@@ -632,7 +640,7 @@ export default function CityMap({
             <Woodcutters scene={scene} count={workerPairs("lumberyard")} />
             {boatCount > 0 && <FishingFleet showWake={animated} scene={scene} count={boatCount} />}
             {!nightMode && walkers?.length ? <Walkers galioLoft={galioLoft} names={walkers.filter(name => name !== "brina" && name !== "torver" && name !== "ailon")} constructionPath={constructionPath} /> : null}
-          </>}
+          </GateStaff.Provider>}
           {buildings
             .filter((b) => !hiddenBuildings.includes(b.id) && !awaitsPlacement(b))
             .map((building) => (
@@ -668,7 +676,7 @@ export default function CityMap({
 
     </>;
   }, [routes, parcels, targetScale, animated, detailed, autumn, bgError, buildings, concealedBuildings, constructionPath, hiddenBuildings,
-    nightMode, onBuildingClick, palisadeBuilding, palisadeLevel, palisadeMapX, palisadeMapY,
+    gateGuards, nightMode, onBuildingClick, palisadeBuilding, palisadeLevel, palisadeMapX, palisadeMapY,
     settlers, unburied, residential, scene, season, selectedBuildingId, showWalkers, spring, sprites, tr,
     trailSurface, walkerCandidates, walkers, weather, winter]);
 
@@ -746,6 +754,7 @@ export default function CityMap({
         ))}
 
         {/* Palisade nameplate — same scaled-world layer as other building labels */}
+        {!parcels.open && palisadeLevel>=2 && <GateButtons pl={tr.language==="pl"} onOpen={(rect,point)=>{setGateMarker(point);onPalisadeClick?.(rect);}}/>}
         <PalisadeNameplate
           underConstruction={palisadeBuilding}
           level={palisadeLevel}

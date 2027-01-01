@@ -54,9 +54,6 @@ export default function PalisadeModal({ upgradeAction, buildingMode, builders = 
           <br/>{tr(next.name)} · {tr.language==="pl"?"Maks. bezpieczeństwo":"Maximum safety"} +{PALISADE_UPGRADES[level-1]?.safety ?? 0} → <strong>+{next.safety}</strong>
         </>}
       </p>
-      {level >= 1 && <p style={{ marginBottom: "10px", fontSize: "13px" }}>
-        {tr("Each gate needs 2 guards. Fill all 4 posts for +5 safety. Guards earn Guard XP and a base wage of 1 gold per day.")}
-      </p>}
       {!buildingMode && gates && <WorkerSection key={gates.workers} building={gates} stats={BUILDING_BLUEPRINTS.palisade[level === 2 ? "level_2" : "level_3"]}
         freeWorkers={freeWorkers} lockReason={locked ? "Assignments locked" : null} />}
       {due && <p style={{ marginTop: "10px" }}>
@@ -104,7 +101,7 @@ export default function PalisadeModal({ upgradeAction, buildingMode, builders = 
           </div>
         </div>
       )}
-      {(due || next) && upgradeAction}
+      {(due || next) && upgradeAction && <div style={{marginTop:14}}>{upgradeAction}</div>}
     </LocationModal>
   );
 }

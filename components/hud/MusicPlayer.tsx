@@ -9,6 +9,7 @@ import type { AudioScene } from "@/lib/city-audio";
 import { preferences } from "@/lib/audio-start";
 
 interface MusicPlayerProps {
+  displayControls?: React.ReactNode;
   settingsOpen: boolean;
   onClose: () => void;
   track: string | null;
@@ -16,7 +17,7 @@ interface MusicPlayerProps {
   night: boolean;
 }
 
-export default function MusicPlayer({track, scene, night, settingsOpen, onClose}: MusicPlayerProps) {
+export default function MusicPlayer({track, scene, night, settingsOpen, onClose, displayControls}: MusicPlayerProps) {
   const mixer = useRef<ReturnType<typeof createMixer> | null>(null);
   const [levels, setLevels] = useState<ReturnType<typeof preferences> | null>(null);
   useEffect(() => {
@@ -54,5 +55,5 @@ export default function MusicPlayer({track, scene, night, settingsOpen, onClose}
   }, [levels, scene, track, night]);
 
   if (!settingsOpen || !levels) return null;
-  return <PlayerSettings onClose={onClose} onLevels={setLevels} />;
+  return <PlayerSettings displayControls={displayControls} onClose={onClose} onLevels={setLevels} />;
 }

@@ -31,7 +31,8 @@ function save(key:string, value:string) {
   window.dispatchEvent(new Event("leilon-map-settings"));
 }
 
-export default function PlayerSettings({onClose, onLevels}: {
+export default function PlayerSettings({onClose, onLevels, displayControls}: {
+  displayControls?: React.ReactNode;
   onClose: () => void;
   onLevels?: (levels: ReturnType<typeof preferences>) => void;
 }) {
@@ -72,6 +73,10 @@ export default function PlayerSettings({onClose, onLevels}: {
     <CivicModal title={tr("Settings")} onClose={onClose} className="settings-dialog">
       <div className="settings-sections">
         <LanguagePicker />
+        {displayControls && !isMobile && <fieldset>
+          <legend>{tr.language==="pl"?"Widok mapy":"Map view"}</legend>
+          <div className="flex gap-2">{displayControls}</div>
+        </fieldset>}
         {onLevels && <GazettePush />}
         {!isMobile && <fieldset>
           <legend>{tr("Header style")}</legend>

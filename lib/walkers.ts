@@ -59,19 +59,19 @@ export function daytimeWalkers(residents: Citizen[], hidden: string[], concealed
 
 export function walkerCandidates(residents: Citizen[], hidden: string[], concealed: string[]) {
   const pools: Record<string, WalkerProfile[]> = {};
-  const workplaces = ["fishery", "lumberyard", "barracks", "builders_guild", "market"];
+  const workplaces = ["fishery", "lumberyard", "barracks", "palisade", "builders_guild", "market"];
   for (const c of residents) {
     if (c.age < 3 || c.offDuty || c.role !== "citizen" || c.draft || c.concealed || c.away || !hasWorkingHealth(c.status)) continue;
     const type = citizenTypeLabel(c);
     const key = c.buildingId;
     if (key && (hidden.includes(key) || concealed.includes(key))) continue;
     const person = profile(c, residents);
-    if (type === "Citizen" && c.age >= 18 && key !== "barracks") (pools.tavern ??= []).push(person);
+    if (type === "Citizen" && c.age >= 18 && key !== "barracks" && key !== "palisade") (pools.tavern ??= []).push(person);
     if (key) {
       if (type === "Citizen" && workplaces.includes(key)) (pools[key] ??= []).push(person);
     } else if (type === "Child") (pools.child ??= []).push(person);
     else if (type === "Elder") (pools.elder ??= []).push(person);
-    else if (c.gender === "female") (pools.adult ??= []).push(person);
+    else (pools.adult ??= []).push(person);
   }
   return pools;
 }

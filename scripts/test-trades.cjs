@@ -1615,6 +1615,28 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
         assert(!targets.some(t=>covers(t.cell)));
       }
     });
+    test("gate staffing is separate from traffic and the last traveller closes the gate",()=>{
+      const {Portcullises,gatePassage}=require("../components/map/CityGates.tsx");
+      const {GateStaff,GateWatch}=require("../components/map/Walkers.tsx");
+      for(const level of [0,1,2,3]){
+        const html=renderToStaticMarkup(React.createElement(Portcullises,{level}));
+        assert.equal((html.match(/data-portcullis/g)||[]).length,level>=2?2:0);
+      }
+      for(const value of [0,1,2,3,4]){
+        const html=renderToStaticMarkup(React.createElement(GateStaff.Provider,{value},React.createElement(GateWatch,{night:false})));
+        assert.equal((html.match(/data-resident="palisade"/g)||[]).length,value);
+      }
+      const state=new Map();
+      const door={style:{setProperty:(k,v)=>state.set(k,v),removeProperty:k=>state.delete(k)}};
+      const actor=()=>gatePassage({closest:()=>({querySelector:()=>door})});
+      const first=actor(),second=actor();
+      first(1168,746);
+      second(1169,740);
+      first(900,600);
+      assert.equal(state.get("--lift"),"-100%");
+      second();
+      assert.equal(state.size,0);
+    });
     test("town artwork is independent, cell ownership is unique, walls follow the completed level",()=>{
       const {cityGrid}=require("../lib/city-grid.ts");
       const {Walls,Town}=require("../components/map/Town.tsx");
@@ -1675,6 +1697,9 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
     const {Unburied}=require("../components/map/Unburied.tsx");
     const shrouds=count=>renderToStaticMarkup(React.createElement(Unburied,{site:snapshot().buildings[0],count,night:false}));
     assert(!shrouds(0).includes("<img"));
+    const outside=renderToStaticMarkup(React.createElement(Unburied,{count:3,night:true}));
+    assert.equal(outside.match(/<img/g).length,3);
+    assert(!outside.includes("NaN"));
     assert.equal(shrouds(4).match(/<img/g).length,4);
     for(let i=0;i<4;i++)assert(shrouds(4).includes("bodies-"+i+".webp"));
     const projects=require("../app/api/buildings/project/route.ts");
@@ -2483,11 +2508,11 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
   }
   assert.equal(drawLine(['a','b','c'], ['a','b','deleted']).line, 'c');
   const base = {role:'citizen',firstName:'Ann',lastName:'Grey',status:'healthy',age:26,race:'human',gender:'female'};
-  const residents = [{}, {firstName:'Kid',age:8}, {firstName:'Old',age:90}, {gender:'male'},
+  const residents = [{}, {firstName:'Kid',age:8}, {firstName:'Old',age:90}, {firstName:'Tom',gender:'male'},
     {firstName:'Guard',buildingId:'barracks'}, {away:1}, {draft:1}, {concealed:1}, {status:'dead'},
     {buildingId:'fishery'}, {buildingId:'market'}, {role:'notable',walkingSprite:'galio'}].map(c=>({...base,...c}));
   const candidates = walkerCandidates(residents,['fishery'],['market']);
-  assert.deepEqual(candidates.adult.map(c=>c.name),['Ann Grey']);
+  assert.deepEqual(candidates.adult.map(c=>c.name),['Ann Grey','Tom Grey']);
   assert.deepEqual(candidates.child.map(c=>c.name),['Kid Grey']);
   assert.deepEqual(candidates.elder.map(c=>c.name),['Old Grey']);
   assert.deepEqual(candidates.barracks.map(c=>c.name),['Guard Grey']);
@@ -2498,7 +2523,7 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
     const {citizenLines,citizenVoice}=require("../lib/citizen-voices");
     const lines=citizenLines(require("../lib/map-assets").mapAssets);
     for(const [role,gender,voice] of [
-      ["elder","male","elder"],["adult","female","female"],["barracks","male","guard-male"],
+      ["elder","male","elder"],["adult","female","female"],["adult","male","worker-male"],["barracks","male","guard-male"],
       ["builders_guild","female","worker-female"],["lumberyard","male","worker-male"],
       ["market","male","worker-male"],["fishery","female","worker-female"]
     ]){

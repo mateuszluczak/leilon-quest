@@ -44,7 +44,7 @@
 .sandbox-return button{cursor:pointer;border-bottom:1px solid currentColor}
 .sandbox-return button:disabled{opacity:.5;cursor:default}
 .sandbox-return{position:absolute;display:flex;align-items:center;gap:12px;bottom:16px;right:16px;z-index:18;padding:8px 14px;border:1px solid #977237;background:#281a0ef2;color:#ffdf94;border-radius:4px}
-.build-book{position:absolute;z-index:19;inset:auto 2% 16px 64px;margin:auto;max-width:1450px;max-height:calc(100% - 44px);display:flex;flex-direction:column;background:#2c2119;color:#f1ddaf;border:1px solid #bb9459;border-radius:5px;box-shadow:0 6px 26px #150b04ac,inset 0 0 0 4px #211711,inset 0 0 0 5px #906d3b;padding:10px 14px;font:15px Georgia,serif}
+.build-book{position:absolute;z-index:19;inset:auto 2% 16px;margin:0;max-height:calc(100% - 44px);display:flex;flex-direction:column;background:#2c2119;color:#f1ddaf;border:1px solid #bb9459;border-radius:5px;box-shadow:0 6px 26px #150b04ac,inset 0 0 0 4px #211711,inset 0 0 0 5px #906d3b;padding:10px 14px 14px;font:15px Georgia,serif}
 .build-book header,.build-book nav,.build-book label,.build-book header button{display:flex;align-items:center;gap:7px}
 .build-book header{gap:16px;flex-wrap:wrap;border-bottom:1px solid #b68b4959;padding-bottom:6px}
 .build-book h2{font:600 19px var(--font-cinzel),Georgia,serif;letter-spacing:.04em}

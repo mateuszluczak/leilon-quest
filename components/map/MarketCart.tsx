@@ -1,5 +1,6 @@
 "use client";
 import { mapFrame, cancelMapFrame } from "./mapFrames";
+import { gatePassage } from "./CityGates";
 import { leaveMark } from "./trails";
 
 import type { AudioScene } from "@/lib/city-audio";
@@ -7,7 +8,7 @@ import { useEffect, useRef } from "react";
 
 // Road centre on the 1500px terrain preview. Pass between the palisade
 // and the east tower, then pull up south of the fountain.
-const road = "M1535 960 C1478 913 1440 914 1426 855 S1366 770 1332 737 Q1283 687 1262 660 C1245 638 1225 632 1205 625";
+const road = "M1535 960 C1478 913 1440 914 1426 855 S1366 770 1332 737 Q1302 698 1281 680 L1262 660 C1245 638 1225 632 1205 625";
 const scale = 4096 / 1500;
 
 export default function MarketCart({scene,dust}:{dust:boolean;scene:AudioScene}) {
@@ -16,6 +17,7 @@ export default function MarketCart({scene,dust}:{dust:boolean;scene:AudioScene})
   useEffect(() => {
     const cart = ref.current;
     if (!cart) return;
+    const passage = gatePassage(cart);
     const curve = document.createElementNS("http://www.w3.org/2000/svg", "path");
     curve.setAttribute("d", road);
     const length = curve.getTotalLength();
@@ -48,6 +50,7 @@ export default function MarketCart({scene,dust}:{dust:boolean;scene:AudioScene})
       }
       distance = Math.min(length, distance + speed * dt);
       const point = curve.getPointAtLength(inbound ? distance : length - distance);
+      passage(point.x*scale,point.y*scale);
       if (dust && Math.floor(distance*scale/10) !== Math.floor((distance-speed*dt)*scale/10) && dt>0) {
         const rear = curve.getPointAtLength(inbound ? distance-9 : length-distance+9);
         leaveMark(cart!,rear.x*scale,rear.y*scale,0,Math.random()*10-5,true);
@@ -69,6 +72,7 @@ export default function MarketCart({scene,dust}:{dust:boolean;scene:AudioScene})
     }
 
     function stop() {
+      passage();
       scene.setCart();
       cancelMapFrame(request);
       clearTimeout(timer);

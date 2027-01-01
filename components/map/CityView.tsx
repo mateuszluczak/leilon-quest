@@ -276,6 +276,7 @@ export default function CityView({ preview, initial, loadingLine, assets }: City
               {layoutReady && <CityMap parcels={parcels} siteLocator={siteLocator} locator={locator} scene={scene} sprites={sprites}
                 graphics={graphics}
                 buildings={map.buildings.filter(b => b.id !== PALISADE_PROJECT)}
+                gateGuards={snapshot.gates?.workers}
                 palisadeBuilding={!!palisadeDue}
                 palisadeLevel={snapshot.city.palisadeLevel}
                 palisadeMapX={snapshot.city.palisadeMapX}
@@ -357,23 +358,27 @@ export default function CityView({ preview, initial, loadingLine, assets }: City
         />
       )}
 
-      {!isMobile && <div className={`map-tools ${clean ? "restore" : ""}`}>
-        <button type="button" aria-label={visibilityLabel} title={visibilityLabel} onClick={() => {closePlots();setClean(!clean)}}>
-          {clean ? <Eye size={17} /> : <EyeOff size={17} />}
-        </button>
-        {!clean && canFullscreen && <button type="button" aria-label={screenLabel} title={screenLabel}
-          onClick={async () => {
-            try {
-              if (document.fullscreenElement) await document.exitFullscreen();
-              else await document.documentElement.requestFullscreen();
-            } catch { window.alert(tr("Fullscreen unavailable")); }
-          }}>{fullscreen ? <Minimize size={16}/> : <Maximize size={16}/>}</button>}
+      {!isMobile && clean && <div className="map-tools restore">
+        <button type="button" aria-label={visibilityLabel} title={visibilityLabel} onClick={()=>setClean(false)}><Eye size={17}/></button>
       </div>}
-      {(isMobile || !clean) && <button type="button" aria-label={tr("Settings")} title={tr("Settings")} onClick={() => { setSettingsOpen(true); }}
+      {(isMobile || (!clean && !(plotPanel && filter==="all" && !plot))) && <button type="button" aria-label={tr("Settings")} title={tr("Settings")} onClick={() => { setSettingsOpen(true); }}
         className={`fixed z-20 grid place-items-center rounded border border-stone-700/60 bg-stone-950/85 text-stone-300 hover:bg-stone-800 hover:text-white ${isMobile ? "right-[68px] top-[calc(12px+env(safe-area-inset-top))] size-10" : "bottom-4 left-4 size-8"}`}>
         <Settings size={17} />
       </button>}
-      <MusicPlayer scene={scene} night={nightMode} track={track ?? null} settingsOpen={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <MusicPlayer displayControls={<>
+        {canFullscreen && <button type="button" aria-pressed={fullscreen}
+          className="flex items-center justify-center gap-2 rounded border border-[#88612266] text-sm"
+          onClick={async()=>{
+            try {
+              if(document.fullscreenElement)await document.exitFullscreen();
+              else await document.documentElement.requestFullscreen();
+            } catch {window.alert(tr("Fullscreen unavailable"))}
+          }}>{fullscreen?<Minimize size={16}/>:<Maximize size={16}/>}{screenLabel}</button>}
+        <button type="button" aria-pressed={clean} className="flex items-center justify-center gap-2 rounded border border-[#88612266] text-sm"
+          onClick={()=>{setSettingsOpen(false);closePlots();setClean(true)}}>
+          <EyeOff size={16}/>{tr.language==="pl"?"Tryb kinowy":"Cinema mode"}
+        </button>
+      </>} scene={scene} night={nightMode} track={track ?? null} settingsOpen={settingsOpen} onClose={() => setSettingsOpen(false)} />
 
       {selectedBuilding && (isMobile || anchorRect) && (
         <BuildingModal buildingMode={buildingMode}

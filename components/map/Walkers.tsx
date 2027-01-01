@@ -3,6 +3,7 @@ import { mapFrame, cancelMapFrame } from "./mapFrames";
 import { leaveMark } from "./trails";
 
 import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { gatePassage } from "./CityGates";
 import WorkerFrame from "./WorkerFrame";
 import { forgeLane, type Point } from "./builderRoutes";
 import { useFlicker } from "./useFlicker";
@@ -16,7 +17,7 @@ export const FootstepContext = createContext<AudioScene | null>(null);
 const routes: Record<Walker, Point[]> = {
   sundrin: [[921,564],[974,589],[1045,614],[1112,632],[1190,641],[1250,599],[1289,545]],
   // Barracks to the western gate.
-  hazz: [[604,388],[558,365],[512,338],[464,303],[426,268],[408,242]],
+  hazz: [[604,388],[558,365],[512,338],[464,303],[428,273],[398,248],[359,205]],
   // Lane behind the tower, turning west toward the barracks.
   galio: [[990,303],[946,284],[897,295],[846,305],...forgeLane,[665,385],[623,392],[576,376]],
   // From the market, around the eastern bend and behind the tavern.
@@ -37,7 +38,7 @@ const routes: Record<Walker, Point[]> = {
 const northRoad = [...routes.galio].reverse();
 const patrols: Point[][] = [
   [...routes.hazz].reverse().concat(northRoad.slice(1), [...routes.grizzelda].reverse()),
-  [...routes.gustaf, [1250,599], [1289,545], [1280,508], [1257,450], [1203,422]],
+  [...routes.gustaf, [1230,646], [1281,680], [1332,737]],
   [...routes.valdi].reverse().concat([[559,482],[588,424],[623,392]], northRoad.slice(2)),
   [...routes.hazz].reverse().concat(routes.gustaf.slice(3,7), routes.merrygold, [[1169,432],[1203,422]]),
 ];
@@ -102,6 +103,13 @@ const poses = [
 ] as const;
 // Only these poses keep the beam on the shoulder with the free arm down.
 const carrying = [[0, 0], [1, 1], [2, 3], [3, 1]] as const;
+// Lowest opaque boot pixel in each 100px frame, projected to the same ground line.
+const adultFeet:Record<string,number[]>={
+  3:[299,301,301,297,301,297,297,301],
+  4:[302,305,304,294,295,305,302,300],
+  5:[301,303,301,296,301,297,297,303],
+  6:[302,305,305,295,296,305,302,300],
+};
 const footOffsets = {
   builder: [1, 0, 0, 4, 0, 0, 0, 0],
   pinchwit: [0, 2, 1, 3, 1, 0, 1, 0],
@@ -110,7 +118,24 @@ const footOffsets = {
 };
 
 // Platform centres in native map pixels. A watch replaces a walk for the same actor.
-const gateTowers: Point[] = [[1048,636], [1239,536], [3541,1645]];
+// Fill both gates before doubling the watch at either gate.
+const gateTowers: Point[] = [[1048,636], [3541,1645], [1239,536], [3397,1766]];
+const waterfront: Point[] = [[276,907],[2414,2296]];
+export const GateStaff = createContext(0);
+
+export function GateWatch({night}:{night:boolean}) {
+  const count = useContext(GateStaff);
+  return gateTowers.slice(0,count).map(([x,y]) => (
+    <div key={x} data-pedestrian aria-hidden className="absolute pointer-events-none"
+      style={{left:x,top:y,zIndex:y+270,"--ground":"-38px","--facing":x<2000?-1:1} as React.CSSProperties}>
+      <div data-resident="palisade" className="absolute sprite-outline" style={{
+        left:-13,top:-44,width:26,height:45,transform:"scaleX(var(--facing))",
+        background:`url(/sprites/buildings-workers/barracks-${night?"night":"day"}.png) 0 -38px / 208px 117px no-repeat`
+      }}/>
+      {night && <Torch/>}
+    </div>
+  ));
+}
 const occupiedTowers = new Set<Point>();
 
 type Loft = React.RefObject<HTMLDivElement | null>;
@@ -121,10 +146,13 @@ function Pedestrian({ galioLoft, originX=0, originY=0, ratio=1, name, path: orig
 }) {
   const scene = useContext(FootstepContext);
   const guard = patrolPhase !== undefined;
+  const assigned = useContext(GateStaff);
+  const reserved = guard || name==="hazz" || name==="gustaf" ? assigned : 0;
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const person = ref.current;
     if (!person) return;
+    const passage = gatePassage(person);
     const followed = () => !!person.querySelector("[data-followed]");
     // A site visit uses the final stretch of the builders’ route. One actor
     // alternates between the guild and the site, even when the project changes.
@@ -181,6 +209,11 @@ function Pedestrian({ galioLoft, originX=0, originY=0, ratio=1, name, path: orig
         return;
       }
       person.style.setProperty("--frame", `${-frame * 26}px`);
+      if (neighbor==="adult"){
+        const feet=adultFeet[person.dataset.residentSheet??"3"];
+        person.style.setProperty("--ground", (44-(feet[frame]+1)*.26)+"px");
+        return;
+      }
       person.style.setProperty("--ground", `${neighbor === "child" ? -32 : guests ? -31 + ([0,4,2,1][frame - 4] * -0.26) : guard ? -38 + (frame % 2 ? 0 : 1) : -35 + offsets[frame] * 0.26}px`);
     };
     // Stagger departures. Each outing ends at the far end of the route.
@@ -240,6 +273,7 @@ function Pedestrian({ galioLoft, originX=0, originY=0, ratio=1, name, path: orig
       const lane = builder ? (crewPhase - 1) * 8 : 0;
       const footX = (x + (toX - x) * fraction) * scale + lane;
       const footY = (y + (toY - y) * fraction) * scale + lane;
+      if (canWatch || builder) passage(originX+footX*ratio,originY+footY*ratio);
       person.style.transform = `translate3d(${footX}px, ${footY}px, 0) scale(var(--stature, 1))`;
       const nextDepth = String(Math.round(footY));
       if (nextDepth !== depth) person.style.zIndex = depth = nextDepth;
@@ -320,7 +354,9 @@ function Pedestrian({ galioLoft, originX=0, originY=0, ratio=1, name, path: orig
     }
 
     function startWatch() {
-      const free = gateTowers.filter(point => !occupiedTowers.has(point));
+      const posts = gateTowers.slice(reserved);
+      if (guard) posts.push(...waterfront);
+      const free = posts.filter(point => !occupiedTowers.has(point));
       if (!free.length) {
         request = mapFrame(tick);
         return;
@@ -331,7 +367,7 @@ function Pedestrian({ galioLoft, originX=0, originY=0, ratio=1, name, path: orig
       showPose(0);
       person!.style.transform = `translate3d(${x}px, ${y}px, 0) scale(var(--stature, 1))`;
       depth = facing = "";
-      person!.style.zIndex = String(y);
+      person!.style.zIndex = String(y+270);
       person!.style.setProperty("--facing", (x < 2000) !== guard ? "-1" : "1");
       person!.style.opacity = "1";
       timer = window.setTimeout(function endWatch() {
@@ -355,6 +391,7 @@ function Pedestrian({ galioLoft, originX=0, originY=0, ratio=1, name, path: orig
       sleeping = null;
     }
     function syncMotion() {
+      passage();
       leaveLoft();
       resumePatrol();
       if (neighbor === "child" && person) scene?.children.delete(person);
@@ -400,6 +437,7 @@ function Pedestrian({ galioLoft, originX=0, originY=0, ratio=1, name, path: orig
     syncMotion();
     motion.addEventListener("change", syncMotion);
     return () => {
+      passage();
       if (neighbor === "child") scene?.children.delete(person);
       releaseTower();
       resumePatrol();
@@ -408,12 +446,12 @@ function Pedestrian({ galioLoft, originX=0, originY=0, ratio=1, name, path: orig
       clearTimeout(timer);
       cancelMapFrame(request);
     };
-  }, [galioLoft, scene, originX, originY, ratio, name, originalPath, constructionPath, crewPhase, patrolPhase, guard, guests, neighbor]);
+  }, [reserved, galioLoft, scene, originX, originY, ratio, name, originalPath, constructionPath, crewPhase, patrolPhase, guard, guests, neighbor]);
 
   const frame = {
     position: "absolute",
     left: -13, top: -44, width: 26, height: 45,
-    backgroundImage: neighbor ? `url(/sprites/buildings-workers/residential-${neighbors[neighbor].sheet}.png)`
+    backgroundImage: neighbor==="adult" ? "var(--adult-sheet, url(/sprites/buildings-workers/residential-3.png))" : neighbor ? `url(/sprites/buildings-workers/residential-${neighbors[neighbor].sheet}.png)`
       : guests ? "url(/sprites/buildings-workers/tavern.png)" : guard ? `url(/sprites/buildings-workers/barracks-${night ? "night" : "day"}.png)`
       : name === "hazz" ? "var(--hazz-sheet, url(/sprites/walking/hazz.png))" : `url(/sprites/walking/${name}.png)`,
     backgroundSize: "208px 117px",
@@ -479,8 +517,7 @@ export function Neighbors({ child, elder, adult, adultCandidates, homes, camp }:
   const [slots, setSlots] = useState<{ path: Point[]; kind: Neighbor }[]>([]);
   useEffect(() => {
     const lanes = [...(homes ? homeLanes : []), ...(camp ? campLanes : [])];
-    // All idle residents contribute to crowd size. Each lane needs its own
-    // identity, and only the female adult sheet is currently available.
+    // The same resident cannot occupy two lanes.
     const available = { child, elder, adult: Math.min(adult, adultCandidates) };
     const count = Math.min(lanes.length, child + elder + available.adult, Math.ceil((child + elder + adult) / 5));
     const active = new Map<number, { path: Point[]; kind: Neighbor }>();

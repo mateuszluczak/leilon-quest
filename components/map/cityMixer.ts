@@ -260,6 +260,11 @@ export function createMixer(scene: AudioScene) {
     source.start(now);
   };
   scene.interfaceSound = action => cue(ui[action]);
+  scene.moveGate = (point,opening) => {
+    if (!scene.camera || !ambience || document.hidden || context.state !== "running") return;
+    const {gain,pan} = spatialMix(scene.camera,{...point,volume:.44},1.15);
+    if (gain > .002) cue(["gate",gain,opening ? 0 : 1.15,opening ? 1.65 : 1.15],pan);
+  };
   let rubble: AudioBuffer | undefined;
   scene.openBuilding = id => {
     if (id === "ruins") {
@@ -559,6 +564,7 @@ export function createMixer(scene: AudioScene) {
       scene.speak = undefined;
       scene.parchment = undefined;
       scene.interfaceSound = undefined;
+      scene.moveGate = undefined;
       scene.openBuilding = undefined;
       scene.thunder = undefined;
       scene.strike = undefined;

@@ -57,7 +57,7 @@ export async function PATCH(req: NextRequest) {
       const farm=designAt(land,job.id).startsWith("farm");
       if(!job.target)tx.update(citizens).set({buildingId:null}).where(eq(citizens.buildingId,"farm-"+job.id)).run();
       finishPlot(land,job);
-      tx.update(city).set({plotState:JSON.stringify(land)}).where(eq(city.id,1)).run();
+      tx.update(city).set({plotState:JSON.stringify(land),materials:row.materials+(job.salvage??0)}).where(eq(city.id,1)).run();
       tx.insert(townRecords).values({type:"upgrade",gameDate:row.currentDate,realTs:new Date().toISOString(),
         description:job.target ? `${farm?"Farm":"House"} ${job.id} completed (level ${job.target}).` : `Plot ${job.id} cleared.`,
         descriptionPl:job.target ? `Zakończono budowę ${farm?"farmy":"domu"} na działce ${job.id} (poziom ${job.target}).` : `Oczyszczono działkę ${job.id}.`}).run();

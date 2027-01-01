@@ -1,6 +1,6 @@
 import { BUILDING_BLUEPRINTS, homes, homeStep, palisadeUpgrade } from "./game-data";
 import { PALISADE_PROJECT } from "./gates";
-import { demolition, designs, designAt, plotProjects, readLand } from "./plots";
+import { ruinDemolition, demolition, designs, designAt, plotProjects, readLand } from "./plots";
 import { daysBetween } from "./resources";
 import type { Building, City } from "./schema";
 
@@ -19,7 +19,7 @@ export function cancellation(city:City, sites:Building[], id:string){
   const stats=site && BUILDING_BLUEPRINTS[site.id]?.[site.level];
   const wall=id==="palisade"?palisadeUpgrade(city.palisadeLevel):null;
   const clearing=job?.target===0||site?.upgradePrevLevel==="demolition";
-  const price=clearing?demolition:job&&design?
+  const price=clearing?(job?.salvage?ruinDemolition:demolition):job&&design?
     job.target===1?designs[design]:design in homes?homeStep(design as keyof typeof homes,job.target):null
     :wall?{...wall.cost,days:wall.days}:stats?.upgradeCost?{...stats.upgradeCost,days:stats.upgradeDays}:null;
   if(!price?.days)return null;

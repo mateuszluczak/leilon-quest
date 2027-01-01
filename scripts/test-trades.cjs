@@ -1817,11 +1817,11 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
     assert.equal(tearDown.target,0);
     await expectStatus(await start({...tearDown,id:"99"}),404);
     await expectStatus(await start({...tearDown,id:"01"}),409);
-    await expectStatus(await start({...tearDown,gold:0}),409);
+    await expectStatus(await start({...tearDown,gold:5}),409);
     database.update(city).set({locked:1}).run();
     await expectStatus(await start(tearDown),423);
     database.update(city).set({locked:0,gold:0}).run();
-    await expectStatus(await start(tearDown),409);
+    assert.equal(quote("17").gold,0);
     database.update(city).set({gold:1000}).run();
     await expectStatus(await start(tearDown),200);
     await expectStatus(await start(tearDown),409);

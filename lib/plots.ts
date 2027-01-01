@@ -106,7 +106,7 @@ export interface Land {
   project?: PlotProject;
   otherProjects?: PlotProject[];
 }
-export type PlotProject = {id:string; target:number; due:string; design?:Design; variant?:string};
+export type PlotProject = {salvage?:number;id:string; target:number; due:string; design?:Design; variant?:string};
 
 export function plotProjects(land: Land) {
   return land.project ? [land.project, ...(land.otherProjects ?? [])] : [];
@@ -212,6 +212,7 @@ export function plotBeds(land: Land) {
   return total;
 }
 
+export const ruinDemolition = {gold:0,materials:0,days:1};
 export const demolition = {gold:5, materials:0, days:1};
 
 type Site = Pick<WorkforceBuilding, "mapX" | "mapY" | "spriteSize" | "spriteHeight" | "id" | "level" | "upgradeEndDate" | "workers"> & {effectiveWorkers?: number};
@@ -226,7 +227,7 @@ export function planPlot(p: Plot, land: Land, town: City, buildings: Site[], des
   if(yard && (p.original!=="empty" || target!==1 || !buildings.some(b=>b.id===yard&&awaitsPlacement(b)) ||
     JSON.parse(town.concealedBuildings).includes(yard)))return null;
   const existing=designAt(land,p.id);
-  const project = target===0 ? demolition : target===1 ? designs[design]
+  const project = target===0 ? (plotLevel(p,land)<0?ruinDemolition:demolition) : target===1 ? designs[design]
     : existing in homes ? homeStep(existing as keyof typeof homes,target) : null;
   if (!project) return null;
   const guild = buildings.find(b => b.id === "builders_guild");

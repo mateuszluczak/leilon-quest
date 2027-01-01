@@ -123,6 +123,7 @@ export function simulateTime(initial: { city: City; buildings: Building[]; citiz
         const index=buildings.findIndex(b=>b.id==="farm-"+id);
         if(index>=0)buildings.splice(index,1);
       }
+      city.materials+=job.salvage??0;
       finishPlot(land,job);
       city.plotState=JSON.stringify(land);
       completed.push({id:"plot-"+id,name:(design?.startsWith("farm")?"Farm ":"Plot ")+id,date:nextDate,level:target?"Level "+target:"cleared land"});

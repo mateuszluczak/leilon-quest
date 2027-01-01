@@ -775,9 +775,6 @@ function GraveNpcCard({ npc }: { npc: DeceasedNpc }) {
             {tr("Died")} {formatHarptosDate(npc.deceasedDate)}
           </p>
         )}
-        {tr.description(npc) && (
-          <p style={{ fontSize: "var(--npc-copy, 11px)", lineHeight: 1.5, color: P.inkFaded, margin: "3px 0 0" }}>{tr.description(npc)}</p>
-        )}
       </div>
     </div>
     {profileOpen && <CitizenProfileViewer citizenId={npc.id} onClose={() => setProfileOpen(false)} />}
@@ -1402,11 +1399,10 @@ function NpcCard({ npc }: { npc: { id: number; name: string; npcRole: string | n
     <button type="button" className="building-notable-card" aria-label={tr.format("View profile of {0}", isConcealed ? "???" : npc.name)} onClick={() => setProfileOpen(true)}>
       <NpcPortrait npc={npc} concealed={isConcealed} />
       <span style={{ minWidth: 0, flex: 1 }}>
-        <span style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: "6px" }}>
+        <span style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: "3px" }}>
           <span style={{ fontFamily: "var(--font-cinzel), serif", fontWeight: 700, fontSize: "12px", color: P.ink }}>{isConcealed ? "???" : npc.name}</span>
           {!isConcealed && npc.npcRole && <span style={{ fontSize: "11px", fontStyle: "italic", color: P.inkFaded }}>{tr.individual(npc.npcRole, npc.gender)}</span>}
         </span>
-        {!isConcealed && tr.description(npc) && <span style={{ display: "block", fontSize: "var(--npc-copy, 11px)", lineHeight: 1.5, color: P.inkFaded, margin: "3px 0 0" }}>{tr.description(npc)}</span>}
       </span>
       <ChevronRight size={16} aria-hidden="true" />
     </button>

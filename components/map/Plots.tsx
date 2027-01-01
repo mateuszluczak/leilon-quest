@@ -264,6 +264,7 @@ export function PlotPanel({assets,enter,openBuilding,openWall,buildingMode,ancho
           (pl?"Nowe miejsca":"New housing spaces")+" +"+(buildingNew?spec.beds:beds(p,land,plan.target)-beds(p,land))}</p>
         {sandbox.active?<button className="plot-start" disabled={plan.blocked==="changed"} onClick={submit}>{action}</button>:<>
         <div className="plot-cost"><GoldIcon/>{plan.gold}<MaterialsIcon/>{plan.materials}<DaysIcon/>{plan.days}</div>
+        {plan.target===0 && plotLevel(p!,land)<0 && <p>{tr.language==="pl"?"Odzysk po rozbiórce: 10 materiałów":"Salvage on completion: 10 materials"}</p>}
         {!plan.blocked&&<p>{pl?"Ukończenie":"Completion"} · {formatHarptosDate(plan.due)}</p>}
         {plan.blocked&&<p className="build-warning">{notice(plan.blocked)} {plan.blocked==="guild"&&roman[Math.max(1,plan.target)]}</p>}
         {quest&&<p className="build-warning">{notice("quest")} · {tr(quest.title)}</p>}

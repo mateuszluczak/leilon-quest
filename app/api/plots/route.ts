@@ -47,7 +47,7 @@ export async function POST(request:Request) {
         .where(eq(buildings.id,yard.id)).run();
       const hidden=(JSON.parse(row.hiddenBuildings) as string[]).filter(id=>id!==yard.id);
       tx.update(city).set({hiddenBuildings:JSON.stringify(hidden)}).where(eq(city.id,1)).run();
-    }else setProjects(land,[...plotProjects(land),{id:plot.id,due,target,...(target===1?{design:body.data.design,variant}:{})}]);
+    }else setProjects(land,[...plotProjects(land),{id:plot.id,due,target,...(target===0&&plotLevel(plot,land)<0?{salvage:10}:{}),...(target===1?{design:body.data.design,variant}:{})}]);
     tx.update(city).set({gold:row.gold-gold,materials:row.materials-materials,plotState:JSON.stringify(land)}).where(eq(city.id,1)).run();
     tx.insert(townRecords).values({type:"upgrade",gameDate:row.currentDate,realTs:new Date().toISOString(),
       description:`${yard?yard.name:(designs[body.data.design].food?"Farm ":"Plot ")+plot.id} construction begun toward ${target?"Level "+target:"cleared land"}. Cost: ${gold} gold, ${materials} materials. Due: ${formatHarptosDate(due)}.`}).run();

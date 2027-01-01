@@ -16,8 +16,9 @@ import spriteColors from "./sprite-colors.json";
 import { spriteFallbacks } from "@/lib/building-sprites";
 import { MarketWalker } from "./Walkers";
 import ConstructionDust from "./ConstructionDust";
+import { constructionSprite, constructionTone } from "./lot-art";
 import ChimneySmoke from "./ChimneySmoke";
-import FarmCrops from "./FarmCrops";
+import FarmCrops, {type CropStage} from "./FarmCrops";
 import MarketFountain from "./MarketFountain";
 import TavernOwner from "./TavernOwner";
 import FarmGoats from "./FarmGoats";
@@ -136,7 +137,7 @@ interface BuildingSpotProps {
   animated?: boolean;
   snow: boolean;
   cropStorm?: boolean;
-  crops?: "seedlings" | "grain";
+  crops?: CropStage;
   concealed?: boolean;
 }
 
@@ -162,6 +163,7 @@ export default function BuildingSpot({
   const tr = useTranslation();
   const camp=building.id==="settlers_camp" && settlers!==undefined && !concealed;
   const sprites = spriteFallbacks(building.id, building.level, !!building.upgradeEndDate).filter(url=>!assets || assets.has(url));
+  if(building.id==="residential" && building.upgradeEndDate) sprites.unshift(constructionSprite);
   const [fallback, setFallback] = useState({ primary: "", index: 0 });
   const index = fallback.primary === sprites[0] ? fallback.index : 0;
   const src = sprites[index];
@@ -252,7 +254,7 @@ export default function BuildingSpot({
             src={src}
             alt={tr(building.id==="residential"?"Large house":building.name)}
             onError={() => setFallback({ primary: sprites[0], index: index + 1 })}
-            style={{ filter: [tint && `url(#palette-${sprite})`, nightMode && "brightness(.32) saturate(.65)"].filter(Boolean).join(" ") || undefined, transition: "filter 1s" }}
+            style={{ filter: [src===constructionSprite && constructionTone, tint && `url(#palette-${sprite})`, nightMode && "brightness(.32) saturate(.65)"].filter(Boolean).join(" ") || undefined, transition: "filter 1s" }}
             className="relative w-full h-full object-contain"
             draggable={false}
           />
@@ -277,7 +279,7 @@ export default function BuildingSpot({
           </div>
         )}
         {crops && !snow && !concealed && effects === "pinchwit_farm-level_1" && (
-          <FarmCrops animated={animated} storm={!!cropStorm} ripe={crops === "grain"} night={nightMode} />
+          <FarmCrops animated={animated} storm={!!cropStorm} stage={crops} night={nightMode} />
         )}
         {!camp && snow && snowMask && (
           <img aria-hidden="true" alt="" draggable={false}

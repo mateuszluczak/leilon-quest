@@ -223,3 +223,8 @@
 @media(max-width:767px){
   .lot-details .plot-start,.lot-details .plot-cancel,.mobile-plot-backdrop .plot-panel .plot-cancel{width:100%;min-height:44px;font-size:16px;margin-left:0}
 }
+
+@keyframes mill-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: no-preference) {
+  .mill-spin { transform-origin: 0 0; animation: mill-spin linear infinite; }
+}

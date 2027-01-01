@@ -1,7 +1,7 @@
 import { storageLimit, storeBalance } from "./storage";
 import { readLand, plots, plotLevel } from "@/lib/plots";
 import { workplaces } from "./gates";
-import { foodBudget, isWorker, TRAITS } from "./traits";
+import { templeService, foodBudget, isWorker, TRAITS } from "./traits";
 import type { Building, Citizen, City } from "./schema";
 import { rebuilding, readGoals } from "./rebuilding";
 import { producesResources, workplaceBlueprint, palisadeBonus, isBuildingClosed, townSafety, type Level } from "./game-data";
@@ -165,7 +165,7 @@ export function buildEconomySnapshot(input: {
   const rows: EconomyBuilding[] = visible.flatMap((building): EconomyBuilding[] => {
     const blueprint = workplaceBlueprint(building.id);
     const stats = blueprint?.[building.level as Level];
-    const economic = building.goldPerDay !== 0 || building.matsPerDay !== 0 || building.foodPerDay !== 0 ||
+    const economic = building.id === "temple" || building.goldPerDay !== 0 || building.matsPerDay !== 0 || building.foodPerDay !== 0 ||
       (blueprint && Object.values(blueprint).some((s) => s.goldPerDay !== 0 || s.matsPerDay !== 0 || s.foodPerDay !== 0 || s.workersMax > 0));
     if (!economic) return [];
     const trade = tradeForBuilding(building.id);
@@ -215,6 +215,7 @@ export function buildEconomySnapshot(input: {
     if (building.workers !== regular.length) attention.push(`Production records ${building.workers} workers; ${regular.length} eligible residents assigned`);
     if (building.id === "builders_guild" && status === "active" && regular.length > 0 && !hasConstruction) attention.push("No active project; construction practice is paused");
     let service: string | null = null;
+    if (building.id === "temple" && status === "active") service = templeService(building.level,stats.moraleBonus ?? 0);
     if (building.id === "builders_guild" && status === "active") service = `${Number(building.effectiveWorkers.toFixed(2))} effective builders`;
     if (building.id === "barracks" && status === "active") {
       const next = townSafety(building.level as Level, building.workers, city.palisadeLevel, present, building.effectiveWorkers, gateGuards);

@@ -142,9 +142,9 @@ export const BUILDING_BLUEPRINTS: Record<string, Record<Exclude<Level, "level_4"
   },
   temple: {
     ruined:  { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0,                upgradeCost: { gold: 90, materials: 50 }, upgradeDays: 3 },
-    level_1: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 2, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0,                upgradeCost: { gold: 135, materials: 75 }, upgradeDays: 5 },
-    level_2: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 4, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, moraleBonus: 10, upgradeCost: { gold: 225, materials: 125 }, upgradeDays: 6 },
-    level_3: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 7, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, moraleBonus: 20, upgradeCost: null,                           upgradeDays: 0 },
+    level_1: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, moraleBonus: 5, upgradeCost: { gold: 135, materials: 75 }, upgradeDays: 5 },
+    level_2: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, moraleBonus: 10, upgradeCost: { gold: 225, materials: 125 }, upgradeDays: 6 },
+    level_3: { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, moraleBonus: 20, upgradeCost: null,                           upgradeDays: 0 },
   },
   tower_of_talivar: {
     ruined:  { goldPerDay: 0, matsPerDay: 0, foodPerDay: 0, workersMax: 0, wagePerWorker: 0, matsPerWorker: 0, foodPerWorker: 0, housingCapacity: 0, upgradeCost: { gold: 150, materials: 100 }, upgradeDays: 5 },

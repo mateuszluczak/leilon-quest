@@ -1,4 +1,5 @@
 "use client";
+import { templeService } from "@/lib/traits";
 import { ResourceIcon } from "@/components/hud/CityIcons";
 import dynamic from "next/dynamic";
 import Editor from "./Editor";
@@ -111,7 +112,12 @@ export default function BuildingManager({
         <strong>{pl?"Działka":"Plot"} {housingProject.id}</strong>
         {housingProject.target===0 ? (pl?"Rozbiórka":"Demolition") : housingProject.design?.startsWith("farm")?(pl?"Budowa farmy":"Farm construction"):(pl?"Budowa domu":"House construction")}
         {" · "}{formatHarptosDate(housingProject.due)}
-        <button className="ml-auto rounded border border-red-800 px-3 py-1 text-red-300" onClick={()=>{
+        <button className="ml-auto rounded border border-emerald-800 px-3 py-1 text-emerald-300" onClick={()=>{
+          if(window.confirm(pl ? `Zakończyć prace na działce ${housingProject.id} teraz, bez dodatkowych kosztów?` : `Finish work on plot ${housingProject.id} now at no extra cost?`)){
+            void onAction("/api/admin/buildings",{action:"finish_plot",buildingId:"plot-"+housingProject.id,expectedDue:housingProject.due});
+          }
+        }}>{pl?"Zakończ teraz":"Finish now"}</button>
+        <button className="rounded border border-red-800 px-3 py-1 text-red-300" onClick={()=>{
           if(window.confirm(cancelWarning(cancellation(city,buildings,"plot-"+housingProject.id)!,pl))) {
             void onAction("/api/admin/buildings", {action:"cancel_upgrade",buildingId:"plot-"+housingProject.id,expectedDue:housingProject.due});
           }
@@ -404,7 +410,7 @@ function BuildingCard({
               {hasWorkerProd && output === 0 && (
                 <div className="text-stone-600 italic">{tr("No workers assigned")}</div>
               )}
-              {building.id === "settlers_camp" ? <div>{tr(campEffect(currentLevel))}</div> : building.goldPerDay === 0 && building.matsPerDay === 0 && building.foodPerDay === 0 && !hasWorkerProd && (
+              {building.id === "temple" && bp[currentLevel].moraleBonus ? <div>{tr(templeService(currentLevel,bp[currentLevel].moraleBonus!))}</div> : building.id === "settlers_camp" ? <div>{tr(campEffect(currentLevel))}</div> : building.goldPerDay === 0 && building.matsPerDay === 0 && building.foodPerDay === 0 && !hasWorkerProd && (
                 <div className="italic">{tr("No production")}</div>
               )}
             </div>
@@ -421,7 +427,7 @@ function BuildingCard({
           {nextStats.foodPerDay > 0 && <span className="text-orange-400/80">+{nextStats.foodPerDay} {tr("food/day")} </span>}
           {nextStats.materialCostPerWorker && <span>−{nextStats.materialCostPerWorker} {tr("mats/worker · Crafting ·")} </span>}
           {nextStats.workersMax > 0 && <span className="text-stone-400">{tr("up to")} {nextStats.workersMax} {tr("workers (")}{nextStats.goldPerWorker ? tr.format("+{0} gold", nextStats.goldPerWorker) : nextStats.foodPerWorker > 0 ? tr.format("+{0} food", nextStats.foodPerWorker) : tr.format("+{0} mats", nextStats.matsPerWorker)}{tr("/worker, −")}{nextStats.wagePerWorker}{tr("g wage)")}</span>}
-          {building.id === "settlers_camp" ? <span>{tr(campEffect(nextLevel))}</span> : nextStats.workersMax === 0 && nextStats.goldPerDay === 0 && nextStats.matsPerDay === 0 && nextStats.foodPerDay === 0 && <span className="italic text-stone-500">{tr("No production")}</span>}
+          {building.id === "temple" ? <span>{tr(templeService(nextLevel,nextStats.moraleBonus??0))}</span> : building.id === "settlers_camp" ? <span>{tr(campEffect(nextLevel))}</span> : nextStats.workersMax === 0 && nextStats.goldPerDay === 0 && nextStats.matsPerDay === 0 && nextStats.foodPerDay === 0 && <span className="italic text-stone-500">{tr("No production")}</span>}
         </div>
       )}
 

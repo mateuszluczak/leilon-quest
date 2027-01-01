@@ -1,3 +1,5 @@
+import { Windmill } from "./Windmill";
+import FarmCrops, {type CropStage} from "./FarmCrops";
 import { HouseLights } from "./HouseLights";
 import { houseName } from "./design-name";
 import { plotProjects } from "@/lib/plots";
@@ -6,7 +8,8 @@ import { useRef } from "react";
 import { quayMask } from "./quay";
 import town from "./town-layout.json";
 import walls from "./walls.json";
-import { lotArt } from "./lot-art";
+import ChimneySmoke from "./ChimneySmoke";
+import { constructionSprite, constructionTone, lotArt } from "./lot-art";
 import { designAt, mapRatio, plotLevel, placed, plotById, type Land } from "@/lib/plots";
 import ConstructionDust from "./ConstructionDust";
 
@@ -32,7 +35,7 @@ export function houseVariant(id:string){
   if(id.startsWith("P"))return Array.from(id).reduce((sum,ch)=>sum+ch.charCodeAt(0),0)%3;
   return variants.includes(id)?0:Number(id)%3;
 }
-export function Town({land,winter,night,animated=false,inspect,selected,pl,onHighlight}:{onHighlight?:(key:string|null)=>void;land:Land;winter:boolean;night:boolean;animated?:boolean;inspect?:(key:string,rect:DOMRect)=>void;selected?:string;pl?:boolean}){
+export function Town({land,crops,storm=false,detailed=false,winter,night,animated=false,inspect,selected,pl,onHighlight}:{crops?:CropStage;storm?:boolean;detailed?:boolean;onHighlight?:(key:string|null)=>void;land:Land;winter:boolean;night:boolean;animated?:boolean;inspect?:(key:string,rect:DOMRect)=>void;selected?:string;pl?:boolean}){
   const down=useRef<{x:number;y:number}|null>(null);
   function target(key:string){
     const plot=plotById.get(key);
@@ -57,6 +60,7 @@ export function Town({land,winter,night,animated=false,inspect,selected,pl,onHig
         <div className="absolute inset-0" style={{backgroundSize:"100% 100%",
           backgroundImage:winter?"url(/sprites/town/snow-"+key+".webp),"+image:image,
           filter:night?"brightness(.3) saturate(.72)":undefined}}/>
+        {detailed && site?.original==="house" && <ChimneySmoke sprite={String(id)} width={w} height={h} night={night} light={!animated}/>}
         {night && site?.original==="house" && <HouseLights asset={String(id)} flicker={animated}/>}
         {target(key)}</div>;
     })}
@@ -66,28 +70,38 @@ export function Town({land,winter,night,animated=false,inspect,selected,pl,onHig
       const working=plotProjects(land).some(job=>job.id===p.id);
       if(!working && !land.levels[p.id])return null;
       const level=plotLevel(p,land);
+      const filter=[working && constructionTone,night && "brightness(.3)"].filter(Boolean).join(" ")||undefined;
       if(p.original==="empty"){
         const x=(p.x+p.w/2)*mapRatio,y=(p.y+p.h/2)*mapRatio;
-        return lotArt(key,designAt(land,key),level,working,plotProjects(land).find(job=>job.id===key)?.variant??land.variants?.[key]).map(({left,top,width,height,sprite,depth},i)=>
-          <div key={key+"-"+i} data-town={key} className="absolute pointer-events-none"
+        return lotArt(key,designAt(land,key),level,working,plotProjects(land).find(job=>job.id===key)?.variant??land.variants?.[key]).map(({left,top,width,height,sprite,depth},i)=>{
+          const asset=sprite.split("/").pop()!.split(".")[0];
+          return <div key={key+"-"+i} data-town={key} className="absolute pointer-events-none"
             style={{left:x+left,top:y+top,width,height,zIndex:Math.round(y+depth)}}>
-            <div className="absolute inset-0" style={{backgroundImage:"url("+sprite+")",backgroundSize:"contain",backgroundRepeat:"no-repeat",filter:night?"brightness(.3)":undefined}}/>
+            {animated && (asset==="71" || asset==="76")
+              ? <Windmill asset={asset} storm={storm} night={night}/>
+              : <div className="absolute inset-0" style={{backgroundImage:"url("+sprite+")",backgroundSize:"contain",backgroundRepeat:"no-repeat",filter}}/>}
+            {crops && !working && level>0 && designAt(land,key).startsWith("farm") &&
+              <FarmCrops asset={asset} animated={animated} stage={crops} storm={storm} night={night}/>}
+            {detailed && !working && level>0 && i===0 && designAt(land,key).startsWith("house") &&
+              <ChimneySmoke sprite={asset} width={width} height={height} night={night} light={!animated}/>}
             {night && !working && level>0 && i===0 && designAt(land,key).startsWith("house") &&
-              <HouseLights asset={sprite.split("/").pop()!.split(".")[0]} flicker={animated}/>}
+              <HouseLights asset={asset} flicker={animated}/>}
             {i===0&&target(key)}
             {working&&animated&&<ConstructionDust id="housing" night={night}/>}
-          </div>);
+          </div>;
+        });
       }
       const width=Math.min(p.w*(p.original==="ruin" ? .85 : 1.04),110)*mapRatio;
       const base=(p.y+p.h*.92)*mapRatio;
       const height=width*(working ? .9 : level===3 ? 1.12 : 1);
       const variant=houseVariant(p.id);
-      const sprite=working?"/sprites/buildings/residential-building.png":"/sprites/houses/"+variant+"-"+level+".webp";
+      const sprite=working?constructionSprite:"/sprites/houses/"+variant+"-"+level+".webp";
       const left=(p.x+p.w/2)*mapRatio-width/2, top=base-height;
-      return <div key={p.id} data-town={key} className="plot-home pointer-events-none"
+      return <div key={p.id} data-town={key} className={working?"absolute pointer-events-none":"plot-home pointer-events-none"}
         style={{width,height,left,top,clipPath:quayMask(p.id,left,top),zIndex:townDepth(key) ?? Math.round(base)}}>
         {level>=0&&target(key)}
-        {level>=0 && <div className="plot-sprite" style={{backgroundImage:"url("+sprite+")",filter:night?"brightness(.3)":undefined}}/>}
+        {level>=0 && <div className="plot-sprite" style={{backgroundImage:"url("+sprite+")",filter}}/>}
+        {detailed && !working && level>0 && <ChimneySmoke sprite={variant+"-"+level} width={width} height={height} night={night} light={!animated}/>}
         {night && !working && level>0 && <HouseLights asset={variant+"-"+level} flicker={animated}/>}
         {working&&animated&&<ConstructionDust id="housing" night={night}/>}
       </div>

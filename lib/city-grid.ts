@@ -162,6 +162,11 @@ const fixedDistricts:Record<string,District>={
   fishery:"Waterfront", pinchwit_farm:"South Gate", lumberyard:"South Gate",
   settlers_camp:"North Gate", graveyard:"Beyond the Gate of Souls",
 };
+export function siteDistrict(site:Site):District {
+  const cells=foundation(site);
+  const district=cells.map(c=>sectors[zones.get(cellKey(c))??""]).find(Boolean);
+  return district??fixedDistricts[site.id]??"Town Centre";
+}
 export function buildingDistrict(id:string,cells:Cell[]):District{
   const sector=zones.get(cellKey(cells[0]));
   return fixedDistricts[id]??(sector?sectors[sector]:"Town Centre");

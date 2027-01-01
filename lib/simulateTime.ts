@@ -1,5 +1,5 @@
 import { storageLimit, storeBalance } from "./storage";
-import { plotProjects, setProjects } from "./plots";
+import { plotProjects, finishPlot } from "./plots";
 import { readLand } from "./plots";
 import { tierOf } from "./guild";
 import { workplaces, PALISADE_PROJECT } from "./gates";
@@ -117,18 +117,13 @@ export function simulateTime(initial: { city: City; buildings: Building[]; citiz
     for (const c of citizens) if (c.offDuty) c.offDuty = 0;
     for (const job of plotProjects(land)) {
       if(job.due>nextDate) continue;
-      const {id,target,design,variant}=job;
-      if(variant)(land.variants??={})[id]=variant;
-      if(design)(land.designs??={})[id]=design;
+      const {id,target,design}=job;
       if(!target){
         for(const c of citizens)if(c.buildingId==="farm-"+id)c.buildingId=null;
         const index=buildings.findIndex(b=>b.id==="farm-"+id);
         if(index>=0)buildings.splice(index,1);
-        if(land.designs)delete land.designs[id];
-        if(land.variants)delete land.variants[id];
       }
-      land.levels[id]=target;
-      setProjects(land,plotProjects(land).filter(other=>other.id!==id));
+      finishPlot(land,job);
       city.plotState=JSON.stringify(land);
       completed.push({id:"plot-"+id,name:(design?.startsWith("farm")?"Farm ":"Plot ")+id,date:nextDate,level:target?"Level "+target:"cleared land"});
     }

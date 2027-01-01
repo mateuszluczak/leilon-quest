@@ -1,3 +1,4 @@
+import { portcullisSound } from "./portcullisSound";
 import { voiceGain } from "@/lib/voice-level";
 import { takeAudioContext } from "@/lib/audio-start";
 import { AUTOMATIC, audioZoom, ambienceGain, bayMix, canopyMix, drawLine, musicUrl, spatialMix, type AudioScene, type Source } from "@/lib/city-audio";
@@ -111,7 +112,7 @@ export function createMixer(scene: AudioScene) {
   type Speech = { speaker: string; source?: AudioBufferSourceNode };
   let activeSpeech: Speech | undefined;
   const histories = new Map<string, string[]>();
-  scene.speak = async (speaker, key, lines) => {
+  scene.speak = async (speaker, key, lines, exhausted) => {
     if (activeSpeech?.speaker === speaker) return;
     activeSpeech?.source?.stop();
     activeSpeech = undefined;
@@ -132,6 +133,7 @@ export function createMixer(scene: AudioScene) {
       if (!voicesEnabled || controller.signal.aborted) { activeSpeech = undefined; return; }
       const voice = context.createBufferSource();
       voice.buffer = buffer;
+      if (exhausted) voice.playbackRate.value = .9;
       const gain = context.createGain();
       const correction = corrections.get(buffer) ?? voiceGain(buffer);
       corrections.set(buffer, correction);
@@ -260,9 +262,29 @@ export function createMixer(scene: AudioScene) {
     source.start(now);
   };
   scene.interfaceSound = action => cue(ui[action]);
-  scene.moveGate = (point,opening) => {
+  let winch:AudioBuffer | undefined;
+  scene.moveGate = (point,opening,kind) => {
     if (!scene.camera || !ambience || document.hidden || context.state !== "running") return;
-    const {gain,pan} = spatialMix(scene.camera,{...point,volume:.44},1.15);
+    const camera=scene.camera;
+    const zoom=audioZoom(camera);
+    const gateGain=.15+.85*zoom**2;
+    if(kind==="main" && opening){
+      const dx=(point.x*camera.scale+camera.x)/camera.width-.5;
+      const dy=(point.y*camera.scale+camera.y)/camera.height-.5;
+      const distance=Math.max(Math.abs(dx),Math.abs(dy));
+      if(distance>=.68)return;
+      const source=context.createBufferSource();
+      source.buffer=winch??=portcullisSound(context);
+      source.playbackRate.value=1.15;
+      const pan=context.createStereoPanner();
+      pan.pan.value=Math.max(-.8,Math.min(.8,dx*1.5));
+      const level=context.createGain();
+      level.gain.value=gateGain*.476*(.48+.38*zoom)*Math.min(1,(.68-distance)/.18);
+      source.connect(pan).connect(level).connect(city);
+      source.start();
+      return;
+    }
+    const {gain,pan} = spatialMix(camera,{...point,volume:.74*gateGain},1.15);
     if (gain > .002) cue(["gate",gain,opening ? 0 : 1.15,opening ? 1.65 : 1.15],pan);
   };
   let rubble: AudioBuffer | undefined;
@@ -564,7 +586,8 @@ export function createMixer(scene: AudioScene) {
       scene.speak = undefined;
       scene.parchment = undefined;
       scene.interfaceSound = undefined;
-      scene.moveGate = undefined;
+      let winch:AudioBuffer | undefined;
+  scene.moveGate = undefined;
       scene.openBuilding = undefined;
       scene.thunder = undefined;
       scene.strike = undefined;

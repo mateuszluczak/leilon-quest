@@ -4,6 +4,9 @@ import type { Design } from "@/lib/plots";
 import sizes from "./town-sizes.json";
 
 // Ground level is independent of sprite height, shadows and scaffolding.
+export const constructionSprite="/sprites/plot-construction.webp";
+// Match the warehouse and wharf timber while retaining the inked edges.
+export const constructionTone="contrast(.85) brightness(.79) saturate(.92) hue-rotate(-5deg) drop-shadow(5px 10px 1px rgba(32,19,10,.32))";
 export const plotDepth = 32;
 export const yardDepth = (height:number) => height * .67 + plotDepth;
 type Piece = {sprite:string; left:number; top:number; width:number; height:number; depth:number};
@@ -55,9 +58,8 @@ export function lotArt(id:string,design:Design,level=1,working=false,variant?:st
   const cx=(di-dj)*halfWidth, cy=(di+dj)*halfHeight;
   const edge=cy+(w+h)*halfHeight/2-9;
   if(working){
-    const farm=design.startsWith("farm");
-    const width=farm?260:156,height=farm?153:145;
-    return [{sprite:"/sprites/buildings/"+(farm?"pinchwit_farm":"residential")+"-building.png",
+    const width=home?Math.min(220,22*(w+h)):196,height=width*295/384;
+    return [{sprite:constructionSprite,
       width,height,left:cx-width/2,top:(home?edge:32)-height,depth:plotDepth}];
   }
   const pool=layouts[design];

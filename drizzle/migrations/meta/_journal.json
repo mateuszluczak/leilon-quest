@@ -393,6 +393,20 @@
       "when": 2273000000000,
       "tag": "0055_warehouse",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "6",
+      "when": 2274000000000,
+      "tag": "0056_temple_service",
+      "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "6",
+      "when": 2275000000000,
+      "tag": "0057_temple_legacy_yield",
+      "breakpoints": true
     }
   ]
 }

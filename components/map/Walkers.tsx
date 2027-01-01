@@ -152,7 +152,7 @@ function Pedestrian({ galioLoft, originX=0, originY=0, ratio=1, name, path: orig
   useEffect(() => {
     const person = ref.current;
     if (!person) return;
-    const passage = gatePassage(person);
+    const passage = gatePassage(person,scene);
     const followed = () => !!person.querySelector("[data-followed]");
     // A site visit uses the final stretch of the builders’ route. One actor
     // alternates between the guild and the site, even when the project changes.

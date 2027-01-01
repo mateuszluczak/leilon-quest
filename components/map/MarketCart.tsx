@@ -17,7 +17,7 @@ export default function MarketCart({scene,dust}:{dust:boolean;scene:AudioScene})
   useEffect(() => {
     const cart = ref.current;
     if (!cart) return;
-    const passage = gatePassage(cart);
+    const passage = gatePassage(cart,scene);
     const curve = document.createElementNS("http://www.w3.org/2000/svg", "path");
     curve.setAttribute("d", road);
     const length = curve.getTotalLength();

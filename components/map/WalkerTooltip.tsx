@@ -155,7 +155,7 @@ export default function WalkerTooltip({trackerRef, profiles, candidates, lines, 
         if (!sprite.getBoundingClientRect().width || getComputedStyle(actor).visibility === "hidden") continue;
         const key = sprite.dataset.walker;
         const voice = key ?? citizenVoice(sprite.dataset.resident, people[0].gender, lines ?? {});
-        scene.speak?.(people.map(person => person.id).join(","), voice ?? "", voice ? lines?.[voice] ?? [] : []);
+        scene.speak?.(people.map(person => person.id).join(","), voice ?? "", voice ? lines?.[voice] ?? [] : [], people[0].status === "exhausted");
         setTarget({sprite, people, key});
         return true;
       }
@@ -211,7 +211,7 @@ export default function WalkerTooltip({trackerRef, profiles, candidates, lines, 
         const {key, sprite, people} = start.hit;
         if (target?.sprite !== sprite) setTarget({key, sprite, people});
         const voice = key ?? citizenVoice(sprite.dataset.resident, people[0].gender, lines ?? {});
-        scene.speak?.(people.map(person => person.id).join(","), voice ?? "", voice ? lines?.[voice] ?? [] : []);
+        scene.speak?.(people.map(person => person.id).join(","), voice ?? "", voice ? lines?.[voice] ?? [] : [], people[0].status === "exhausted");
       }
     };
     const cancel = () => { press = null; hide(); };

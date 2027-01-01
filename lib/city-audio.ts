@@ -31,10 +31,10 @@ export class AudioScene {
   camera?: Camera;
   weather: Weather = "clear";
   season = "";
-  speak?: (speaker: string, key: string, lines: string[]) => void;
+  speak?: (speaker: string, key: string, lines: string[], exhausted: boolean) => void;
   parchment?: () => void;
   interfaceSound?: (action: "gazette" | "quests" | "economy" | "tech" | "citizens" | "city" | "settings") => void;
-  moveGate?: (point:Position,opening:boolean)=>void;
+  moveGate?: (point:Position,opening:boolean,kind:"main"|"souls")=>void;
   openBuilding?: (id: string) => void;
   timeLapse?: (dawnSeconds: number | null) => void;
   thunder?: (x: number) => void;

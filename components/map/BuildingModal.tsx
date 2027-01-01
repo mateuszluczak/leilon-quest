@@ -10,7 +10,7 @@ import { useTranslation } from "@/lib/i18n";
 import { displayRecord } from "@/lib/resource-display";
 
 import { QuestDescription } from "@/components/hud/QuestText";
-import { recoveryPercent } from "@/lib/traits";
+import { templeService, recoveryPercent } from "@/lib/traits";
 import { burialPenalty, dailyCrewTotals } from "@/lib/resources";
 
 import { guildRequirement, tierOf } from "@/lib/guild";
@@ -323,6 +323,12 @@ function DefaultContent({ construction=false,sandboxUpgrade,settlers=0, building
             )}
           </p>
         </div>
+      )}
+
+      {building.id === "temple" && !!stats?.moraleBonus && !underConstruction && (
+        <p style={{marginBottom:12,color:P.goldDark,fontWeight:600}}>
+          {tr(templeService(building.level,stats.moraleBonus))}
+        </p>
       )}
 
       {building.level !== "ruined" && !construction && hasProduction && !underConstruction && (!closed || isWorkerBuilding) && (

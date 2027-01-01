@@ -1,4 +1,5 @@
 {
+  "+{0} morale · {1}% recovery chance": "+{0} do morale · {1}% szans na wyleczenie",
   "Warehouse": "Magazyn",
   "Food and materials are stored separately. Surplus production is lost at the end of each day.": "Żywność i materiały mają osobne limity. Nadwyżka produkcji przepada na koniec dnia.",
   "Storage per resource · 500": "Pojemność na każdy zasób · 500",

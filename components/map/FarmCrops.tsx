@@ -8,15 +8,38 @@ const rows = [
   [268,95,320,77], [303,94,320,88],
 ];
 
-function drawField(ctx:CanvasRenderingContext2D, ripe:boolean, phase:number) {
+export type CropStage="seedlings"|"grain"|"stubble";
+type Field={width:number;height:number;rows:number[][]};
+// Positions in each original sprite, excluding the hay, sheds and fence rails.
+const fields:Record<string,Field>={
+  pinchwit:{width:333,height:196,rows},
+  "83":{width:307,height:165,rows:[
+    [21,118,69,92],[26,130,79,103],[42,140,95,111],[72,141,196,65],
+    [98,141,209,73],[125,140,231,77],[163,134,245,87],[204,124,251,98],
+  ]},
+  "84":{width:235,height:225,rows:[
+    [51,89,101,85],[24,107,105,101],[25,121,107,115],[29,134,111,128],
+    [32,148,114,142],[36,161,116,155],
+  ]},
+  "91":{width:189,height:140,rows:[
+    [82,25,156,78],[57,22,146,91],[45,29,133,103],[33,39,120,112],
+    [22,49,107,119],[14,60,90,120],[12,76,68,119],[14,91,47,114],
+  ]},
+  "92":{width:211,height:121,rows:[
+    [51,51,150,17],[24,71,160,25],[27,82,170,34],[37,93,182,42],
+    [53,99,191,53],[88,99,193,65],[132,94,194,76],[168,94,195,87],
+  ]},
+};
+function drawField(ctx:CanvasRenderingContext2D, field:Field, stage:CropStage, phase:number) {
+  const ripe=stage==="grain", autumn=stage==="stubble";
   let seed=139;
   const rand=()=> (seed=seed*16807%2147483647)/2147483647;
-  ctx.setTransform(2,0,0,2,-300,-12);
+  ctx.setTransform(2,0,0,2,field===fields.pinchwit?-300:0,field===fields.pinchwit?-12:0);
   ctx.lineCap="round";
-  for(const [x0,y0,x1,y1] of rows) {
-    for(let x=x0;x<x1;x+=ripe ? 1.1+rand() : 6+rand()*2) {
+  for(const [x0,y0,x1,y1] of field.rows) {
+    for(let x=x0;x<x1;x+=ripe ? 1.1+rand() : autumn ? 3+rand()*2 : 6+rand()*2) {
       const y=y0+(y1-y0)*(x-x0)/(x1-x0)+rand()*2-1;
-      const h=ripe ? 10+rand()*5 : 3+rand()*2;
+      const h=ripe ? 10+rand()*5 : autumn ? 4+rand()*3 : 3+rand()*2;
       ctx.fillStyle="#25170988";
       ctx.beginPath();
       ctx.ellipse(x+1,y+1,ripe?3:2,1,-.28,0,Math.PI*2);
@@ -29,10 +52,10 @@ function drawField(ctx:CanvasRenderingContext2D, ripe:boolean, phase:number) {
         ctx.moveTo(x,y);
         ctx.quadraticCurveTo(x,top+1,tip,top);
         ctx.lineWidth=1.9;
-        ctx.strokeStyle=ripe?"#5c3619":"#233015";
+        ctx.strokeStyle=ripe||autumn?"#5c3619":"#233015";
         ctx.stroke();
         ctx.lineWidth=1;
-        ctx.strokeStyle=ripe ? (side?"#aa772f":"#d6a64d") : (side?"#759336":"#acbd56");
+        ctx.strokeStyle=ripe ? (side?"#aa772f":"#d6a64d") : autumn ? (side?"#956337":"#cc9f60") : (side?"#759336":"#acbd56");
         ctx.stroke();
         if(ripe) {
           ctx.beginPath();
@@ -50,27 +73,35 @@ function drawField(ctx:CanvasRenderingContext2D, ripe:boolean, phase:number) {
   }
 }
 
-export default function FarmCrops({animated,ripe,night,storm}:{animated:boolean;ripe:boolean;night:boolean;storm:boolean}) {
+// One shared wind cycle per field shape, independent of the number of farms.
+const cycles=new Map<Field,HTMLCanvasElement[]>();
+export default function FarmCrops({animated,stage,night,storm,asset="pinchwit"}:{animated:boolean;stage:CropStage;night:boolean;storm:boolean;asset?:string}) {
+  const field=fields[asset];
   const ref=useRef<HTMLCanvasElement>(null);
   useEffect(()=>{
     const canvas=ref.current;
     const ctx=canvas?.getContext("2d");
-    if(!canvas || !ctx) return;
+    if(!canvas || !ctx || !field)return;
+    const original=field===fields.pinchwit;
+    const x=original?300:0,y=original?12:0;
+    const width=original?350:canvas.width,height=original?196:canvas.height;
+    const ripe=stage==="grain";
     const motion=window.matchMedia("(prefers-reduced-motion: reduce)");
     // Cache only the field, so each wind frame costs a single small blit.
-    const frames:HTMLCanvasElement[]=[];
+    const frames:HTMLCanvasElement[]=ripe && animated ? cycles.get(field)??[] : [];
+    if(ripe && animated) cycles.set(field,frames);
     const paint=(i:number)=>{
       if(!frames[i]) {
         const tile=document.createElement("canvas");
-        tile.width=350;
-        tile.height=196;
+        tile.width=width;
+        tile.height=height;
         const ink=tile.getContext("2d");
         if(!ink) return;
-        drawField(ink,ripe,i*Math.PI/16);
+        drawField(ink,field,stage,i*Math.PI/16);
         frames[i]=tile;
       }
-      ctx.clearRect(300,12,350,196);
-      ctx.drawImage(frames[i],300,12);
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      ctx.drawImage(frames[i],x,y);
     };
     let visible=false;
     let request=0, last=0;
@@ -98,8 +129,9 @@ export default function FarmCrops({animated,ripe,night,storm}:{animated:boolean;
       motion.removeEventListener("change",sync);
       cancelMapFrame(request);
     };
-  },[animated,ripe,storm]);
-  return <canvas ref={ref} aria-hidden width={666} height={392}
+  },[animated,field,stage,storm]);
+  if(!field)return null;
+  return <canvas ref={ref} aria-hidden width={field.width*2} height={field.height*2}
     className="pointer-events-none absolute inset-0 h-full w-full object-contain"
     style={{opacity:.88,filter:night?"brightness(.32) saturate(.65)":"saturate(.84)",transition:"filter 1s"}} />;
 }

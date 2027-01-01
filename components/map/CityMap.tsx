@@ -2,7 +2,7 @@
 
 import { splitRunners } from "./builderRoutes";
 import { tierOf } from "@/lib/guild";
-import { plotProjects, plotCrew, designAt, buildingCrew } from "@/lib/plots";
+import { plotById, plotProjects, plotCrew, designAt, buildingCrew } from "@/lib/plots";
 import { Town, TownNameplates, Walls } from "./Town";
 import { PlotTargets, projectSite, type PlotView } from "./Plots";
 import { useTranslation } from "@/lib/i18n";
@@ -11,7 +11,7 @@ import { POINTS_OF_INTEREST, type PointOfInterest } from "@/lib/points-of-intere
 import CivicModal from "@/components/hud/CivicModal";
 import type { BuildingWithNpcs, MapSettings } from "@/lib/types";
 import { Unburied } from "./Unburied";
-import { awaitsPlacement } from "@/lib/city-grid";
+import { awaitsPlacement, siteDistrict } from "@/lib/city-grid";
 import BuildingSpot, { BuildingNameplate } from "./BuildingSpot";
 import { builderRoute } from "./builderRoutes";
 import { isBuildingClosed } from "@/lib/game-data";
@@ -19,7 +19,7 @@ import type { LocateCitizen } from "@/components/hud/MobileNavigation";
 import { citizenVoice } from "@/lib/citizen-voices";
 import type { WalkerProfile } from "@/lib/walkers";
 import WalkerTooltip, { ResidentCard, type TrackResident } from "./WalkerTooltip";
-import { GateButtons, GateFronts, Portcullises } from "./CityGates";
+import { GateButtons, GateFronts, Portcullises, SoulsGate } from "./CityGates";
 import Walkers, { GateStaff, GateWatch, FootstepContext, Builders, Patrols, TavernGuests, Neighbors } from "./Walkers";
 import BayDepth from "./BayDepth";
 import BayWaves from "./BayWaves";
@@ -149,11 +149,11 @@ export default function CityMap({
     const routes = plotProjects(parcels.land).flatMap(job=>{
       const site=projectSite(job.id);
       return site ? [{id:job.id,weight:plotCrew(designAt(parcels.land,job.id),job.target),
-        path:builderRoute(guild,site,palisadeMapX,palisadeMapY)}] : [];
+        path:builderRoute(guild,site,palisadeMapX,palisadeMapY,palisadeLevel,plotById.get(job.id)?.zone)}] : [];
     });
     for(const b of buildings) {
       if(!b.upgradeEndDate || hiddenBuildings.includes(b.id) || concealedBuildings.includes(b.id)) continue;
-      routes.push({id:b.id,weight:buildingCrew(b.id,tierOf(b.level)+1),path:builderRoute(guild,b,palisadeMapX,palisadeMapY)});
+      routes.push({id:b.id,weight:buildingCrew(b.id,tierOf(b.level)+1),path:builderRoute(guild,b,palisadeMapX,palisadeMapY,palisadeLevel,siteDistrict(b))});
     }
     if(palisadeBuilding) routes.push({id:"palisade",weight:buildingCrew("palisade",palisadeLevel+1),path:builderRoute(guild,null,palisadeMapX,palisadeMapY)});
     return routes;
@@ -190,6 +190,7 @@ export default function CityMap({
   const trailSurface = winter ? "snow" : weather;
   const autumn = season === "Eleint" && !winter;
   const spring = season === "Ches" && !winter;
+  const crops = !detailed || winter ? undefined : spring ? "seedlings" : autumn ? "stubble" : season==="Kythorn" ? "grain" : undefined;
   const summerSun = season === "Kythorn" && weather === "clear" && !nightMode;
   const galioLoft = useRef<HTMLDivElement>(null);
   const terrainRef = useRef<HTMLImageElement>(null);
@@ -395,7 +396,7 @@ export default function CityMap({
         ? Object.keys(walkerProfiles ?? {}).find(key => walkerProfiles?.[key].id === id)
         : citizenVoice(buildingId === "palisade" ? "barracks" : buildingId, person.gender, walkerLines ?? {});
       const lines = voice ? walkerLines?.[voice] ?? [] : [];
-      scene.speak?.(String(id), voice ?? "", lines);
+      scene.speak?.(String(id), voice ?? "", lines, person.status === "exhausted");
       if (!lines.length) scene.openBuilding?.(buildingId);
       return true;
     };
@@ -588,7 +589,7 @@ export default function CityMap({
         {detailed && !bgError && <BayDepth terrain={terrainRef}
           sunlight={nightMode ? 0 : weather === "storm" ? .2 : weather === "clear" ? 1 : .55} />}
         <Walls level={palisadeLevel}/>
-        <Portcullises scene={scene} level={palisadeLevel}/>
+        <Portcullises level={palisadeLevel}/>
         {winter && !bgError && (
           <img
             src="/sprites/terrain-snow.webp"
@@ -604,9 +605,10 @@ export default function CityMap({
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 transition-opacity duration-1000"
           style={{ background: "rgba(7, 7, 10, .73)", opacity: nightMode ? 1 : 0 }} />
         <div className="absolute inset-0 isolate pointer-events-none">
+          <SoulsGate level={palisadeLevel} night={nightMode} winter={winter}/>
           <GateFronts winter={winter} level={palisadeLevel} night={nightMode}/>
           {unburied>0&&<Unburied site={grave} count={unburied} night={nightMode}/>}
-          <Town onHighlight={setHighlight} inspect={parcels.inspectLot} pl={tr.language==="pl"} selected={parcels.selected} land={parcels.land} winter={winter} night={nightMode} animated={animated}/>
+          <Town crops={crops} storm={weather==="storm"} detailed={detailed} onHighlight={setHighlight} inspect={parcels.inspectLot} pl={tr.language==="pl"} selected={parcels.selected} land={parcels.land} winter={winter} night={nightMode} animated={animated}/>
           {!bgError && foregroundDetails.map(({left, top, width, height, outline}) => (
             <div key={left} aria-hidden="true" className="absolute pointer-events-none" style={{
               left, top, width, height, zIndex: top + height,
@@ -655,7 +657,7 @@ export default function CityMap({
                 nightMode={nightMode}
                 snow={winter}
                 cropStorm={weather === "storm"}
-                crops={!detailed ? undefined : spring ? "seedlings" : season === "Kythorn" ? "grain" : undefined}
+                crops={crops}
                 onClick={onBuildingClick}
                 concealed={concealedBuildings.includes(building.id)}
               />
@@ -675,7 +677,7 @@ export default function CityMap({
         )}
 
     </>;
-  }, [routes, parcels, targetScale, animated, detailed, autumn, bgError, buildings, concealedBuildings, constructionPath, hiddenBuildings,
+  }, [crops, routes, parcels, targetScale, animated, detailed, autumn, bgError, buildings, concealedBuildings, constructionPath, hiddenBuildings,
     gateGuards, nightMode, onBuildingClick, palisadeBuilding, palisadeLevel, palisadeMapX, palisadeMapY,
     settlers, unburied, residential, scene, season, selectedBuildingId, showWalkers, spring, sprites, tr,
     trailSurface, walkerCandidates, walkers, weather, winter]);

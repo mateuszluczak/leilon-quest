@@ -118,6 +118,17 @@ export function setProjects(land: Land, jobs: PlotProject[]) {
   else delete land.otherProjects;
 }
 
+export function finishPlot(land:Land,{id,target,variant,design}:PlotProject) {
+  if(variant)(land.variants??={})[id]=variant;
+  if(design)(land.designs??={})[id]=design;
+  if(!target){
+    delete land.designs?.[id];
+    delete land.variants?.[id];
+  }
+  land.levels[id]=target;
+  setProjects(land,plotProjects(land).filter(other=>other.id!==id));
+}
+
 export function plotCrew(design: Design, target = 1):number {
   if (!target) return 2;
   if(design in rebuildNames)return buildingCrew(design,1);

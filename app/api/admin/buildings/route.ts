@@ -1,5 +1,5 @@
 import {cancelProject} from "@/lib/cancel-project";
-import { readLand, plotProjects, setProjects, buildingCrew, constructionCapacity, checkConstruction } from "@/lib/plots";
+import { readLand, plotProjects, finishPlot, designAt, buildingCrew, constructionCapacity, checkConstruction } from "@/lib/plots";
 import { gatePost, PALISADE_PROJECT } from "@/lib/gates";
 import { guildDowngradeBlocked, guildRequirement, levels, tierOf } from "@/lib/guild";
 import { roster } from "@/lib/roster";
@@ -28,7 +28,7 @@ export async function PATCH(req: NextRequest) {
     expectedDue?: string;
     payment?: "pay" | "skip" | "paid";
     expectedCost?: { gold: number; materials: number };
-    action: "instant_upgrade" | "upgrade" | "downgrade" | "reposition" | "set_workers" | "cancel_upgrade" | "edit_description" | "edit_resources" | "link_quest";
+    action: "finish_plot" | "instant_upgrade" | "upgrade" | "downgrade" | "reposition" | "set_workers" | "cancel_upgrade" | "edit_description" | "edit_resources" | "link_quest";
     mapX?: number;
     mapY?: number;
     spriteSize?: number;
@@ -48,6 +48,25 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({error:"The camp adjusts automatically to the number of settlers."},{status:409});
   }
 
+  if(action==="finish_plot"){
+    const done=db.transaction(tx=>{
+      const row=tx.select().from(city).where(eq(city.id,1)).get()!;
+      const land=readLand(row.plotState);
+      const job=plotProjects(land).find(j=>"plot-"+j.id===buildingId);
+      if(!job || job.due!==body.expectedDue)return false;
+      const farm=designAt(land,job.id).startsWith("farm");
+      if(!job.target)tx.update(citizens).set({buildingId:null}).where(eq(citizens.buildingId,"farm-"+job.id)).run();
+      finishPlot(land,job);
+      tx.update(city).set({plotState:JSON.stringify(land)}).where(eq(city.id,1)).run();
+      tx.insert(townRecords).values({type:"upgrade",gameDate:row.currentDate,realTs:new Date().toISOString(),
+        description:job.target ? `${farm?"Farm":"House"} ${job.id} completed (level ${job.target}).` : `Plot ${job.id} cleared.`,
+        descriptionPl:job.target ? `Zakończono budowę ${farm?"farmy":"domu"} na działce ${job.id} (poziom ${job.target}).` : `Oczyszczono działkę ${job.id}.`}).run();
+      return true;
+    },{behavior:"immediate"});
+    if(!done)return NextResponse.json({error:"Project changed."},{status:409});
+    emitCityUpdate();
+    return NextResponse.json({ok:true});
+  }
   if(action==="cancel_upgrade")return cancelProject(buildingId,true,body.expectedDue);
   if(action==="downgrade" && buildingId==="builders_guild") {
     const row=db.select().from(city).where(eq(city.id,1)).get()!;

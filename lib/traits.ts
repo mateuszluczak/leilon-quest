@@ -103,6 +103,10 @@ export function workplaceAccident(c: Citizen, date: string, productionPercent: n
   return hasTrait(c, "clumsy") && dailyRoll(c.id, "accident:" + date) % 10000 < productionPercent;
 }
 
+export function templeService(level:string, morale:number) {
+  return `+${morale} morale · ${recoveryPercent(level)}% recovery chance`;
+}
+
 export function recoveryPercent(level?: string, patient?: Holder) {
   const base = level === "level_3" ? 95 : level === "level_2" ? 80 : level === "level_1" ? 60 : 0;
   return patient && hasTrait(patient, "sickly") ? Math.max(0, base - 10) : base;

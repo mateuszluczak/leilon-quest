@@ -1616,19 +1616,23 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
       }
     });
     test("gate staffing is separate from traffic and the last traveller closes the gate",()=>{
-      const {Portcullises,gatePassage}=require("../components/map/CityGates.tsx");
+      const {Portcullises,gatePassage,SoulsGate}=require("../components/map/CityGates.tsx");
       const {GateStaff,GateWatch}=require("../components/map/Walkers.tsx");
       for(const level of [0,1,2,3]){
         const html=renderToStaticMarkup(React.createElement(Portcullises,{level}));
         assert.equal((html.match(/data-portcullis/g)||[]).length,level>=2?2:0);
+        const wicket=renderToStaticMarkup(React.createElement(SoulsGate,{level,night:false,winter:false}));
+        assert.equal(wicket.includes("data-souls-mask"),level>0);
+        if(level)assert(wicket.includes(level===3?"souls-stone":"souls-wood"));
       }
       for(const value of [0,1,2,3,4]){
         const html=renderToStaticMarkup(React.createElement(GateStaff.Provider,{value},React.createElement(GateWatch,{night:false})));
         assert.equal((html.match(/data-resident="palisade"/g)||[]).length,value);
       }
       const state=new Map();
-      const door={style:{setProperty:(k,v)=>state.set(k,v),removeProperty:k=>state.delete(k)}};
-      const actor=()=>gatePassage({closest:()=>({querySelector:()=>door})});
+      const sounds=[];
+      const door={isConnected:true,style:{setProperty:(k,v)=>state.set(k,v),removeProperty:k=>state.delete(k)}};
+      const actor=()=>gatePassage({closest:()=>({querySelector:()=>door})},{moveGate:(_,opening,kind)=>sounds.push([opening,kind])});
       const first=actor(),second=actor();
       first(1168,746);
       second(1169,740);
@@ -1636,6 +1640,36 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
       assert.equal(state.get("--lift"),"-100%");
       second();
       assert.equal(state.size,0);
+      first(3405,680);
+      second(3420,655);
+      first();
+      assert.equal(state.get("--swing"),"rotateY(-84deg)");
+      second(3560,420);
+      assert.deepEqual(sounds,[[true,"main"],[false,"main"],[true,"souls"],[false,"souls"]]);
+      assert.equal(state.size,0);
+    });
+    test("medium houses emit smoke at their painted chimney openings",()=>{
+      const Smoke=require("../components/map/ChimneySmoke.tsx").default;
+      for(const [sprite,width,height,x,y] of [["22",175,170,47,4],["42",230,274,56,93],["21",199,190,128,15]]){
+        for(const scale of [1,.5]){
+          const html=renderToStaticMarkup(React.createElement(Smoke,{sprite,width:width*scale,height:height*scale,night:false,light:false}));
+          assert(html.includes(`left:${x*scale}px;top:${y*scale}px`));
+          assert(!html.includes("<i "));
+        }
+      }
+    });
+    test("each farm variant grows crops on every fenced field",()=>{
+      const {Town}=require("../components/map/Town.tsx");
+      const {variantsFor}=require("../components/map/lot-art.ts");
+      const id=plots.find(p=>p.original==="empty").id;
+      for(const design of ["farm","farmM","farmL"])for(const variant of variantsFor(design)){
+        const land={base:3,levels:{[id]:1},designs:{[id]:design},variants:{[id]:variant}};
+        for(const crops of ["seedlings","grain","stubble",undefined]){
+          const html=renderToStaticMarkup(React.createElement(Town,{land,crops,detailed:true,animated:true}));
+          assert.equal((html.match(/class="mill-spin"/g)||[]).length,["71","76"].includes(variant)?2:0);
+          assert.equal((html.match(/<canvas/g)||[]).length,crops?(design==="farmL" && variant==="84"?2:1):0);
+        }
+      }
     });
     test("town artwork is independent, cell ownership is unique, walls follow the completed level",()=>{
       const {cityGrid}=require("../lib/city-grid.ts");
@@ -1671,6 +1705,18 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
     staffGuild();
     const {plotProjects,constructionCapacity,checkConstruction}=require("../lib/plots.ts");
     const {splitRunners}=require("../components/map/builderRoutes.ts");
+    test("restored walls send construction crews through the correct exit",()=>{
+      const {builderRoute}=require("../components/map/builderRoutes.ts");
+      const guild={mapX:3130,mapY:900,spriteSize:225,spriteHeight:205};
+      for(const [district,x,y,gate] of [
+        ["North Gate",3180,2340,[1281,680]],["South Gate",550,710,[428,273]],
+        ["Beyond the Gate of Souls",3560,420,[1247,250]]]){
+        for(const level of [1,2,3]){
+          const path=builderRoute(guild,{mapX:x,mapY:y,spriteSize:130,spriteHeight:130},0,0,level,district);
+          assert(path.some(([a,b])=>a===gate[0]&&b===gate[1]));
+        }
+      }
+    });
     assert.deepEqual(splitRunners([15,3,2],10),[8,1,1]);
     assert.deepEqual(splitRunners([9,5],7),[5,2]);
     assert.deepEqual(splitRunners([2,8],0),[0,0]);
@@ -1893,7 +1939,16 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
       assert.equal(new Set(cells.map(c=>c.i)).size,w);
       assert.equal(new Set(cells.map(c=>c.j)).size,h);
       assert.equal(cells.length,w*h);
-      await expectStatus(await advance(project.due),200);
+      if(key==="houseM"||key==="farm"){
+        const finish=expectedDue=>adminBuildings.PATCH(request("/api/admin/buildings",{buildingId:"plot-"+name,action:"finish_plot",expectedDue}));
+        const before=snapshot().city;
+        await expectStatus(await finish("1490-01-01"),409);
+        await expectStatus(await finish(project.due),200);
+        await expectStatus(await finish(project.due),409);
+        const after=snapshot().city;
+        assert.deepEqual([after.gold,after.materials,after.currentDate],[before.gold,before.materials,before.currentDate]);
+        assert.equal(require("../components/map/lot-art.ts").lotArt(name,key,1,true)[0].sprite,"/sprites/plot-construction.webp");
+      }else await expectStatus(await advance(project.due),200);
       assert.equal(gridFor("house").sites.get(name).length,w*h);
       if(key==="houseM"){
         assert.equal(land().variants[name],"43");
@@ -1965,6 +2020,29 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
     assert.match(missingSpriteWarning("tavern","ruined",images),/placeholder/);
   });
   reset();
+  test("Lathander grants morale and recovery instead of food",()=>{
+    const {BUILDING_BLUEPRINTS,producesResources}=require("../lib/game-data.ts");
+    const {recoveryPercent,templeService}=require("../lib/traits.ts");
+    const {cityConditions}=require("../lib/resources.ts");
+    const {translate}=require("../lib/translate.ts");
+    const old=new Database(":memory:");
+    old.exec("CREATE TABLE buildings(id TEXT,level TEXT,food_per_day REAL)");
+    for(const [tier,legacy,bonus,chance] of [[1,2,5,60],[2,4,10,80],[3,7,20,95]]){
+      const level="level_"+tier;
+      old.prepare("INSERT INTO buildings VALUES('temple',?,?)").run(level,legacy);
+      const temple={id:"temple",level,...BUILDING_BLUEPRINTS.temple[level]};
+      assert.equal(temple.foodPerDay,0);
+      assert.equal(producesResources(temple),false);
+      assert.equal(cityConditions(snapshot().city,[temple],0,0,0).moraleModifier,bonus);
+      assert.equal(recoveryPercent(level),chance);
+      assert.equal(translate.pl(templeService(level,bonus)),`+${bonus} do morale · ${chance}% szans na wyleczenie`);
+    }
+    old.exec("INSERT INTO buildings VALUES('temple','level_1',1),('fishery','level_1',2),('temple','level_1',9)");
+    old.exec(fs.readFileSync(path.join(root,"drizzle/migrations/0056_temple_service.sql"),"utf8"));
+    old.exec(fs.readFileSync(path.join(root,"drizzle/migrations/0057_temple_legacy_yield.sql"),"utf8"));
+    assert.deepEqual(old.prepare("SELECT food_per_day FROM buildings ORDER BY rowid").pluck().all(),[0,0,0,0,2,9]);
+    old.close();
+  });
   test("palisade safety adds to guards even with ruined barracks and caps at 99%", () => {
     const { townSafety } = require("../lib/game-data.ts");
     assert.deepEqual([0,1,2,3].map(n=>townSafety("level_1", 3,n,40).total), [48,53,53,58]);

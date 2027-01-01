@@ -1648,6 +1648,12 @@ async function expectStatus(response, status) { assert.equal(response.status,sta
       assert.deepEqual(sounds,[[true,"main"],[false,"main"],[true,"souls"],[false,"souls"]]);
       assert.equal(state.size,0);
     });
+    test("houses without a painted chimney never emit smoke",()=>{
+      const Smoke=require("../components/map/ChimneySmoke.tsx").default;
+      for(const sprite of ["35","13","34","87"]){
+        assert.equal(renderToStaticMarkup(React.createElement(Smoke,{sprite,width:200,height:200,night:false,light:false})),"");
+      }
+    });
     test("medium houses emit smoke at their painted chimney openings",()=>{
       const Smoke=require("../components/map/ChimneySmoke.tsx").default;
       for(const [sprite,width,height,x,y] of [["22",175,170,47,4],["42",230,274,56,93],["21",199,190,128,15]]){

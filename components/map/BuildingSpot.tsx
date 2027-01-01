@@ -288,7 +288,7 @@ export default function BuildingSpot({
             className="pointer-events-none absolute inset-0 h-full w-full object-contain" />
         )}
 
-        {!camp && detailed && effects && !concealed && !building.upgradeEndDate && !isBuildingClosed(building) && (
+        {!camp && detailed && effects && !concealed && !building.upgradeEndDate && !isBuildingClosed(building) && (building.id==="residential" || building.workers+(building.notableWorkers??0)>0) && (
           <ChimneySmoke light={!animated} sprite={sprite ?? effects} width={building.spriteSize} height={spriteH} night={nightMode} />
         )}
         {ailon && !nightMode && !concealed && !building.upgradeEndDate && !isBuildingClosed(building) && effects === "tavern-level_1" && (
